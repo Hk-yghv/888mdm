@@ -18,7 +18,11 @@ export async function configureBackgroundJobs(agenda, handlers, intervals) {
   };
   agenda.define(JOBS.addressSync, handlers.syncLocations, definitionOptions);
   agenda.define(JOBS.administratorReconcile, handlers.reconcileAdministrator, definitionOptions);
-  agenda.define(JOBS.telegramAlerts, handlers.runTelegramAlerts, definitionOptions);
+agenda.define(
+  JOBS.telegramAlerts,
+  async () => handlers.runTelegramAlerts(),
+  definitionOptions
+);
 
   await Promise.all([
     agenda.every(intervals.addressSyncMs, JOBS.addressSync),

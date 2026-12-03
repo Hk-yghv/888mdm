@@ -59,8 +59,21 @@ function getDateNumber(value) {
 
 function addDays(value, days) {
   const day = getDateNumber(value);
-  if (day === null) return '';
-  return new Date((day + days) * DAY_MS).toISOString().slice(0, 10);
+  const offset = Number(days);
+
+  if (day === null || !Number.isSafeInteger(offset)) {
+    console.error('Invalid addDays input:', { value, days });
+    return '';
+  }
+
+  const date = new Date((day + offset) * DAY_MS);
+
+  if (Number.isNaN(date.getTime())) {
+    console.error('Invalid addDays result:', { value, days, day });
+    return '';
+  }
+
+  return date.toISOString().slice(0, 10);
 }
 
 export function getNextBotSendAt(sendTime, now = new Date()) {
