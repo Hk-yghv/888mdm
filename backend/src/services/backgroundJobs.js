@@ -50,8 +50,11 @@ export async function startBackgroundJobs({
     defaultLockLifetime: JOB_LOCK_LIFETIME_MS,
   });
   agenda.on('fail', (error, job) => {
-    console.error(`Background job ${job.attrs.name} failed: ${error.message}`);
-  });
+  console.error(
+    `Background job ${job?.attrs?.name || 'unknown'} failed:`,
+    error.stack || error
+  );
+});
   agenda.on('error', (error) => {
     console.error('Background job scheduler error:', error.message);
   });
