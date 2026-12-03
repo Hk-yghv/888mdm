@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { appConnection, settingsConnection } from './connections.js';
+import AlertDelivery from '../models/AlertDelivery.js';
+import Account from '../models/Account.js';
+import Brand from '../models/Brand.js';
+import CalculateSchedule from '../models/CalculateSchedule.js';
+import Contract from '../models/Contract.js';
+import LostModeBotSetting from '../models/LostModeBotSetting.js';
+import LostModeSetting from '../models/LostModeSetting.js';
+import NameSetting from '../models/NameSetting.js';
+import ProductSetting from '../models/ProductSetting.js';
+import Role from '../models/Role.js';
+import SubBrand from '../models/SubBrand.js';
+import TeamDayOff from '../models/TeamDayOff.js';
+import TeamMember from '../models/TeamMember.js';
+import TelegramBot from '../models/TelegramBot.js';
+
+test('registers settings collections on the Settings connection', () => {
+  const settingsModels = [Brand, SubBrand, Role, NameSetting, ProductSetting, LostModeSetting, TelegramBot, LostModeBotSetting];
+
+  assert.ok(settingsModels.every((model) => model.db === settingsConnection));
+});
+
+test('registers workflow collections on the application connection', () => {
+  const appModels = [Contract, CalculateSchedule, TeamMember, TeamDayOff, AlertDelivery];
+
+  assert.ok(appModels.every((model) => model.db === appConnection));
+});
+
+test('declares compound indexes for high-volume tenant lists and alert delivery', () => {
+  const hasIndex = (model, expected) => model.schema.indexes()
+    .some(([keys]) => JSON.stringify(keys) === JSON.stringify(expected));
+
+  assert.equal(hasIndex(Account, { brandId: 1, createdAt: -1, _id: -1 }), true);
+  assert.equal(hasIndex(CalculateSchedule, { brandId: 1, subBrandId: 1, updatedAt: -1, _id: -1 }), true);
+  assert.equal(hasIndex(Contract, { 'data.brandId': 1, 'data.subBrandId': 1, status: 1, createdAt: -1, _id: -1 }), true);
+  assert.equal(hasIndex(AlertDelivery, { alertType: 1, botSettingId: 1, status: 1, scheduledAt: 1, updatedAt: 1 }), true);
+});

@@ -1,0 +1,24 @@
+{
+  "name": "system-mdm-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "db:indexes": "node scripts/createIndexes.js",
+    "migrate:split": "node scripts/migrateMongoDatabases.js"
+  },
+  "dependencies": {
+    "@agendajs/mongo-backend": "^4.0.5",
+    "agenda": "^6.2.8",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "firebase": "^13.4.0",
+    "mongoose": "^8.9.5"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.13.6"
+  }
+}

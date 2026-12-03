@@ -1,0 +1,158 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { canReadRoute, firstReadableRoute, hasConfiguredPermissions } from './routePermissions.js';
+import {
+    canPerformPageAction,
+    getPagePermissionActions,
+    filterSubpageTabs,
+    getSubpagePermissionKey,
+    hasReadableSubpages,
+    PagePermissionsContext,
+    resolveActiveSubpageTab,
+    usePageActionPermissions,
+    useSubpageTabs,
+} from './pageTabPermissions.js';
+
+test('preserves unrestricted access when an Account has no permission configuration', () => {
+    assert.equal(hasConfiguredPermissions({}), false);
+    assert.equal(canReadRoute('/dashboard', {}), true);
+});
+
+test('restricts unlisted routes when any route permissions are configured', () => {
+    const permissions = { '/dashboard': { read: true } };
+
+    assert.equal(canReadRoute('/dashboard', permissions), true);
+    assert.equal(canReadRoute('/settings/account/list', permissions), false);
+});
+
+test('matches dynamic route patterns and finds the first readable fallback', () => {
+    const permissions = {
+        '/contract/activate/payment_schedule/:contractId': { read: true },
+        '/team/member/list': { read: true },
+    };
+
+    assert.equal(canReadRoute('/contract/activate/payment_schedule/123', permissions), true);
+    assert.equal(firstReadableRoute(permissions, ['/dashboard', '/team/member/list']), '/team/member/list');
+});
+
+test('preserves all tabs until a tab permission is explicitly configured', () => {
+    const route = '/installment/check/check_list';
+    const tabs = [{ id: 'pending' }, { id: 'checked' }, { id: 'non_compliance' }];
+
+    assert.deepEqual(filterSubpageTabs(route, tabs, { [route]: { read: true } }), tabs);
+    assert.deepEqual(filterSubpageTabs(route, tabs, {
+        [getSubpagePermissionKey(route, 'checked')]: { read: true },
+    }), [{ id: 'checked' }]);
+});
+
+test('uses the first permitted tab when the requested tab is unavailable', () => {
+    assert.equal(resolveActiveSubpageTab([{ id: 'checked' }], 'pending'), 'checked');
+    assert.equal(resolveActiveSubpageTab([], 'pending'), '');
+});
+
+test('denies a page when its explicitly configured tabs grant no Read access', () => {
+    const route = '/installment/check/check_list';
+    const permissions = {
+        [route]: { read: true },
+        [getSubpagePermissionKey(route, 'checked')]: { read: false },
+    };
+
+    assert.equal(hasReadableSubpages(route, permissions), false);
+    assert.equal(canReadRoute(route, permissions), false);
+});
+
+test('keeps all tabs available to the administrator', () => {
+    const route = '/settings/product_device/list';
+    const tabs = ['Model', 'Color'];
+    const permissions = { [getSubpagePermissionKey(route, 'model')]: { read: true } };
+
+    assert.deepEqual(filterSubpageTabs(route, tabs, permissions, true), tabs);
+});
+
+test('exposes only action permissions supported by each page and tab', () => {
+    assert.deepEqual(getPagePermissionActions('/settings/role/list'), ['create', 'edit', 'delete']);
+    assert.deepEqual(getPagePermissionActions('/contract/applicant/applicant_list'), [
+        'create', 'edit', 'submit', 'cancel',
+    ]);
+    assert.deepEqual(getPagePermissionActions('/contract/activate/payment_schedule/:contractId'), [
+        'print', 'export',
+    ]);
+    assert.deepEqual(getPagePermissionActions('/contract/approve/approval_list', 'ceo'), ['edit', 'approve', 'reject']);
+    assert.deepEqual(getPagePermissionActions('/contract/approve/approval_list', 'enrole'), ['edit', 'enrole', 'failed']);
+    assert.deepEqual(getPagePermissionActions('/contract/approve/approval_list', 'accounting'), ['payment', 'cancel']);
+    assert.deepEqual(getPagePermissionActions('/contract/approve/approval_list', 'schedule'), ['edit']);
+    assert.deepEqual(getPagePermissionActions('/installment/installment/installment_list', 'all'), [
+        'repayment', 'penalty', 'payment_schedule',
+    ]);
+    assert.deepEqual(getPagePermissionActions('/settings/account/list', 'accounts'), [
+        'create', 'edit', 'delete', 'activate', 'block', 'history', 'permissions',
+    ]);
+    assert.deepEqual(getPagePermissionActions('/settings/brand_subbrand/list', 'subbrands'), ['create', 'edit', 'delete']);
+    assert.deepEqual(getPagePermissionActions('/installment/history_payment/histroy_list'), []);
+});
+
+test('allows actions only when their page and tab permissions grant them', () => {
+    const route = '/contract/approve/approval_list';
+    const tabKey = getSubpagePermissionKey(route, 'ceo');
+    const permissions = {
+        [route]: { read: true },
+        [tabKey]: { read: true, approve: true },
+    };
+
+    assert.equal(canPerformPageAction(route, 'approve', permissions, false, 'ceo'), true);
+    assert.equal(canPerformPageAction(route, 'edit', permissions, false, 'ceo'), false);
+    assert.equal(canPerformPageAction(route, 'approve', { ...permissions, [tabKey]: { approve: true } }, false, 'ceo'), false);
+    assert.equal(canPerformPageAction(route, 'approve', {}, false, 'ceo'), true);
+    assert.equal(canPerformPageAction(route, 'approve', {}, true, 'ceo'), true);
+});
+
+test('usePageActionPermissions reads action access from the page permission context', () => {
+    const route = '/team/member/list';
+    const permissions = { [route]: { read: true, create: true } };
+    let canCreate;
+    let canDelete;
+
+    function Probe() {
+        const canPerform = usePageActionPermissions(route);
+        canCreate = canPerform('create');
+        canDelete = canPerform('delete');
+        return null;
+    }
+
+    renderToStaticMarkup(createElement(
+        PagePermissionsContext.Provider,
+        { value: { permissions, isSuperAdmin: false } },
+        createElement(Probe),
+    ));
+
+    assert.equal(canCreate, true);
+    assert.equal(canDelete, false);
+});
+
+test('useSubpageTabs resolves display values to permission tab IDs for actions', () => {
+    const route = '/settings/product_device/list';
+    const permissions = {
+        [route]: { read: true },
+        [getSubpagePermissionKey(route, 'model')]: { read: true, edit: true, delete: true },
+    };
+    let canEdit;
+    let canDelete;
+
+    function Probe() {
+        const { canPerform } = useSubpageTabs(route, ['Model'], 'Model');
+        canEdit = canPerform('edit');
+        canDelete = canPerform('delete');
+        return null;
+    }
+
+    renderToStaticMarkup(createElement(
+        PagePermissionsContext.Provider,
+        { value: { permissions, isSuperAdmin: false } },
+        createElement(Probe),
+    ));
+
+    assert.equal(canEdit, true);
+    assert.equal(canDelete, true);
+});

@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { getReceiptAmounts, getReceiptDetails } from './receiptDetails.js';
+
+test('maps installment receipt data and classifies Cash and regular Paid', () => {
+    const details = getReceiptDetails({
+        contract: {
+            contractNumber: '1',
+            data: { nameEn: 'Customer', product: 'Phone' },
+        },
+        row: { principal: 20, interest: 3 },
+        payment: {
+            orReceipt: 'OR-1',
+            paymentAmount: 25,
+            penaltyAmount: 2,
+            paymentMethod: 'Cash',
+            status: 'Paid',
+            comment: 'Customer paid',
+        },
+    });
+
+    assert.equal(details.customerName, 'Customer');
+    assert.equal(details.contractNumber, 'HV-HQ-0000001');
+    assert.equal(details.product, 'Phone');
+    assert.equal(details.paymentMethod, 'Cash');
+    assert.deepEqual(details.amounts, { principal: 20, interest: 3, penalty: 2, other: 0, total: 25 });
+    assert.equal(details.isCash, true);
+    assert.equal(details.isBank, false);
+    assert.equal(details.penaltyReason, 'Late payment penalty');
+    assert.equal(details.isPaid, true);
+    assert.equal(details.isPaidOff, false);
+});
+
+test('classifies bank payment and payoff without checking the continuation box', () => {
+    const details = getReceiptDetails({
+        contract: {},
+        row: { principal: 100, interest: 5 },
+        payment: { paymentMethod: 'ABA Bank', status: 'Paid', kind: 'payoff' },
+    });
+
+    assert.equal(details.isBank, true);
+    assert.equal(details.isPaid, false);
+    assert.equal(details.isPaidOff, true);
+});
+
+test('recognizes legacy Pay by Cash values including Khmer account labels', () => {
+    const englishCash = getReceiptDetails({
+        contract: {},
+        row: {},
+        payment: { payBy: 'Cash' },
+    });
+    const khmerCash = getReceiptDetails({
+        contract: {},
+        row: {},
+        payment: { fromAccount: 'ទទួលជាសាច់ប្រាក់' },
+    });
+    const legacyBank = getReceiptDetails({
+        contract: {},
+        row: {},
+        payment: { method: 'ABA Bank' },
+    });
+
+    assert.equal(englishCash.isCash, true);
+    assert.equal(englishCash.paymentMethod, 'Cash');
+    assert.equal(khmerCash.isCash, true);
+    assert.equal(khmerCash.isBank, false);
+    assert.equal(legacyBank.paymentMethod, 'ABA Bank');
+});
+
+test('marks Non-Compliance and routes ERASE PHONE comments to the Erased checkbox', () => {
+    const details = getReceiptDetails({
+        contract: {},
+        row: {},
+        payment: {
+            kind: 'penalty',
+            paymentType: 'Non-Compliance-1',
+            paymentAmount: 8,
+            paymentMethod: 'ABA',
+            status: 'Paid',
+            comment: 'ERASE PHONE',
+        },
+    });
+
+    assert.equal(details.amounts.penalty, 8);
+    assert.equal(details.penaltyReason, 'Non-Compliance');
+    assert.equal(details.isBank, true);
+    assert.equal(details.isErasedPhone, true);
+    assert.equal(details.otherReason, '');
+    assert.equal(details.isPaid, false);
+});
+
+test('places other comments beside the Other checkbox and does not check payment type for penalties', () => {
+    const details = getReceiptDetails({
+        contract: {},
+        row: {},
+        payment: { kind: 'penalty', status: 'Paid', comment: 'Customer requested follow-up' },
+    });
+
+    assert.equal(details.otherReason, 'Customer requested follow-up');
+    assert.equal(details.isErasedPhone, false);
+    assert.equal(details.isPaid, false);
+    assert.equal(getReceiptAmounts({ row: {}, payment: {} }).total, 0);
+});

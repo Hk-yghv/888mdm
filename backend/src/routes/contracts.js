@@ -1,0 +1,1705 @@
+import { Router } from 'express';
+import mongoose from 'mongoose';
+import Brand from '../models/Brand.js';
+import Contract from '../models/Contract.js';
+import ProductSetting from '../models/ProductSetting.js';
+import SubBrand from '../models/SubBrand.js';
+import { appConnection } from '../db/connections.js';
+import {
+  getContractTenantFilter,
+  getTenantContext,
+  runWithTenantContext,
+} from '../middleware/tenantContext.js';
+import { parseContractListQuery } from '../utils/contractListQuery.js';
+import { nextSequenceValue } from '../utils/sequence.js';
+
+const router = Router();
+
+const stageFilters = {
+  applicant: { status: 'applicant' },
+  ceo: {
+    $or: [
+      { status: { $in: ['ceo_pending', 'ceo_approved', 'device_enroled', 'failed_enrole', 'pending_schedule', 'activated', 'pending_redeem', 'pending_unenrole', 'rejected', 'redeemed', 'terminated'] } },
+      { status: 'cancelled', 'cancellation.sourceStage': 'accounting' },
+    ],
+  },
+  enrole: {
+    $or: [
+      { ceoStatus: 'Approved', status: { $in: ['ceo_approved', 'device_enroled', 'failed_enrole', 'pending_schedule', 'activated', 'pending_redeem', 'pending_unenrole', 'redeemed', 'terminated'] } },
+      { status: 'cancelled', 'cancellation.sourceStage': 'accounting' },
+    ],
+  },
+  accounting: {
+    $or: [
+      { status: 'device_enroled' },
+      { disbursement: { $exists: true } },
+      { status: 'cancelled', 'cancellation.sourceStage': 'accounting' },
+    ],
+  },
+  pending_schedule: {
+    $or: [
+      { status: 'pending_schedule' },
+      { 'paymentSchedule.finalizedAt': { $exists: true } },
+    ],
+  },
+  activated: { status: 'activated' },
+  installment_check: {
+    status: { $in: ['activated', 'pending_redeem', 'pending_unenrole', 'redeemed'] },
+    'paymentSchedule.finalizedAt': { $exists: true },
+  },
+  activated_list: { status: { $in: ['activated', 'pending_redeem'] } },
+  pending_terminate: { status: 'activated', 'termination.status': 'Pending Terminate' },
+  rejected: { status: 'rejected' },
+  redeemed: { status: { $in: ['pending_redeem', 'redeemed'] } },
+  terminated: { status: 'terminated' },
+  unenroled: {
+    status: { $in: ['activated', 'redeemed', 'terminated'] },
+    deviceStatus: 'Unenrole',
+  },
+  redeemed_unenroled: {
+    $or: [
+      { status: 'pending_unenrole' },
+      { status: 'redeemed', deviceStatus: 'Unenrole' },
+    ],
+  },
+  terminated_unenroled: { status: 'terminated', deviceStatus: 'Unenrole' },
+  failed_enrole: { status: 'failed_enrole' },
+  cancelled: { status: 'cancelled' },
+  comments: { 'comments.0': { $exists: true } },
+  all: {},
+};
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function requiredText(value, field) {
+  if (typeof value !== 'string' || !value.trim()) {
+    const error = new Error(`${field} is required`);
+    error.status = 400;
+    throw error;
+  }
+  return value.trim();
+}
+
+function roundMoney(value) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function getCambodiaDate(value = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Phnom_Penh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(value);
+  const dateParts = Object.fromEntries(parts.map(({ type, value: partValue }) => [type, partValue]));
+  return `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+}
+
+function getDateDayNumber(value) {
+  const match = typeof value === 'string' ? value.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+  if (!match) return null;
+  const [, year, month, day] = match.map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return Math.floor(date.getTime() / 86400000);
+}
+
+function getInstallmentPenaltyDays(row, today = getCambodiaDate()) {
+  const dueDay = getDateDayNumber(row.dueDate);
+  const todayDay = getDateDayNumber(today);
+  const lateDays = dueDay === null || todayDay === null ? 0 : Math.max(0, todayDay - dueDay);
+  const waivedDays = Number(row.penaltyWaivedDays) || 0;
+  return Math.max(Number(row.penaltyDays) || 0, lateDays - waivedDays);
+}
+
+function parseScheduleNumber(value, field) {
+  const text = String(value ?? '').replace('%', '').trim();
+  const parsed = Number(text);
+  if (!text || !Number.isFinite(parsed) || parsed < 0) {
+    const error = new Error(`${field} must be a non-negative number`);
+    error.status = 400;
+    throw error;
+  }
+  return parsed;
+}
+
+function isValidScheduleDate(value) {
+  if (typeof value !== 'string') return false;
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return false;
+  const [, year, month, day] = match.map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year
+    && date.getUTCMonth() === month - 1
+    && date.getUTCDate() === day;
+}
+
+async function getSubBrandForContract(contract) {
+  const configuredId = contract?.data?.subBrandId;
+  const tenant = getTenantContext();
+  const filter = tenant?.brandId ? { brandId: tenant.brandId } : {};
+  if (configuredId && mongoose.isValidObjectId(configuredId)) {
+    const subBrand = await SubBrand.findOne({ _id: configuredId, ...filter }).lean();
+    if (subBrand) return subBrand;
+  }
+  const name = typeof contract?.data?.subBrand === 'string' ? contract.data.subBrand.trim() : '';
+  if (!name) return null;
+  return SubBrand.findOne({ name: new RegExp(`^${escapeRegex(name)}$`, 'i'), ...filter }).lean();
+}
+
+function getDailyPenaltyAmount(brand) {
+  const amount = Number(brand?.dailyPenaltyAmount ?? 1);
+  if (!Number.isFinite(amount) || amount < 0) {
+    const error = new Error('The Brand daily penalty amount is invalid');
+    error.status = 500;
+    throw error;
+  }
+  return roundMoney(amount);
+}
+
+async function getDailyPenaltyAmountForContract(contract) {
+  const subBrand = await getSubBrandForContract(contract);
+  const brandId = subBrand?.brandId || contract?.data?.brandId;
+  let brand = brandId && mongoose.isValidObjectId(brandId)
+    ? await Brand.findById(brandId).select('name dailyPenaltyAmount').lean()
+    : null;
+  const brandName = typeof contract?.data?.brand === 'string' ? contract.data.brand.trim() : '';
+  if (!brand && brandName) {
+    brand = await Brand.findOne({ name: new RegExp(`^${escapeRegex(brandName)}$`, 'i') })
+      .select('name dailyPenaltyAmount')
+      .lean();
+  }
+  return brand ? getDailyPenaltyAmount(brand) : 1;
+}
+
+function getBrandForContract(contract, brandById, brandByName, subBrandById, subBrandByName) {
+  const data = contract?.data || {};
+  const subBrandId = String(data.subBrandId?._id || data.subBrandId || '');
+  const subBrandName = typeof data.subBrand === 'string' ? data.subBrand.trim().toLocaleLowerCase() : '';
+  const subBrand = subBrandById.get(subBrandId) || subBrandByName.get(subBrandName);
+  const brandId = String(subBrand?.brandId || data.brandId?._id || data.brandId || '');
+  const brandName = typeof data.brand === 'string' ? data.brand.trim().toLocaleLowerCase() : '';
+  return brandById.get(brandId) || brandByName.get(brandName) || null;
+}
+
+function getIdentifierSettings(subBrand, type) {
+  const prefixField = `${type}Prefix`;
+  const digitsField = `${type}Digits`;
+  const prefix = typeof subBrand?.[prefixField] === 'string'
+    ? subBrand[prefixField].trim().replace(/-+$/, '')
+    : '';
+  const yearSuffix = type === 'orReceipt' || type === 'dvReceipt'
+    ? getCambodiaDate().slice(2, 4)
+    : '';
+  const digits = Number(subBrand?.[digitsField]);
+  if (!prefix || !Number.isInteger(digits) || digits < 1 || digits > 15) {
+    const error = new Error(`Configure a valid ${type} prefix and digit count for this Subbrand`);
+    error.status = 409;
+    throw error;
+  }
+  return { prefix, digits, yearSuffix };
+}
+
+function identifierPrefix({ prefix, yearSuffix = '' }) {
+  return `${prefix}${yearSuffix}`;
+}
+
+function identifierPattern(settings) {
+  return new RegExp(`^${escapeRegex(identifierPrefix(settings))}-(\\d{${settings.digits},})$`);
+}
+
+function formatIdentifier(settings, value) {
+  return `${identifierPrefix(settings)}-${String(value).padStart(settings.digits, '0')}`;
+}
+
+function identifierExample(settings) {
+  return formatIdentifier(settings, 0);
+}
+
+function getHighestIdentifierNumber(values, settings) {
+  const pattern = identifierPattern(settings);
+  return values.reduce((highest, value) => {
+    const match = typeof value === 'string' ? value.match(pattern) : null;
+    const number = match ? Number(match[1]) : NaN;
+    return Number.isSafeInteger(number) && number >= 0 ? Math.max(highest, number) : highest;
+  }, 0);
+}
+
+function isConfiguredIdentifier(value, settings) {
+  return identifierPattern(settings).test(value);
+}
+
+async function getNextContractIdentifier(contract) {
+  const subBrand = await getSubBrandForContract(contract);
+  if (!subBrand) {
+    const error = new Error('Select a configured Subbrand for this contract before disbursement');
+    error.status = 409;
+    throw error;
+  }
+  const settings = getIdentifierSettings(subBrand, 'contract');
+  const regex = new RegExp(`^${escapeRegex(settings.prefix)}-\\d+$`);
+  const existingNumbers = await Contract.distinct('contractNumber', {
+    ...getContractTenantFilter(),
+    contractNumber: regex,
+  });
+  const highest = getHighestIdentifierNumber(existingNumbers, settings);
+  const sequence = await nextSequenceValue(`contractNumber:${subBrand._id}`, highest, appConnection);
+  return formatIdentifier(settings, sequence);
+}
+
+async function getNextReceiptIdentifier(contractId, type) {
+  if (!mongoose.isValidObjectId(contractId)) {
+    const error = new Error('A valid contractId is required to generate a receipt number');
+    error.status = 400;
+    throw error;
+  }
+  const contract = await Contract.findById(contractId).lean();
+  if (!contract) {
+    const error = new Error('Contract was not found');
+    error.status = 404;
+    throw error;
+  }
+  const subBrand = await getSubBrandForContract(contract);
+  if (!subBrand) {
+    const error = new Error('This contract has no configured Subbrand for receipt numbering');
+    error.status = 409;
+    throw error;
+  }
+  const settings = getIdentifierSettings(subBrand, type);
+  const regex = identifierPattern(settings);
+  const path = type === 'orReceipt'
+    ? 'paymentSchedule.rows.payments.orReceipt'
+    : 'disbursement.dvReceipt';
+  const existingNumbers = await Contract.distinct(path, {
+    ...getContractTenantFilter(),
+    [path]: { $regex: regex },
+  });
+  return formatIdentifier(settings, getHighestIdentifierNumber(existingNumbers, settings) + 1);
+}
+
+async function getHighestCustomerIdNumber() {
+  const existingIds = await Contract.collection.distinct('data.customerId', {
+    'data.customerId': /^ID-\d+$/,
+  });
+  return existingIds.reduce((highest, customerId) => (
+    Math.max(highest, Number(customerId.slice(3)))
+  ), 0);
+}
+
+router.get('/customers', async (req, res, next) => {
+  try {
+    const query = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
+    const name = {
+      $cond: [
+        { $ne: [{ $ifNull: ['$data.nameEn', ''] }, ''] },
+        '$data.nameEn',
+        { $ifNull: ['$data.nameKh', ''] },
+      ],
+    };
+    const match = {
+      $or: [
+        { 'data.nameEn': { $type: 'string', $ne: '' } },
+        { 'data.nameKh': { $type: 'string', $ne: '' } },
+      ],
+    };
+
+    if (query) {
+      const search = new RegExp(escapeRegex(query), 'i');
+      match.$and = [{
+        $or: [
+          { 'data.customerId': search },
+          { 'data.nameEn': search },
+          { 'data.nameKh': search },
+          { 'data.idNumber': search },
+          { 'data.phones': search },
+        ],
+      }];
+    }
+
+    const customers = await Contract.aggregate([
+      { $match: match },
+      { $sort: { updatedAt: -1, createdAt: -1 } },
+      {
+        $addFields: {
+          customerKey: {
+            $cond: [
+              { $ne: [{ $ifNull: ['$data.idNumber', ''] }, ''] },
+              { $concat: ['id:', { $toString: '$data.idNumber' }] },
+              {
+                $cond: [
+                  { $ne: [{ $ifNull: [{ $arrayElemAt: ['$data.phones', 0] }, ''] }, ''] },
+                  { $concat: ['phone:', { $toString: { $arrayElemAt: ['$data.phones', 0] } }] },
+                  { $concat: ['name:', { $toLower: name }] },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: '$customerKey',
+          data: { $first: '$data' },
+          updatedAt: { $first: '$updatedAt' },
+        },
+      },
+      { $sort: { updatedAt: -1 } },
+      { $limit: 30 },
+      {
+        $project: {
+          _id: 0,
+          customerId: '$data.customerId',
+          nameEn: '$data.nameEn',
+          nameKh: '$data.nameKh',
+          gender: '$data.gender',
+          dob: '$data.dob',
+          phones: '$data.phones',
+          idType: '$data.idType',
+          idNumber: '$data.idNumber',
+          relativePhones: '$data.relativePhones',
+          brand: '$data.brand',
+          subBrand: '$data.subBrand',
+          currentProvince: '$data.currentProvince',
+          currentDistrict: '$data.currentDistrict',
+          currentCommune: '$data.currentCommune',
+          currentVillage: '$data.currentVillage',
+          currentStreet: '$data.currentStreet',
+          currentHouse: '$data.currentHouse',
+          birthProvince: '$data.birthProvince',
+          birthDistrict: '$data.birthDistrict',
+          birthCommune: '$data.birthCommune',
+          birthVillage: '$data.birthVillage',
+          birthStreet: '$data.birthStreet',
+          birthHouse: '$data.birthHouse',
+        },
+      },
+    ]);
+
+    return res.json({ customers });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/customer-id/last-number', async (_req, res, next) => {
+  try {
+    const lastNumber = await getHighestCustomerIdNumber();
+    return res.json({ lastNumber });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/dv-receipt/next', async (req, res, next) => {
+  try {
+    const dvReceipt = await getNextReceiptIdentifier(req.query.contractId, 'dvReceipt');
+    return res.json({ dvReceipt });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/or-receipt/next', async (req, res, next) => {
+  try {
+    const orReceipt = await getNextReceiptIdentifier(req.query.contractId, 'orReceipt');
+    return res.json({ orReceipt });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/', async (req, res, next) => {
+  try {
+    const { stage } = req.query;
+    if (!stage || !stageFilters[stage]) {
+      return res.status(400).json({ message: 'A valid stage query is required' });
+    }
+    const includeAllSubBrands = req.query.allSubBrands === 'true';
+    if (includeAllSubBrands && stage !== 'all') {
+      return res.status(400).json({ message: 'All-Subbrand listing is only available for the all stage' });
+    }
+
+    const subBrandFilter = includeAllSubBrands
+      ? { brandId: req.brandId }
+      : { _id: req.subBrandId, brandId: req.brandId };
+    const [brands, subBrands] = await Promise.all([
+      Brand.find({ _id: req.brandId }).select('name dailyPenaltyAmount').lean(),
+      SubBrand.find(subBrandFilter).select('name brandId').lean(),
+    ]);
+    const pagination = parseContractListQuery(req.query);
+    const contractQuery = async () => {
+      if (!pagination) {
+        return {
+          contracts: await Contract.find(stageFilters[stage]).sort({ createdAt: -1 }).lean().exec(),
+          totalCount: null,
+        };
+      }
+
+      const filter = { $and: [stageFilters[stage], pagination.filter] };
+      const countFilter = { $and: [filter, getContractTenantFilter()] };
+      const sort = stage === 'comments'
+        ? { 'comments.createdAt': -1, _id: -1 }
+        : { createdAt: -1, _id: -1 };
+      const [contracts, totalCount] = await Promise.all([
+        Contract.find(filter)
+          .sort(sort)
+          .skip(pagination.skip)
+          .limit(pagination.limit)
+          .lean()
+          .exec(),
+        Contract.countDocuments(countFilter).exec(),
+      ]);
+      return { contracts, totalCount };
+    };
+    const result = includeAllSubBrands
+      ? await runWithTenantContext({
+        ...getTenantContext(),
+        allSubBrands: true,
+        availableSubBrandIds: subBrands.map(({ _id }) => String(_id)),
+      }, contractQuery)
+      : await contractQuery();
+    const { contracts } = result;
+    const cycleByContractId = new Map();
+    if (stage === 'activated_list' && contracts.length) {
+      const customerIds = [...new Set(
+        contracts.map((contract) => String(contract.data?.customerId || '').trim()).filter(Boolean),
+      )];
+      if (customerIds.length) {
+        const historyContracts = await Contract.find({
+          'data.customerId': { $in: customerIds },
+          status: { $in: ['activated', 'pending_redeem', 'pending_unenrole', 'redeemed'] },
+        }).select('_id data.customerId createdAt').sort({ createdAt: 1, _id: 1 }).lean();
+
+        const countsByCustomer = new Map();
+        for (const row of historyContracts) {
+          const cid = String(row.data?.customerId || '').trim().toLowerCase();
+          if (!cid) continue;
+          const nextCycle = (countsByCustomer.get(cid) || 0) + 1;
+          countsByCustomer.set(cid, nextCycle);
+          cycleByContractId.set(String(row._id), nextCycle);
+        }
+      }
+    }
+    const brandById = new Map(brands.map((brand) => [String(brand._id), brand]));
+    const brandByName = new Map(brands.map((brand) => [brand.name.trim().toLocaleLowerCase(), brand]));
+    const subBrandById = new Map(subBrands.map((subBrand) => [String(subBrand._id), subBrand]));
+    const subBrandByName = new Map(subBrands.map((subBrand) => [subBrand.name.trim().toLocaleLowerCase(), subBrand]));
+    const contractsWithPenalty = contracts.map((contract) => {
+      const brand = getBrandForContract(contract, brandById, brandByName, subBrandById, subBrandByName);
+      return {
+        ...contract,
+        dailyPenaltyAmount: brand ? getDailyPenaltyAmount(brand) : 1,
+        ...(stage === 'activated_list' ? { cycle: cycleByContractId.get(String(contract._id)) || 1 } : {}),
+      };
+    });
+    if (pagination) {
+      return res.json({
+        contracts: contractsWithPenalty,
+        totalCount: result.totalCount,
+        page: pagination.page,
+        limit: pagination.limit,
+      });
+    }
+    return res.json({ contracts: contractsWithPenalty });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/', async (req, res, next) => {
+  try {
+    const {
+      data,
+      createBy,
+      executedBy,
+      registrationsBy,
+      date,
+      time,
+      action,
+      generatedCustomerId,
+    } = req.body;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return res.status(400).json({ message: 'Contract data is required' });
+    }
+    if (action !== 'save' && action !== 'submit') {
+      return res.status(400).json({ message: 'Action must be save or submit' });
+    }
+
+    const creator = requiredText(createBy, 'Create By');
+    const contractData = { ...data };
+    contractData.customerId = requiredText(contractData.customerId, 'Customer ID');
+    if (generatedCustomerId) {
+      if (!/^ID-\d+$/.test(contractData.customerId)) {
+        return res.status(400).json({ message: 'Generated Customer ID has an invalid format' });
+      }
+      const existingCustomerId = await Contract.collection.findOne(
+        { 'data.customerId': contractData.customerId },
+        { projection: { _id: 1 } },
+      );
+      if (existingCustomerId) {
+        return res.status(409).json({ message: 'Customer ID is already in use; generate a new ID and try again' });
+      }
+    }
+    const contract = await Contract.create({
+      data: contractData,
+      createBy: creator,
+      executedBy: action === 'submit' ? requiredText(executedBy, 'Signed By') : undefined,
+      registrations: action === 'submit' ? (registrationsBy || undefined) : undefined,
+      registrationDate: action === 'submit' && date ? { date, time: time || '' } : undefined,
+      status: action === 'save' ? 'applicant' : 'ceo_pending',
+      ceoStatus: action === 'save' ? 'Not Submitted' : 'Pending Approve',
+      createdAt: new Date(),
+    });
+
+    return res.status(201).json({ contract });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch('/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const { data, createBy } = req.body;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return res.status(400).json({ message: 'Contract data is required' });
+    }
+
+    const fields = { data };
+    if (createBy !== undefined) fields.createBy = requiredText(createBy, 'Create By');
+    const updated = await Contract.findOneAndUpdate(
+      { _id: req.params.id, status: { $in: ['applicant', 'ceo_pending', 'ceo_approved'] } },
+      { $set: fields },
+      { new: true, runValidators: true },
+    );
+    if (!updated) {
+      return res.status(409).json({ message: 'Contract cannot be edited in its current stage' });
+    }
+
+    return res.json({ contract: updated });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch('/:id/links', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const { section } = req.body;
+    const fieldsBySection = {
+      facebook: ['facebookUid', 'facebookLink'],
+      telegram: ['telegramUid', 'telegramPhone'],
+      urlFile: ['urlFile'],
+      all: ['facebookUid', 'facebookLink', 'telegramUid', 'telegramPhone', 'urlFile'],
+    };
+    const fields = Object.prototype.hasOwnProperty.call(fieldsBySection, section)
+      ? fieldsBySection[section]
+      : null;
+    if (!fields) {
+      return res.status(400).json({ message: 'A valid link section is required' });
+    }
+
+    const valuesToSet = {};
+    for (const field of fields) {
+      if (typeof req.body[field] !== 'string') {
+        return res.status(400).json({ message: `${field} must be a string` });
+      }
+      valuesToSet[`data.${field}`] = req.body[field].trim();
+    }
+
+    const updated = await Contract.findOneAndUpdate(
+      { _id: req.params.id, status: 'activated' },
+      { $set: valuesToSet },
+      { new: true, runValidators: true },
+    );
+    if (!updated) {
+      return res.status(409).json({ message: 'Links can only be edited for activated contracts' });
+    }
+
+    return res.json({ contract: updated });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+async function shouldRequireAccountFields(paymentMethodName, contract) {
+  if (!paymentMethodName) return true;
+  const filter = {
+    settingType: 'Payment Method 2',
+    name: paymentMethodName,
+  };
+  const brandId = contract?.data?.brandId;
+  if (brandId) {
+    filter.$or = [{ brandId }, { brandId: null }, { brandId: { $exists: false } }];
+  }
+  const setting = await ProductSetting.findOne(filter).select('showAccounts').lean();
+  return setting ? setting.showAccounts !== false : true;
+}
+
+router.patch('/:id/installments/:month/payment', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const month = Number(req.params.month);
+    if (!Number.isInteger(month) || month < 1) {
+      return res.status(400).json({ message: 'Installment month must be a positive whole number' });
+    }
+
+    const orReceipt = requiredText(req.body.orReceipt, 'OR.Receipt');
+    const paymentMethod = requiredText(req.body.paymentMethod, 'Payment account');
+    const submittedBy = requiredText(req.body.submittedBy, 'Submit by');
+    const date = requiredText(req.body.date, 'Payment date');
+    const time = requiredText(req.body.time, 'Payment time');
+    const validPaymentTime = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|(?:0?[1-9]|1[0-2]):[0-5]\d (?:AM|PM))$/.test(time);
+    if (!isValidScheduleDate(date) || !validPaymentTime) {
+      return res.status(400).json({ message: 'Payment date or time is invalid' });
+    }
+
+    const contract = await Contract.findOne({ _id: req.params.id, status: 'activated' }).lean();
+    if (!contract?.paymentSchedule?.finalizedAt || !Array.isArray(contract.paymentSchedule.rows)) {
+      return res.status(409).json({ message: 'An activated payment schedule is required' });
+    }
+    const showAccountFields = await shouldRequireAccountFields(paymentMethod, contract);
+    const fromAccount = showAccountFields ? requiredText(req.body.fromAccount, 'From account') : '';
+    const toAccount = showAccountFields ? requiredText(req.body.toAccount, 'To account') : '';
+    const subBrand = await getSubBrandForContract(contract);
+    const receiptSettings = getIdentifierSettings(subBrand, 'orReceipt');
+    if (!isConfiguredIdentifier(orReceipt, receiptSettings)) {
+      return res.status(400).json({ message: `OR.Receipt must use the configured format ${identifierExample(receiptSettings)}` });
+    }
+    if (contract.paymentSchedule.rows.some((scheduleRow) => (
+      (scheduleRow.payments || []).some((payment) => payment.kind === 'payoff' && payment.status === 'Pending Paid')
+    ))) {
+      return res.status(409).json({ message: 'A payoff payment is pending confirmation' });
+    }
+    const rowIndex = contract.paymentSchedule.rows.findIndex((row, index) => Number(row.month || index + 1) === month);
+    if (rowIndex < 0) {
+      return res.status(404).json({ message: 'Installment month was not found' });
+    }
+
+    const row = contract.paymentSchedule.rows[rowIndex];
+    if ((row.payments || []).some((payment) => payment.status === 'Pending Paid')) {
+      return res.status(409).json({ message: 'This installment already has a pending payment' });
+    }
+
+    const principal = Number(row.principal);
+    const interest = Number(row.interest);
+    const customerPaid = Number(row.customerPaid) || 0;
+    if (!Number.isFinite(principal) || !Number.isFinite(interest) || principal < 0 || interest < 0) {
+      return res.status(400).json({ message: 'Installment amounts are invalid' });
+    }
+    const penaltyDays = getInstallmentPenaltyDays(row);
+    const dailyPenaltyAmount = await getDailyPenaltyAmountForContract(contract);
+    const penaltyAmount = roundMoney(penaltyDays * dailyPenaltyAmount);
+    const totalDue = roundMoney(principal + interest + penaltyAmount);
+    const paymentAmount = roundMoney(totalDue - customerPaid);
+    if (paymentAmount <= 0) {
+      return res.status(409).json({ message: 'This installment has no outstanding balance' });
+    }
+
+    const duplicateReceipt = await Contract.exists({
+      'paymentSchedule.rows.payments.orReceipt': orReceipt,
+    });
+    if (duplicateReceipt) {
+      return res.status(409).json({ message: 'OR.Receipt number is already in use' });
+    }
+
+    const payment = {
+      orReceipt,
+      paymentAmount,
+      penaltyDays,
+      penaltyAmount,
+      paymentMethod,
+      fromAccount,
+      toAccount,
+      submittedBy,
+      reference: typeof req.body.reference === 'string' ? req.body.reference.trim() : '',
+      remark: typeof req.body.remark === 'string' ? req.body.remark.trim() : '',
+      comment: typeof req.body.comment === 'string' ? req.body.comment.trim() : '',
+      date,
+      time,
+      status: 'Pending Paid',
+      recordedAt: new Date(),
+    };
+    const rows = contract.paymentSchedule.rows.map((scheduleRow, index) => (
+      index === rowIndex
+        ? { ...scheduleRow, payments: [...(scheduleRow.payments || []), payment] }
+        : scheduleRow
+    ));
+    const updated = await Contract.findOneAndUpdate(
+      { _id: contract._id, status: 'activated', updatedAt: contract.updatedAt },
+      { $set: { 'paymentSchedule.rows': rows } },
+      { new: true, runValidators: true },
+    );
+    if (!updated) {
+      return res.status(409).json({ message: 'The contract changed while saving; refresh and try again' });
+    }
+
+    return res.json({ contract: updated, payment });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch('/:id/installments/:month/penalty', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const month = Number(req.params.month);
+    if (!Number.isInteger(month) || month < 1) {
+      return res.status(400).json({ message: 'Installment month must be a positive whole number' });
+    }
+
+    const orReceipt = requiredText(req.body.orReceipt, 'OR.Receipt');
+    const paymentMethod = requiredText(req.body.paymentMethod || req.body.payBy, 'Payment Method');
+    const amount = Number(req.body.amount);
+    const payDate = requiredText(req.body.payDate, 'Pay date');
+    const payTime = typeof req.body.payTime === 'string' && req.body.payTime.trim()
+      ? req.body.payTime.trim()
+      : (typeof req.body.time === 'string' ? req.body.time.trim() : '');
+    const submittedBy = requiredText(req.body.submittedBy || req.body.payBy || req.body.paymentMethod, 'Submit by');
+    const comment = typeof req.body.comment === 'string' ? req.body.comment.trim() : '';
+    const reference = typeof req.body.reference === 'string' ? req.body.reference.trim() : '';
+    if (!Number.isFinite(amount) || amount <= 0 || !isValidScheduleDate(payDate)) {
+      return res.status(400).json({ message: 'Penalty amount or pay date is invalid' });
+    }
+
+    const contract = await Contract.findOne({ _id: req.params.id, status: 'activated' }).lean();
+    if (!contract?.paymentSchedule?.finalizedAt || !Array.isArray(contract.paymentSchedule.rows)) {
+      return res.status(409).json({ message: 'An activated payment schedule is required' });
+    }
+    const showAccountFields = await shouldRequireAccountFields(paymentMethod, contract);
+    const fromAccount = showAccountFields ? requiredText(req.body.fromAccount, 'From account') : '';
+    const toAccount = showAccountFields ? requiredText(req.body.toAccount, 'To account') : '';
+    const subBrand = await getSubBrandForContract(contract);
+    const receiptSettings = getIdentifierSettings(subBrand, 'orReceipt');
+    if (!isConfiguredIdentifier(orReceipt, receiptSettings)) {
+      return res.status(400).json({ message: `OR.Receipt must use the configured format ${identifierExample(receiptSettings)}` });
+    }
+    const rowIndex = contract.paymentSchedule.rows.findIndex((row, index) => Number(row.month || index + 1) === month);
+    if (rowIndex < 0) {
+      return res.status(404).json({ message: 'Installment month was not found' });
+    }
+
+    const row = contract.paymentSchedule.rows[rowIndex];
+    if ((row.payments || []).some((payment) => payment.status === 'Pending Paid')) {
+      return res.status(409).json({ message: 'This installment already has a pending payment' });
+    }
+
+    const duplicateReceipt = await Contract.exists({
+      'paymentSchedule.rows.payments.orReceipt': orReceipt,
+    });
+    if (duplicateReceipt) {
+      return res.status(409).json({ message: 'OR.Receipt number is already in use' });
+    }
+
+    const allExistingPenalties = contract.paymentSchedule.rows.flatMap((r) => (
+      (r.payments || []).filter((p) => p.kind === 'penalty')
+    ));
+    const nonComplianceCount = allExistingPenalties.length + 1;
+    const paymentType = `Non-Compliance-${nonComplianceCount}`;
+
+    const payment = {
+      paymentId: new mongoose.Types.ObjectId().toString(),
+      kind: 'penalty',
+      paymentType,
+      orReceipt,
+      paymentAmount: roundMoney(amount),
+      paymentMethod,
+      submittedBy,
+      comment,
+      reference,
+      date: payDate,
+      time: payTime,
+      remark: typeof req.body.remark === 'string' ? req.body.remark.trim() : '',
+      fromAccount,
+      toAccount,
+      status: 'Pending Paid',
+      recordedAt: new Date(),
+    };
+    const rows = contract.paymentSchedule.rows.map((scheduleRow, index) => (
+      index === rowIndex
+        ? { ...scheduleRow, payments: [...(scheduleRow.payments || []), payment] }
+        : scheduleRow
+    ));
+    const updated = await Contract.findOneAndUpdate(
+      { _id: contract._id, status: 'activated', updatedAt: contract.updatedAt },
+      { $set: { 'paymentSchedule.rows': rows } },
+      { new: true, runValidators: true },
+    );
+    if (!updated) {
+      return res.status(409).json({ message: 'The contract changed while saving; refresh and try again' });
+    }
+
+    return res.json({ contract: updated, payment });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch('/:id/installments/payoff', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const orReceipt = requiredText(req.body.orReceipt, 'OR.Receipt');
+    const paymentMethod = requiredText(req.body.paymentMethod, 'Payment account');
+    const submittedBy = requiredText(req.body.submittedBy, 'Submit by');
+    const date = requiredText(req.body.date, 'Payment date');
+    const time = requiredText(req.body.time, 'Payment time');
+    const validPaymentTime = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|(?:0?[1-9]|1[0-2]):[0-5]\d (?:AM|PM))$/.test(time);
+    if (!isValidScheduleDate(date) || !validPaymentTime) {
+      return res.status(400).json({ message: 'Payment date or time is invalid' });
+    }
+
+    const contract = await Contract.findOne({ _id: req.params.id, status: 'activated' }).lean();
+    if (!contract?.paymentSchedule?.finalizedAt || !Array.isArray(contract.paymentSchedule.rows)) {
+      return res.status(409).json({ message: 'An activated payment schedule is required' });
+    }
+    const showAccountFields = await shouldRequireAccountFields(paymentMethod, contract);
+    const fromAccount = showAccountFields ? requiredText(req.body.fromAccount, 'From account') : '';
+    const toAccount = showAccountFields ? requiredText(req.body.toAccount, 'To account') : '';
+    const subBrand = await getSubBrandForContract(contract);
+    const receiptSettings = getIdentifierSettings(subBrand, 'orReceipt');
+    if (!isConfiguredIdentifier(orReceipt, receiptSettings)) {
+      return res.status(400).json({ message: `OR.Receipt must use the configured format ${identifierExample(receiptSettings)}` });
+    }
+    const rows = contract.paymentSchedule.rows;
+    if (rows.some((row) => (row.payments || []).some((payment) => payment.status === 'Pending Paid'))) {
+      return res.status(409).json({ message: 'Confirm or resolve pending installment payments before paying off' });
+    }
+    const dailyPenaltyAmount = await getDailyPenaltyAmountForContract(contract);
+
+    const allocations = rows.map((row, index) => {
+      const principal = Number(row.principal);
+      const interest = Number(row.interest);
+      const customerPaid = Number(row.customerPaid) || 0;
+      if (!Number.isFinite(principal) || !Number.isFinite(interest) || principal < 0 || interest < 0) {
+        const error = new Error(`Month ${index + 1} installment amounts are invalid`);
+        error.status = 400;
+        throw error;
+      }
+      const penalty = principal + interest > customerPaid
+        ? roundMoney(getInstallmentPenaltyDays(row) * dailyPenaltyAmount)
+        : 0;
+      const amount = roundMoney(Math.max(0, principal + interest + penalty - customerPaid));
+      return amount > 0 ? { month: Number(row.month || index + 1), amount } : null;
+    }).filter(Boolean);
+    const paymentAmount = roundMoney(allocations.reduce((total, allocation) => total + allocation.amount, 0));
+    if (paymentAmount <= 0 || !allocations.length) {
+      return res.status(409).json({ message: 'This contract has no outstanding balance to pay off' });
+    }
+
+    const duplicateReceipt = await Contract.exists({
+      'paymentSchedule.rows.payments.orReceipt': orReceipt,
+    });
+    if (duplicateReceipt) {
+      return res.status(409).json({ message: 'OR.Receipt number is already in use' });
+    }
+
+    const payment = {
+      kind: 'payoff',
+      orReceipt,
+      paymentAmount,
+      allocations,
+      paymentMethod,
+      fromAccount,
+      toAccount,
+      submittedBy,
+      reference: typeof req.body.reference === 'string' ? req.body.reference.trim() : '',
+      remark: typeof req.body.remark === 'string' ? req.body.remark.trim() : '',
+      comment: typeof req.body.comment === 'string' ? req.body.comment.trim() : '',
+      date,
+      time,
+      status: 'Pending Paid',
+      recordedAt: new Date(),
+    };
+    const firstMonth = allocations[0].month;
+    const rowsWithPayment = rows.map((row, index) => (
+      Number(row.month || index + 1) === firstMonth
+        ? { ...row, payments: [...(row.payments || []), payment] }
+        : row
+    ));
+    const updated = await Contract.findOneAndUpdate(
+      { _id: contract._id, status: 'activated', updatedAt: contract.updatedAt },
+      { $set: { 'paymentSchedule.rows': rowsWithPayment } },
+      { new: true, runValidators: true },
+    );
+    if (!updated) {
+      return res.status(409).json({ message: 'The contract changed while saving; refresh and try again' });
+    }
+
+    return res.json({ contract: updated, payment });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch('/:id/installments/:month/payment/check', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const month = Number(req.params.month);
+    if (!Number.isInteger(month) || month < 1) {
+      return res.status(400).json({ message: 'Installment month must be a positive whole number' });
+    }
+
+    const submittedBy = requiredText(req.body.submittedBy, 'Submit by');
+    const checkedBy = requiredText(req.body.checkedBy, 'Checked by');
+    const checkedDate = requiredText(req.body.checkedDate, 'Check date');
+    const checkedTime = requiredText(req.body.checkedTime, 'Check time');
+    const validCheckTime = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|(?:0?[1-9]|1[0-2]):[0-5]\d (?:AM|PM))$/.test(checkedTime);
+    if (!isValidScheduleDate(checkedDate) || !validCheckTime) {
+      return res.status(400).json({ message: 'Check date or time is invalid' });
+    }
+
+    const contract = await Contract.findOne({ _id: req.params.id, status: 'activated' }).lean();
+    if (!contract?.paymentSchedule?.finalizedAt || !Array.isArray(contract.paymentSchedule.rows)) {
+      return res.status(409).json({ message: 'An activated payment schedule is required' });
+    }
+    const rowIndex = contract.paymentSchedule.rows.findIndex((row, index) => Number(row.month || index + 1) === month);
+    if (rowIndex < 0) {
+      return res.status(404).json({ message: 'Installment month was not found' });
+    }
+
+    const row = contract.paymentSchedule.rows[rowIndex];
+    const payments = row.payments || [];
+    const paymentIndex = payments.findIndex((payment) => payment.status === 'Pending Paid');
+    if (paymentIndex < 0) {
+      return res.status(409).json({ message: 'No pending payment was found for this installment' });
+    }
+
+    const reference = typeof req.body.reference === 'string' && req.body.reference.trim()
+      ? req.body.reference.trim()
+      : (payments[paymentIndex].reference || (
+        payments[paymentIndex].kind === 'penalty' ? '' : payments[paymentIndex].comment || '—'
+      ));
+    const remark = typeof req.body.remark === 'string'
+      ? req.body.remark.trim()
+      : (payments[paymentIndex].remark || '');
+
+    const paymentAmount = Number(payments[paymentIndex].paymentAmount);
+    if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
+      return res.status(409).json({ message: 'The pending payment amount is invalid' });
+    }
+
+    let paymentType = payments[paymentIndex].paymentType;
+    if (!paymentType && payments[paymentIndex].kind === 'penalty') {
+      const allExistingPenalties = contract.paymentSchedule.rows.flatMap((r) => (
+        (r.payments || []).filter((p) => p.kind === 'penalty')
+      )).sort((a, b) => new Date(a.recordedAt || a.date || 0) - new Date(b.recordedAt || b.date || 0));
+      const idx = allExistingPenalties.findIndex((p) => p.paymentId === payments[paymentIndex].paymentId || p.orReceipt === payments[paymentIndex].orReceipt);
+      paymentType = `Non-Compliance-${idx >= 0 ? idx + 1 : 1}`;
+    }
+
+    const payment = {
+      ...payments[paymentIndex],
+      status: 'Paid',
+      submittedBy,
+      checkedBy,
+      reference,
+      remark,
+      ...(paymentType ? { paymentType } : {}),
+      checkedDate,
+      checkedTime,
+      checkedAt: new Date(),
+    };
+    const updatedPayments = payments.map((item, index) => (index === paymentIndex ? payment : item));
+    let rows;
+    if (payments[paymentIndex].kind === 'payoff') {
+      const allocations = payments[paymentIndex].allocations;
+      if (!Array.isArray(allocations) || !allocations.length) {
+        return res.status(409).json({ message: 'The payoff allocation is invalid' });
+      }
+      const allocationByMonth = new Map(allocations.map((allocation) => [
+        Number(allocation.month),
+        Number(allocation.amount),
+      ]));
+      const allocatedTotal = Array.from(allocationByMonth.values()).reduce((total, amount) => total + amount, 0);
+      if (allocationByMonth.size !== allocations.length
+        || Array.from(allocationByMonth.values()).some((amount) => !Number.isFinite(amount) || amount <= 0)
+        || Math.abs(allocatedTotal - paymentAmount) > 0.005) {
+        return res.status(409).json({ message: 'The payoff allocation is invalid' });
+      }
+      rows = contract.paymentSchedule.rows.map((scheduleRow, index) => {
+        const monthNumber = Number(scheduleRow.month || index + 1);
+        const allocatedAmount = allocationByMonth.get(monthNumber) || 0;
+        if (allocatedAmount && !allocationByMonth.delete(monthNumber)) {
+          return scheduleRow;
+        }
+        return {
+          ...scheduleRow,
+          ...(allocatedAmount ? {
+            customerPaid: roundMoney((Number(scheduleRow.customerPaid) || 0) + allocatedAmount),
+            paidDate: payment.date,
+          } : {}),
+          ...(index === rowIndex ? { payments: updatedPayments } : {}),
+        };
+      });
+      if (allocationByMonth.size) {
+        return res.status(409).json({ message: 'The payoff allocation refers to an unknown installment' });
+      }
+    } else if (payments[paymentIndex].kind === 'penalty') {
+      rows = contract.paymentSchedule.rows.map((scheduleRow, index) => (
+        index === rowIndex ? { ...scheduleRow, payments: updatedPayments } : scheduleRow
+      ));
+    } else {
+      rows = contract.paymentSchedule.rows.map((scheduleRow, index) => (
+        index === rowIndex
+          ? {
+            ...scheduleRow,
+            customerPaid: roundMoney((Number(scheduleRow.customerPaid) || 0) + paymentAmount),
+            paidDate: payment.date,
+            payments: updatedPayments,
+          }
+          : scheduleRow
+      ));
+    }
+    const updated = await Contract.findOneAndUpdate(
+      { _id: contract._id, status: 'activated', updatedAt: contract.updatedAt },
+      { $set: { 'paymentSchedule.rows': rows } },
+      { new: true, runValidators: true },
+    );
+    if (!updated) {
+      return res.status(409).json({ message: 'The contract changed while checking; refresh and try again' });
+    }
+
+    return res.json({ contract: updated, payment });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch('/:id/installments/:month/waive-penalty', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const month = Number(req.params.month);
+    const daysToWaive = Number(req.body.days);
+    if (!Number.isInteger(month) || month < 1 || !Number.isInteger(daysToWaive) || daysToWaive < 1) {
+      return res.status(400).json({ message: 'Month and penalty days must be positive whole numbers' });
+    }
+
+    const contract = await Contract.findOne({ _id: req.params.id, status: 'activated' }).lean();
+    if (!contract?.paymentSchedule?.finalizedAt || !Array.isArray(contract.paymentSchedule.rows)) {
+      return res.status(409).json({ message: 'An activated payment schedule is required' });
+    }
+    const rowIndex = contract.paymentSchedule.rows.findIndex((row, index) => Number(row.month || index + 1) === month);
+    if (rowIndex < 0) {
+      return res.status(404).json({ message: 'Installment month was not found' });
+    }
+
+    const row = contract.paymentSchedule.rows[rowIndex];
+    if ((row.payments || []).some((payment) => payment.status === 'Pending Paid')) {
+      return res.status(409).json({ message: 'Penalty cannot be changed while a payment is pending' });
+    }
+    const dailyPenaltyAmount = await getDailyPenaltyAmountForContract(contract);
+    const customerPaid = Number(row.customerPaid) || 0;
+    const baseAmount = Number(row.principal) + Number(row.interest);
+    const currentPenaltyDays = getInstallmentPenaltyDays(row);
+    if (customerPaid >= baseAmount + roundMoney(currentPenaltyDays * dailyPenaltyAmount)) {
+      return res.status(409).json({ message: 'A paid installment cannot have its penalty changed' });
+    }
+
+    if (daysToWaive > currentPenaltyDays) {
+      return res.status(400).json({ message: 'Cannot waive more penalty days than are currently due' });
+    }
+    const penaltyDays = currentPenaltyDays - daysToWaive;
+    const rows = contract.paymentSchedule.rows.map((scheduleRow, index) => {
+      const currentRowPenaltyDays = index === rowIndex ? penaltyDays : getInstallmentPenaltyDays(scheduleRow);
+      const penalty = roundMoney(currentRowPenaltyDays * dailyPenaltyAmount);
+      return {
+        ...scheduleRow,
+        ...(index === rowIndex ? {
+          penaltyDays,
+          penaltyWaivedDays: (Number(scheduleRow.penaltyWaivedDays) || 0) + daysToWaive,
+        } : { penaltyDays: currentRowPenaltyDays }),
+        penalty,
+        totalDue: roundMoney(Number(scheduleRow.principal) + Number(scheduleRow.interest) + penalty),
+      };
+    });
+    const totalPenalty = roundMoney(rows.reduce((total, scheduleRow) => total + (Number(scheduleRow.penalty) || 0), 0));
+    const totalDue = roundMoney(rows.reduce((total, scheduleRow) => (
+      total + Number(scheduleRow.principal || 0) + Number(scheduleRow.interest || 0) + (Number(scheduleRow.penalty) || 0)
+    ), 0));
+    const updated = await Contract.findOneAndUpdate(
+      { _id: contract._id, status: 'activated', updatedAt: contract.updatedAt },
+      {
+        $set: {
+          'paymentSchedule.rows': rows,
+          'paymentSchedule.totalPenalty': totalPenalty,
+          'paymentSchedule.totalDue': totalDue,
+        },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!updated) {
+      return res.status(409).json({ message: 'The contract changed while saving; refresh and try again' });
+    }
+
+    return res.json({ contract: updated });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch('/:id/actions', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const { action, ...details } = req.body;
+    let updated;
+
+    if (action === 'submit') {
+      const createBy = requiredText(details.createBy, 'Create By');
+      const executedBy = requiredText(details.executedBy, 'Signed By');
+      const registrations = details.registrationsBy || details.registrations || '';
+      if (details.data !== undefined && (
+        !details.data || typeof details.data !== 'object' || Array.isArray(details.data)
+      )) {
+        return res.status(400).json({ message: 'Contract data must be an object' });
+      }
+
+      const fieldsToSet = {
+        status: 'ceo_pending',
+        ceoStatus: 'Pending Approve',
+        createBy,
+        executedBy,
+        registrations,
+        deviceStatus: 'Unenrole',
+        accountingStatus: 'Pending Disburse',
+        ...(details.data ? { data: details.data } : {}),
+        ...(details.date ? { registrationDate: { date: details.date, time: details.time || '' } } : {}),
+      };
+      updated = await Contract.findOneAndUpdate(
+        { _id: req.params.id, status: { $in: ['applicant', 'ceo_pending', 'ceo_approved'] } },
+        {
+          $set: fieldsToSet,
+          $unset: {
+            approval: 1,
+            enrollment: 1,
+            disbursement: 1,
+            contractNumber: 1,
+            paymentMethod2: 1,
+            enroleBy: 1,
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'cancel') {
+      const officerName = requiredText(details.officerName, 'Cancelled by');
+      const cancellation = {
+        officerName,
+        comment: details.comment || '',
+        date: details.date || new Date(),
+        time: details.time || '',
+      };
+      updated = await Contract.findOneAndUpdate(
+        { _id: req.params.id, status: 'device_enroled' },
+        {
+          $set: {
+            status: 'cancelled',
+            ceoStatus: 'Cancelled',
+            accountingStatus: 'Cancelled',
+            cancellation: { ...cancellation, sourceStage: 'accounting' },
+          },
+        },
+        { new: true, runValidators: true },
+      );
+      if (!updated) {
+        updated = await Contract.findOneAndUpdate(
+          { _id: req.params.id, status: 'applicant' },
+          {
+            $set: {
+              status: 'cancelled',
+              ceoStatus: 'Cancelled',
+              accountingStatus: 'Cancelled',
+              cancellation: { ...cancellation, sourceStage: 'applicant' },
+            },
+          },
+          { new: true, runValidators: true },
+        );
+      }
+    } else if (action === 'failed') {
+      const officerName = requiredText(details.officerName, 'Officer name');
+      const comment = requiredText(details.comment, 'Failure reason');
+      updated = await Contract.findOneAndUpdate(
+        { _id: req.params.id, status: 'ceo_approved' },
+        {
+          $set: {
+            status: 'failed_enrole',
+            deviceStatus: 'Failed',
+            enrollment: {
+              officerName,
+              comment,
+              date: details.date || new Date(),
+              time: details.time || '',
+            },
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'approve' || action === 'reject') {
+      const officerName = requiredText(details.officerName, 'Officer name');
+      if (action === 'reject') requiredText(details.comment, 'Rejection reason');
+      updated = await Contract.findOneAndUpdate(
+        { _id: req.params.id, status: 'ceo_pending' },
+        {
+          $set: {
+            status: action === 'approve' ? 'ceo_approved' : 'rejected',
+            ceoStatus: action === 'approve' ? 'Approved' : 'Rejected',
+            approval: {
+              action,
+              officerName,
+              date: details.date || new Date(),
+              time: details.time || '',
+              comment: details.comment || '',
+            },
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'enrole') {
+      const officerName = requiredText(details.officerName, 'Officer name');
+      const imei = requiredText(details.imei, 'IMEI');
+      updated = await Contract.findOneAndUpdate(
+        { _id: req.params.id, status: 'ceo_approved' },
+        {
+          $set: {
+            status: 'device_enroled',
+            deviceStatus: 'Enroled',
+            enroleBy: officerName,
+            'data.imei': imei,
+            enrollment: {
+              officerName,
+              imei,
+              date: details.date || new Date(),
+              time: details.time || '',
+            },
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'disburse') {
+      const officerName = requiredText(details.officerName, 'Officer name');
+      const amount = requiredText(details.amount, 'Amount');
+      let paymentMethod2Setting = null;
+      if (details.paymentMethod2SettingId) {
+        if (!mongoose.isValidObjectId(details.paymentMethod2SettingId)) {
+          return res.status(400).json({ message: 'Invalid Payment Method 2 setting' });
+        }
+        paymentMethod2Setting = await ProductSetting.findOne({
+          _id: details.paymentMethod2SettingId,
+          settingType: 'Payment Method 2',
+        }).select('name showAccounts');
+        if (!paymentMethod2Setting) {
+          return res.status(400).json({ message: 'Selected Payment Method 2 was not found' });
+        }
+      }
+      const showAccountFields = paymentMethod2Setting ? paymentMethod2Setting.showAccounts !== false : true;
+      const fromAccount = showAccountFields ? requiredText(details.fromAccount, 'From account') : '';
+      const toAccount = showAccountFields ? requiredText(details.toAccount, 'To account') : '';
+      const referent = details.referent || '';
+      const dvReceipt = requiredText(details.dvReceipt, 'DV.Receipt');
+      const remark = details.remark || '';
+      const paymentMethod2 = paymentMethod2Setting?.name || details.paymentMethod2 || details.bankAccount || fromAccount;
+
+      const currentContract = await Contract.findOne({ _id: req.params.id, status: 'device_enroled' }).lean();
+      if (!currentContract) {
+        return res.status(409).json({ message: 'A device-enrolled contract is required before disbursement' });
+      }
+      const subBrand = await getSubBrandForContract(currentContract);
+      const receiptSettings = getIdentifierSettings(subBrand, 'dvReceipt');
+      if (!isConfiguredIdentifier(dvReceipt, receiptSettings)) {
+        return res.status(400).json({ message: `DV.Receipt must use the configured format ${identifierExample(receiptSettings)}` });
+      }
+      const duplicateReceipt = await Contract.exists({
+        'disbursement.dvReceipt': dvReceipt,
+        _id: { $ne: req.params.id },
+      });
+      if (duplicateReceipt) {
+        return res.status(409).json({ message: 'DV.Receipt number is already in use' });
+      }
+
+      const contractNumber = await getNextContractIdentifier(currentContract);
+
+      updated = await Contract.findOneAndUpdate(
+        { _id: req.params.id, status: 'device_enroled' },
+        {
+          $set: {
+            status: 'pending_schedule',
+            accountingStatus: 'Disbursed',
+            contractNumber,
+            paymentMethod2,
+            disbursement: {
+              officerName,
+              amount,
+              fromAccount,
+              toAccount,
+              referent,
+              dvReceipt,
+              recordedAt: new Date(),
+              remark,
+              paymentMethod2,
+              bankAccount: paymentMethod2,
+              date: details.date || new Date(),
+              time: details.time || '',
+            },
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'setSchedule') {
+      const contract = await Contract.findOne({
+        _id: req.params.id,
+        status: 'pending_schedule',
+      }).lean();
+      if (!contract) {
+        return res.status(409).json({ message: 'Only paid contracts awaiting a schedule can be scheduled' });
+      }
+
+      const amountText = String(contract.disbursement?.amount ?? '').replace(/[^0-9.-]/g, '');
+      const amount = parseScheduleNumber(amountText, 'Amount');
+      if (amount <= 0) {
+        return res.status(400).json({ message: 'Amount must be greater than zero' });
+      }
+      const paymentMethod = String(contract.data?.paymentMethod1 || contract.data?.paymentMethod || '')
+        .toLowerCase()
+        .replace(/[\s_-]/g, '');
+      if (paymentMethod !== 'fixedinstallment') {
+        return res.status(400).json({ message: 'Payment schedules are currently supported only for Fixed Installment' });
+      }
+      const termMatch = String(contract.data?.termPeriods || contract.data?.term || '').match(/\d+/);
+      const termPeriods = termMatch ? Number(termMatch[0]) : 0;
+      const frequencyCode = contract.data?.frequencyCode || 'Month';
+      if (!Number.isSafeInteger(termPeriods) || termPeriods < 1 || termPeriods > 600) {
+        return res.status(400).json({ message: 'Contract term must be between 1 and 600 periods' });
+      }
+      if (!['Day', 'Week', 'Month', 'Year'].includes(frequencyCode)) {
+        return res.status(400).json({ message: 'Contract frequency must be Day, Week, Month, or Year' });
+      }
+      const interestRate = parseScheduleNumber(contract.data?.interestRate, 'Interest Rate');
+      const principalInstallmentRate = parseScheduleNumber(contract.data?.principal, 'Principal Installment');
+      if (!Array.isArray(details.rows) || details.rows.length !== termPeriods) {
+        return res.status(400).json({ message: `Schedule must contain exactly ${termPeriods} ${frequencyCode} periods` });
+      }
+      const dailyPenaltyAmount = await getDailyPenaltyAmountForContract(contract);
+
+      const rows = details.rows.map((row, index) => {
+        if (!row || !isValidScheduleDate(row.dueDate)) {
+          const error = new Error(`Period ${index + 1} must have a valid due date`);
+          error.status = 400;
+          throw error;
+        }
+        const principal = roundMoney(parseScheduleNumber(row.principal, `Period ${index + 1} principal`));
+        const interest = roundMoney(parseScheduleNumber(row.interest, `Period ${index + 1} interest`));
+        const penaltyDays = Number(row.penaltyDays);
+        if (!Number.isInteger(penaltyDays) || penaltyDays < 0) {
+          const error = new Error(`Period ${index + 1} penalty days must be a non-negative whole number`);
+          error.status = 400;
+          throw error;
+        }
+        const customerPaid = roundMoney(parseScheduleNumber(row.customerPaid, `Period ${index + 1} customer paid`));
+        return { month: index + 1, dueDate: row.dueDate, principal, interest, penaltyDays, customerPaid };
+      });
+
+      const principalTotal = roundMoney(rows.reduce((total, row) => total + row.principal, 0));
+      if (principalTotal !== roundMoney(amount)) {
+        return res.status(400).json({ message: 'Principal installments must add up to the loan amount' });
+      }
+
+      let totalScheduleDue = 0;
+      let principalRepaid = 0;
+      const savedRows = rows.map((row) => {
+        const penalty = roundMoney(row.penaltyDays * dailyPenaltyAmount);
+        const amountDue = roundMoney(row.principal + row.interest);
+        const totalDue = roundMoney(amountDue + penalty);
+        totalScheduleDue = roundMoney(totalScheduleDue + totalDue);
+        if (totalDue > 0 && row.customerPaid >= totalDue) {
+          principalRepaid = roundMoney(principalRepaid + row.principal);
+        }
+        return {
+          ...row,
+          loanAmount: roundMoney(amount),
+          penalty,
+          amountDue,
+          totalDue,
+          remainingPrincipal: roundMoney(Math.max(0, amount - principalRepaid)),
+        };
+      });
+      const totalInterest = roundMoney(savedRows.reduce((total, row) => total + row.interest, 0));
+      const totalPenalty = roundMoney(savedRows.reduce((total, row) => total + row.penalty, 0));
+      const totalPaid = roundMoney(savedRows.reduce((total, row) => total + row.customerPaid, 0));
+      const firstDueDate = savedRows[0].dueDate;
+      const lastDueDate = savedRows[savedRows.length - 1].dueDate;
+
+      updated = await Contract.findOneAndUpdate(
+        { _id: req.params.id, status: 'pending_schedule' },
+        {
+          $set: {
+            status: 'activated',
+            paymentSchedule: {
+              interestRate,
+              principalInstallmentRate,
+              amount: roundMoney(amount),
+              termMonths: termPeriods,
+              termPeriods,
+              frequencyCode,
+              firstDueDate,
+              lastDueDate,
+              totalPrincipal: roundMoney(amount),
+              totalInterest,
+              totalPenalty,
+              totalPayment: roundMoney(amount + totalInterest),
+              totalDue: totalScheduleDue,
+              totalPaid,
+              rows: savedRows,
+              finalizedAt: new Date(),
+            },
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'requestRedeem') {
+      const redeemedBy = requiredText(details.redeemedBy, 'Redeem By');
+      const contract = await Contract.findOne({ _id: req.params.id, status: 'activated' }).lean();
+      if (!contract?.paymentSchedule?.finalizedAt || !Array.isArray(contract.paymentSchedule.rows)) {
+        return res.status(409).json({ message: 'An activated payment schedule is required before requesting redeem' });
+      }
+      const dailyPenaltyAmount = await getDailyPenaltyAmountForContract(contract);
+      const hasPendingPayment = contract.paymentSchedule.rows.some((row) => (
+        (row.payments || []).some((payment) => payment.status === 'Pending Paid')
+      ));
+      const hasOutstandingBalance = contract.paymentSchedule.rows.some((row) => {
+        const principal = Number(row.principal);
+        const interest = Number(row.interest);
+        const customerPaid = Number(row.customerPaid) || 0;
+        const penalty = principal + interest > customerPaid
+          ? roundMoney(getInstallmentPenaltyDays(row) * dailyPenaltyAmount)
+          : 0;
+        return roundMoney(principal + interest + penalty - customerPaid) > 0.005;
+      });
+      if (hasPendingPayment || hasOutstandingBalance) {
+        return res.status(409).json({ message: 'All installment payments must be confirmed before requesting redeem' });
+      }
+      updated = await Contract.findOneAndUpdate(
+        { _id: req.params.id, status: 'activated', updatedAt: contract.updatedAt },
+        {
+          $set: {
+            status: 'pending_redeem',
+            redemption: { status: 'Pending', redeemedBy, requestedAt: new Date() },
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'finalizeRedeem') {
+      const unenroledBy = requiredText(details.unenroledBy, 'Unenrole By');
+      updated = await Contract.findOneAndUpdate(
+        { _id: req.params.id, status: 'pending_redeem' },
+        {
+          $set: {
+            status: 'pending_unenrole',
+            deviceStatus: 'Pending Unenrole',
+            'redemption.status': 'Pending Unenrole',
+            'redemption.unenroledBy': unenroledBy,
+            'redemption.redeemConfirmedAt': new Date(),
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'rejectRedeem') {
+      updated = await Contract.findOneAndUpdate(
+        { _id: req.params.id, status: 'pending_redeem' },
+        {
+          $set: {
+            status: 'activated',
+            'redemption.status': 'Rejected',
+            'redemption.rejectedAt': new Date(),
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'finalizeRedeemUnenrole') {
+      const redeemedBy = requiredText(details.redeemedBy, 'Redeem By');
+      const unenroledBy = requiredText(details.unenroledBy, 'Unenrole By');
+      const confirmedUnenroledBy = requiredText(details.confirmedUnenroledBy, 'Confirm Unenrole By');
+      const completedAt = new Date();
+      updated = await Contract.findOneAndUpdate(
+        { _id: req.params.id, status: 'pending_unenrole' },
+        {
+          $set: {
+            status: 'redeemed',
+            deviceStatus: 'Unenrole',
+            'redemption.status': 'Redeem',
+            'redemption.redeemedBy': redeemedBy,
+            'redemption.unenroledBy': unenroledBy,
+            'redemption.confirmedUnenroledBy': confirmedUnenroledBy,
+            'redemption.unenroledAt': completedAt,
+            'redemption.redeemedAt': completedAt,
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'requestTerminate') {
+      const officerName = requiredText(details.officerName, 'Terminate By');
+      const date = requiredText(details.date, 'Terminate Date');
+      const comment = requiredText(details.description, 'Termination description');
+      updated = await Contract.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          status: 'activated',
+          'termination.status': { $ne: 'Pending Terminate' },
+        },
+        {
+          $set: {
+            termination: {
+              status: 'Pending Terminate',
+              officerName,
+              date,
+              comment,
+              requestedAt: new Date(),
+            },
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'rejectTerminate') {
+      updated = await Contract.findOneAndUpdate(
+        { _id: req.params.id, status: 'activated', 'termination.status': 'Pending Terminate' },
+        {
+          $set: {
+            'termination.status': 'Rejected',
+            'termination.rejectedAt': new Date(),
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'finalizeTerminate') {
+      updated = await Contract.findOneAndUpdate(
+        { _id: req.params.id, status: 'activated', 'termination.status': 'Pending Terminate' },
+        {
+          $set: {
+            status: 'terminated',
+            deviceStatus: 'Unenrole',
+            'termination.status': 'Terminated',
+            'termination.unenroledAt': new Date(),
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'comment') {
+      const text = requiredText(details.comment, 'Comment');
+      const validExpirationTypes = ['oneDay', 'custom', 'untilNext'];
+      const expirationType = details.expirationType;
+      if (expirationType !== undefined && !validExpirationTypes.includes(expirationType)) {
+        return res.status(400).json({ message: 'Comment expiration type is invalid' });
+      }
+      const expirationDate = typeof details.expirationDate === 'string' ? details.expirationDate.trim() : '';
+      if (['oneDay', 'custom'].includes(expirationType) && !isValidScheduleDate(expirationDate)) {
+        return res.status(400).json({ message: 'Comment expiration date is invalid' });
+      }
+      if (expirationType === 'untilNext' && expirationDate) {
+        return res.status(400).json({ message: 'Until-next-comment expiration cannot include a date' });
+      }
+      const expiration = typeof details.expiration === 'string' ? details.expiration.trim() : '';
+      const comment = {
+        commentId: new mongoose.Types.ObjectId().toString(),
+        text,
+        expiration,
+        expirationType: expirationType || '',
+        expirationDate,
+        createdBy: details.officerName || '',
+        createdAt: new Date(),
+      };
+      updated = await Contract.findByIdAndUpdate(
+        req.params.id,
+        { $push: { comments: { $each: [comment], $position: 0 } } },
+        { new: true },
+      );
+    } else if (action === 'editComment') {
+      const text = requiredText(details.comment, 'Comment');
+      const commentIndex = Number(details.commentIndex);
+      if (!Number.isInteger(commentIndex) || commentIndex < 0) {
+        return res.status(400).json({ message: 'Comment index is invalid' });
+      }
+
+      const contract = await Contract.findById(req.params.id).select('comments').lean();
+      if (!contract) {
+        return res.status(404).json({ message: 'Contract was not found' });
+      }
+      const comments = Array.isArray(contract.comments) ? contract.comments : [];
+      const target = comments[commentIndex];
+      if (!target) {
+        return res.status(404).json({ message: 'Comment was not found' });
+      }
+      if (details.commentId && target.commentId !== details.commentId) {
+        return res.status(409).json({ message: 'Comment changed; refresh and try again' });
+      }
+      const targetText = target.text || target.comment || '';
+      if (typeof details.originalText === 'string' && targetText !== details.originalText) {
+        return res.status(409).json({ message: 'Comment changed; refresh and try again' });
+      }
+      if (details.createdAt && new Date(target.createdAt).getTime() !== new Date(details.createdAt).getTime()) {
+        return res.status(409).json({ message: 'Comment changed; refresh and try again' });
+      }
+      const latestIndex = comments.reduce((currentIndex, comment, index) => {
+        if (currentIndex < 0) return index;
+        const currentTime = new Date(comments[currentIndex].createdAt || 0).getTime() || 0;
+        const commentTime = new Date(comment.createdAt || 0).getTime() || 0;
+        return commentTime > currentTime || (commentTime === currentTime && index < currentIndex)
+          ? index
+          : currentIndex;
+      }, -1);
+      if (commentIndex !== latestIndex) {
+        return res.status(409).json({ message: 'Only the latest comment can be edited' });
+      }
+
+      const textField = typeof target.text === 'string' ? 'text' : 'comment';
+      const filter = {
+        _id: req.params.id,
+        [`comments.${commentIndex}.${textField}`]: target[textField],
+      };
+      if (target.commentId) {
+        filter[`comments.${commentIndex}.commentId`] = target.commentId;
+      }
+      if (target.createdAt) {
+        filter[`comments.${commentIndex}.createdAt`] = target.createdAt;
+      }
+      updated = await Contract.findOneAndUpdate(
+        filter,
+        { $set: { [`comments.${commentIndex}.text`]: text } },
+        { new: true },
+      );
+    } else {
+      return res.status(400).json({ message: 'Unsupported contract action' });
+    }
+
+    if (!updated) {
+      return res.status(409).json({ message: 'Contract is not in the required stage for this action' });
+    }
+    return res.json({ contract: updated });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+export default router;

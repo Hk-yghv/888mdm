@@ -1,0 +1,457 @@
+
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation } from "react-router-dom";
+import { MdDashboard, MdEmail, MdEventRepeat, MdEventAvailable } from "react-icons/md";
+import { IoChevronDownOutline } from "react-icons/io5";
+import { FaFileContract, FaUser } from "react-icons/fa";
+import { FaAnglesLeft } from "react-icons/fa6";
+import { LuWallet, LuMonitorSmartphone, LuSettings, LuPrinter, LuChartNoAxesCombined } from "react-icons/lu";
+
+import "./Left.css";
+import Route from "../../routes/Routes.json";
+import { canReadRoute, hasConfiguredPermissions, matchesRoute } from "../../utils/routePermissions";
+
+const SIDEBAR_ROUTE_GROUPS = [
+    { menuRoute: Route.dashboard, paths: [Route.start, Route.dashboard] },
+    { menuRoute: Route.calculateSchedule, paths: [Route.calculateSchedule] },
+    { menuRoute: Route.contract.applicant, paths: [Route.contract.applicant, Route.contract.applicant_create] },
+    { menuRoute: Route.contract.approval, paths: [Route.contract.approval] },
+    { menuRoute: Route.contract.activate, paths: [Route.contract.activate, Route.contract.payment_schedule] },
+    { menuRoute: Route.contract.redeem, paths: [Route.contract.redeem] },
+    { menuRoute: Route.contract.reject, paths: [Route.contract.reject] },
+    { menuRoute: Route.contract.terminate, paths: [Route.contract.terminate] },
+    { menuRoute: Route.contract.comment, paths: [Route.contract.comment, Route.contract.comment_create] },
+    { menuRoute: Route.reCalculateSchedule, paths: [Route.reCalculateSchedule] },
+    { menuRoute: Route.print.printID, paths: [Route.print.printID] },
+    { menuRoute: Route.print.printDocument, paths: [Route.print.printDocument] },
+    { menuRoute: Route.installment.installment, paths: [Route.installment.installment] },
+    { menuRoute: Route.installment.check, paths: [Route.installment.check] },
+    { menuRoute: Route.installment.historyPayment, paths: [Route.installment.historyPayment] },
+    { menuRoute: Route.installment.recipt, paths: [Route.installment.recipt] },
+    { menuRoute: Route.deviceCustomer.lostMode, paths: [Route.deviceCustomer.lostMode] },
+    { menuRoute: Route.team.member, paths: [Route.team.member] },
+    { menuRoute: Route.team.dayoff, paths: [Route.team.dayoff] },
+
+    {
+        menuRoute: Route.settings.brandSubbrand,
+        paths: [
+            Route.settings.brandSubbrand,
+            Route.settings.createBrand,
+            Route.settings.editBrand,
+            Route.settings.createSubBrand,
+            Route.settings.editSubBrand,
+        ],
+    },
+    { menuRoute: Route.settings.role, paths: [Route.settings.role, Route.settings.createRole, Route.settings.editRole] },
+    { menuRoute: Route.settings.account, paths: [Route.settings.account] },
+    { menuRoute: Route.settings.productDevice, paths: [Route.settings.productDevice] },
+    { menuRoute: Route.settings.lostMode, paths: [Route.settings.lostMode] },
+    { menuRoute: Route.settings.name, paths: [Route.settings.name] },
+    { menuRoute: Route.report.reportActivated, paths: [Route.report.reportActivated] },
+];
+
+const CONTRACT_MENU_ROUTES = [
+    Route.contract.applicant,
+    Route.contract.approval,
+    Route.contract.activate,
+    Route.contract.redeem,
+    Route.contract.reject,
+    Route.contract.terminate,
+    Route.contract.comment,
+];
+const INSTALLMENT_MENU_ROUTES = [
+    Route.installment.installment,
+    Route.installment.check,
+    Route.installment.historyPayment,
+    Route.installment.recipt,
+];
+const SETTINGS_MENU_ROUTES = [
+    Route.settings.brandSubbrand,
+    Route.settings.role,
+    Route.settings.account,
+    Route.settings.productDevice,
+    Route.settings.lostMode,
+    Route.settings.name,
+];
+
+function getActiveMenuRoute(pathname) {
+    return SIDEBAR_ROUTE_GROUPS.find(({ paths }) => paths.some((path) => matchesRoute(pathname, path)))?.menuRoute || '';
+}
+
+const Left = ({ permissions = {}, isSuperAdmin = false }) => {
+    const { pathname } = useLocation();
+    const activeRoute = getActiveMenuRoute(pathname);
+    const isRestricted = !isSuperAdmin && hasConfiguredPermissions(permissions);
+    const canRead = (route) => !isRestricted || canReadRoute(route, permissions);
+    const showContractMenu = CONTRACT_MENU_ROUTES.some(canRead);
+    const showPrintMenu = [Route.print.printID, Route.print.printDocument].some(canRead);
+    const showInstallmentMenu = INSTALLMENT_MENU_ROUTES.some(canRead);
+    const showDeviceCustomerMenu = canRead(Route.deviceCustomer.lostMode);
+    const showTeamMenu = [Route.team.member, Route.team.dayoff].some(canRead);
+    const showSettingsMenu = SETTINGS_MENU_ROUTES.some(canRead);
+    const [contractOpen, setContractOpen] = useState(false);
+    const [installmentOpen, setInstallmentOpen] = useState(false);
+    const [deviceCustomerOpen, setDeviceCustomerOpen] = useState(false);
+    const [teamOpen, setTeamOpen] = useState(false);
+    const [settingsOpen, setSettingsOpen] = useState(false);
+    const [printOpen, setPrintOpen] = useState(false);
+    const [reportOpen, setReportOpen] = useState(false);
+
+    useEffect(() => {
+        if (CONTRACT_MENU_ROUTES.includes(activeRoute)) setContractOpen(true);
+        if (INSTALLMENT_MENU_ROUTES.includes(activeRoute)) setInstallmentOpen(true);
+        if (activeRoute === Route.deviceCustomer.lostMode) setDeviceCustomerOpen(true);
+        if (activeRoute === Route.team.member || activeRoute === Route.team.dayoff) setTeamOpen(true);
+        if (SETTINGS_MENU_ROUTES.includes(activeRoute)) setSettingsOpen(true);
+        if (activeRoute === Route.print.printID || activeRoute === Route.print.printDocument) setPrintOpen(true);
+    }, [activeRoute]);
+
+    const submenuLinkClassName = (isActive) => `group block rounded-xl p-0.5 transition-colors duration-200 motion-reduce:transition-none ${
+        isActive ? 'bg-gradient-to-r from-blue-50 to-indigo-50 shadow-sm ring-1 ring-blue-100' : 'hover:bg-white/70'
+    }`;
+    const topLevelClassName = (isActive) => `group mb-2 flex w-full items-center gap-2 rounded-xl border-l-4 p-3 transition-all duration-300 ease-out hover:translate-x-1 hover:shadow-sm motion-reduce:transition-none ${
+        isActive
+            ? 'border-blue-600 bg-gradient-to-r from-blue-100 via-indigo-50 to-white font-semibold text-blue-950 shadow-sm'
+            : 'border-transparent text-blue-950 hover:border-blue-200 hover:bg-white'
+    }`;
+    const menuButtonClassName = (isOpen) => `group mb-2 flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-l-4 p-3 text-blue-950 transition-all duration-300 ease-out hover:translate-x-1 hover:shadow-sm motion-reduce:transition-none ${
+        isOpen
+            ? 'border-blue-600 bg-gradient-to-r from-blue-100 via-indigo-50 to-white shadow-sm'
+            : 'border-transparent bg-white/40 hover:border-blue-200 hover:bg-white'
+    }`;
+    const dropdownClassName = (isOpen) => `sidebar-dropdown${isOpen ? ' is-open' : ''}`;
+
+    return (
+        <section className="relative isolate flex h-[calc(100vh-52px)] w-70 flex-col overflow-hidden border-r border-blue-100 bg-gradient-to-b from-white via-sky-50 to-white shadow-sm">
+
+            {/* Menu */}
+            <div className="flex-1 min-h-0 overflow-y-auto p-3">
+
+                <Link to={Route.dashboard} className={`block ${canRead(Route.dashboard) ? '' : 'hidden'}`}>
+                    <div className={topLevelClassName(activeRoute === Route.dashboard)}>
+                        <div className="flex items-center gaសp-2 flex-1">
+                            <MdDashboard />
+                            <span>Dashboard</span>
+                        </div>
+                        <div><FaAnglesLeft /></div>
+                    </div>
+                </Link>
+
+                <Link to={Route.calculateSchedule} className={`block ${canRead(Route.calculateSchedule) ? '' : 'hidden'}`}>
+                    <div className={topLevelClassName(activeRoute === Route.calculateSchedule)}>
+                        <MdEmail />
+                        <span>Customer</span>
+                    </div>
+                </Link>
+
+                <div className={`mb-2 ${showContractMenu ? '' : 'hidden'}`}>
+                    <button type="button" onClick={() => setContractOpen(!contractOpen)} aria-expanded={contractOpen} className={menuButtonClassName(contractOpen)}>
+                        <span className="flex gap-2 items-center">
+                            <FaFileContract />
+                            Contract
+                        </span>
+
+                        <IoChevronDownOutline className={`transition-transform duration-300 ease-in-out ${contractOpen ? "rotate-180" : "rotate-0"}`} />
+                    </button>
+                    <div className={dropdownClassName(contractOpen)} aria-hidden={!contractOpen}>
+                        <div className="sidebar-dropdown__inner">
+                            <div className="ml-3 pl-1 pt-2">
+
+                                <Link to={Route.contract.applicant} className={`${submenuLinkClassName(activeRoute === Route.contract.applicant)} ${canRead(Route.contract.applicant) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Applicant List</span>
+                                    </li>
+                                </Link>
+                                <Link to={Route.contract.approval} className={`${submenuLinkClassName(activeRoute === Route.contract.approval)} ${canRead(Route.contract.approval) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Approval List</span>
+                                    </li>
+                                </Link>
+                                <Link to={Route.contract.activate} className={`${submenuLinkClassName(activeRoute === Route.contract.activate)} ${canRead(Route.contract.activate) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Activate List</span>
+                                    </li>
+                                </Link>
+                                <Link to={Route.contract.redeem} className={`${submenuLinkClassName(activeRoute === Route.contract.redeem)} ${canRead(Route.contract.redeem) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Redeem</span>
+                                    </li>
+                                </Link>
+                                <Link to={Route.contract.reject} className={`${submenuLinkClassName(activeRoute === Route.contract.reject)} ${canRead(Route.contract.reject) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Rejected/Cencelled/Failed</span>
+                                    </li>
+                                </Link>
+                                <Link to={Route.contract.terminate} className={`${submenuLinkClassName(activeRoute === Route.contract.terminate)} ${canRead(Route.contract.terminate) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Terminate</span>
+                                    </li>
+                                </Link>
+                                <Link to={Route.contract.comment} className={`${submenuLinkClassName(activeRoute === Route.contract.comment)} ${canRead(Route.contract.comment) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Comment</span>
+                                    </li>
+                                </Link>
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <Link to={Route.calculateSchedule} className={`block ${canRead(Route.calculateSchedule) ? '' : 'hidden'}`}>
+                    <div className={topLevelClassName(activeRoute === Route.calculateSchedule)}>
+                        <MdEventAvailable />
+                        <span>Calculate Schedule</span>
+                    </div>
+                </Link>
+
+                <Link to={Route.reCalculateSchedule} className={`block ${canRead(Route.reCalculateSchedule) ? '' : 'hidden'}`}>
+                    <div className={topLevelClassName(activeRoute === Route.reCalculateSchedule)}>
+                        <MdEventRepeat />
+                        <span>ReCalculate Schedule</span>
+                    </div>
+                </Link>
+
+                <div className={`mb-2 ${showPrintMenu ? '' : 'hidden'}`}>
+                    <button type="button" onClick={() => setPrintOpen(!printOpen)} aria-expanded={printOpen} className={menuButtonClassName(printOpen)}>
+                        <span className="flex gap-2 items-center">
+                            <LuPrinter />
+                            Print
+                        </span>
+
+                        <IoChevronDownOutline className={`transition-transform duration-300 ease-in-out ${printOpen ? "rotate-180" : "rotate-0"}`} />
+                    </button>
+                    <div className={dropdownClassName(printOpen)} aria-hidden={!printOpen}>
+                        <div className="sidebar-dropdown__inner">
+                            <div className="ml-3 pl-1 pt-2">
+
+                                <Link to={Route.print.printID} className={`${submenuLinkClassName(activeRoute === Route.print.printID)} ${canRead(Route.print.printID) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Print ID</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.print.printDocument} className={`${submenuLinkClassName(activeRoute === Route.print.printDocument)} ${canRead(Route.print.printDocument) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Print Documents</span>
+                                    </li>
+                                </Link>
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div className={`mb-2 ${showInstallmentMenu ? '' : 'hidden'}`}>
+                    <button type="button" onClick={() => setInstallmentOpen((open) => !open)} aria-expanded={installmentOpen} className={menuButtonClassName(installmentOpen)}>
+                        <span className="flex gap-2 items-center">
+                            <LuWallet />
+                            Installment
+                        </span>
+
+                        <IoChevronDownOutline className={`transition-transform duration-300 ease-in-out ${installmentOpen ? "rotate-180" : "rotate-0"}`} />
+                    </button>
+                    <div className={dropdownClassName(installmentOpen)} aria-hidden={!installmentOpen}>
+                        <div className="sidebar-dropdown__inner">
+                            <div className="ml-3 pl-1 pt-2">
+
+                                <Link to={Route.installment.installment} className={`${submenuLinkClassName(activeRoute === Route.installment.installment)} ${canRead(Route.installment.installment) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Installment</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.installment.check} className={`${submenuLinkClassName(activeRoute === Route.installment.check)} ${canRead(Route.installment.check) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Check Paid/Redeem</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.installment.historyPayment} className={`${submenuLinkClassName(activeRoute === Route.installment.historyPayment)} ${canRead(Route.installment.historyPayment) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Payment/Received History</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.installment.recipt} className={`${submenuLinkClassName(activeRoute === Route.installment.recipt)} ${canRead(Route.installment.recipt) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Receipt</span>
+                                    </li>
+                                </Link>
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div className={`mb-2 ${showDeviceCustomerMenu ? '' : 'hidden'}`}>
+                    <button type="button" onClick={() => setDeviceCustomerOpen(!deviceCustomerOpen)} aria-expanded={deviceCustomerOpen} className={menuButtonClassName(deviceCustomerOpen)}>
+                        <span className="flex gap-2 items-center">
+                            <LuMonitorSmartphone />
+                            Device Customer
+                        </span>
+
+                        <IoChevronDownOutline className={`transition-transform duration-300 ease-in-out ${deviceCustomerOpen ? "rotate-180" : "rotate-0"}`} />
+                    </button>
+                    <div className={dropdownClassName(deviceCustomerOpen)} aria-hidden={!deviceCustomerOpen}>
+                        <div className="sidebar-dropdown__inner">
+                            <div className="ml-3 pl-1 pt-2">
+
+                                <Link to={Route.deviceCustomer.lostMode} className={`${submenuLinkClassName(activeRoute === Route.deviceCustomer.lostMode)} ${canRead(Route.deviceCustomer.lostMode) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>LostMode</span>
+                                    </li>
+                                </Link>
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div className={`mb-2 ${isRestricted ? 'hidden' : ''}`}>
+                    <button type="button" onClick={() => setReportOpen(!reportOpen)} aria-expanded={reportOpen} className={menuButtonClassName(reportOpen)}>
+                        <span className="flex gap-2 items-center">
+                            <LuChartNoAxesCombined />
+                            Report
+                        </span>
+
+                        <IoChevronDownOutline className={`transition-transform duration-300 ease-in-out ${reportOpen ? "rotate-180" : "rotate-0"}`} />
+                    </button>
+                    <div className={dropdownClassName(reportOpen)} aria-hidden={!reportOpen}>
+                        <div className="sidebar-dropdown__inner">
+                            <div className="ml-3 pl-1 pt-2">
+
+                                <Link to="" className="block">
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Report Daily</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.report.reportActivated} className="block">
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Report Activated</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.report.reportCustomer} className="block">
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Report Customer</span>
+                                    </li>
+                                </Link>
+
+                                <Link to="" className="block">
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Report Redeem</span>
+                                    </li>
+                                </Link>
+
+
+                                <Link to="" className="block">
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Report Installment</span>
+                                    </li>
+                                </Link>
+
+                                <Link to="" className="block">
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Report LostMode</span>
+                                    </li>
+                                </Link>
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div className={`mb-2 ${showTeamMenu ? '' : 'hidden'}`}>
+                    <button type="button" onClick={() => setTeamOpen(!teamOpen)} aria-expanded={teamOpen} className={menuButtonClassName(teamOpen)}>
+                        <span className="flex gap-2 items-center">
+                            <FaUser />
+                            Team
+                        </span>
+
+                        <IoChevronDownOutline className={`transition-transform duration-300 ease-in-out ${teamOpen ? "rotate-180" : "rotate-0"}`} />
+                    </button>
+                    <div className={dropdownClassName(teamOpen)} aria-hidden={!teamOpen}>
+                        <div className="sidebar-dropdown__inner">
+                            <div className="ml-3 pl-1 pt-2">
+
+                                <Link to={Route.team.member} className={`${submenuLinkClassName(activeRoute === Route.team.member)} ${canRead(Route.team.member) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Member</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.team.dayoff} className={`${submenuLinkClassName(activeRoute === Route.team.dayoff)} ${canRead(Route.team.dayoff) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Day Off</span>
+                                    </li>
+                                </Link>
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div className={`mb-2 ${showSettingsMenu ? '' : 'hidden'}`}>
+                    <button type="button" onClick={() => setSettingsOpen(!settingsOpen)} aria-expanded={settingsOpen} className={menuButtonClassName(settingsOpen)}>
+                        <span className="flex gap-2 items-center">
+                            <LuSettings />
+                            Settings
+                        </span>
+
+                        <IoChevronDownOutline className={`transition-transform duration-300 ease-in-out ${settingsOpen ? "rotate-180" : "rotate-0"}`} />
+                    </button>
+                    <div className={dropdownClassName(settingsOpen)} aria-hidden={!settingsOpen}>
+                        <div className="sidebar-dropdown__inner">
+                            <div className="ml-3 pl-1 pt-2">
+
+
+                                <Link to={Route.settings.brandSubbrand} className={`${submenuLinkClassName(activeRoute === Route.settings.brandSubbrand)} ${canRead(Route.settings.brandSubbrand) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Brand/Sub Brand</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.settings.role} className={`${submenuLinkClassName(activeRoute === Route.settings.role)} ${canRead(Route.settings.role) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Role</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.settings.account} className={`${submenuLinkClassName(activeRoute === Route.settings.account)} ${canRead(Route.settings.account) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Account/Permissions</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.settings.productDevice} className={`${submenuLinkClassName(activeRoute === Route.settings.productDevice)} ${canRead(Route.settings.productDevice) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Product/Device</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.settings.lostMode} className={`${submenuLinkClassName(activeRoute === Route.settings.lostMode)} ${canRead(Route.settings.lostMode) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Code Alert/Send</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.settings.name} className={`${submenuLinkClassName(activeRoute === Route.settings.name)} ${canRead(Route.settings.name) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:bg-purple-100 hover:border-purple-500 hover:-translate-x-1.25">
+                                        <span>Name</span>
+                                    </li>
+                                </Link>
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+    );
+};
+
+export default Left;

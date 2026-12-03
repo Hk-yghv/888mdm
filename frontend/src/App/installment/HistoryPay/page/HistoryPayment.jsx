@@ -1,0 +1,268 @@
+import { useEffect, useMemo, useState } from 'react';
+import HorizontalTabPanel from '../../../components/HorizontalTabPanel';
+import { SubpageAccessDenied, useSubpageTabs } from '../../../../utils/pageTabPermissions';
+import useContractList from '../../../contract/hooks/useContractList';
+import formatContractNumber from '../../../contract/utils/formatContractNumber';
+import ContractNumberLink from '../../../contract/components/ContractNumberLink';
+import formatDateTime from '../../../contract/utils/formatDateTime';
+import ReceiptLink from '../../Recipt/components/ReceiptLink';
+import { getReceiptDetails } from '../../Recipt/utils/receiptDetails';
+import PaginationFooter from '../../../components/PaginationFooter';
+
+const formatMoney = (value) => {
+    const amount = Number(value);
+    return Number.isFinite(amount)
+        ? `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+        : '—';
+};
+
+const formatStatus = (status) => {
+    const paid = status === 'Paid' || status === 'Paid off';
+    return (
+        <>
+            {status || '—'}
+        </>
+        // <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${paid ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>
+        //     {status || '—'}
+        // </span>
+    );
+};
+
+const HistoryPayment = () => {
+    const { activeTab, setActiveTab, visibleTabs } = useSubpageTabs(
+        '/installment/history_payment/histroy_list',
+        ['payment', 'received'],
+        'payment',
+    );
+    const { contracts, loading, error } = useContractList('all');
+    const [paymentPage, setPaymentPage] = useState(1);
+    const [receivedPage, setReceivedPage] = useState(1);
+    const [itemsPerPage, setItemsPerPage] = useState(10);
+
+    const payments = useMemo(() => contracts
+        .filter((contract) => contract.disbursement)
+        .sort((left, right) => (
+            new Date(right.disbursement.recordedAt || right.disbursement.date || 0).getTime()
+            - new Date(left.disbursement.recordedAt || left.disbursement.date || 0).getTime()
+        )), [contracts]);
+
+    const receivedPayments = useMemo(() => contracts.flatMap((contract) => {
+        const schedule = contract.paymentSchedule;
+        if (!schedule?.finalizedAt || !Array.isArray(schedule.rows)) return [];
+
+        return schedule.rows.flatMap((row, index) => (row.payments || []).map((payment) => ({
+            contract,
+            payment,
+            installment: row.month || index + 1,
+        })));
+    }).sort((left, right) => (
+        new Date(right.payment.recordedAt || right.payment.date || 0).getTime()
+        - new Date(left.payment.recordedAt || left.payment.date || 0).getTime()
+    )), [contracts]);
+
+    const paymentPageCount = Math.max(1, Math.ceil(payments.length / itemsPerPage));
+    const receivedPageCount = Math.max(1, Math.ceil(receivedPayments.length / itemsPerPage));
+    const pagePayments = payments.slice((paymentPage - 1) * itemsPerPage, paymentPage * itemsPerPage);
+    const pageReceivedPayments = receivedPayments.slice((receivedPage - 1) * itemsPerPage, receivedPage * itemsPerPage);
+
+    useEffect(() => {
+        setPaymentPage((page) => Math.min(page, paymentPageCount));
+    }, [paymentPageCount]);
+
+    useEffect(() => {
+        setReceivedPage((page) => Math.min(page, receivedPageCount));
+    }, [receivedPageCount]);
+
+    const tabs = [
+        { id: 'payment', label: 'Payment', count: payments.length },
+        { id: 'received', label: 'Payment Received', count: receivedPayments.length },
+    ];
+
+    if (!activeTab) return <SubpageAccessDenied />;
+
+    return (
+        <main className="flex-1 min-w-0 h-[calc(100vh-52px)] overflow-hidden bg-gray-50 p-6">
+            <div className="flex h-full min-h-0 flex-col">
+                <header className="flex shrink-0 flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <h1 className="text-2xl font-bold leading-tight text-gray-800">History Payment</h1>
+                    </div>
+                </header>
+
+                <nav aria-label="Payment history tabs" className="mt-5 flex shrink-0 gap-2 border-b border-gray-200">
+                    {tabs.filter((tab) => visibleTabs.includes(tab.id)).map((tab) => (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setActiveTab(tab.id)}
+                            aria-current={activeTab === tab.id ? 'page' : undefined}
+                            className={`-mb-px border-b-2 px-4 py-3 text-sm font-semibold transition ${activeTab === tab.id
+                                ? 'border-blue-900 text-blue-950'
+                                : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-800'
+                                }`}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
+                </nav>
+
+                <HorizontalTabPanel
+                    as="section"
+                    activeKey={activeTab}
+                    tabOrder={visibleTabs}
+                    className="mt-4 min-h-0 flex-1 overflow-auto rounded-lg border border-gray-200 bg-white shadow-sm"
+                >
+                    {loading ? (
+                        <p className="p-6 text-center text-sm text-gray-500">Loading payment history...</p>
+                    ) : error ? (
+                        <p role="alert" className="p-6 text-center text-sm text-red-600">{error}</p>
+                    ) : activeTab === 'payment' ? (
+                        <table className="min-w-full whitespace-nowrap text-left text-xs">
+                            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-700">
+                                <tr>
+                                    <th className="px-3 py-2 text-center">No</th>
+                                    <th className="px-3 py-2 text-center">Payment Date</th>
+                                    <th className="px-3 py-2 text-center">Contract</th>
+                                    <th className="px-3 py-2 text-center">ID.Customer</th>
+                                    <th className="px-3 py-2">Customer Name</th>
+                                    <th className="px-3 py-2 text-right">Amount</th>
+                                    <th className="px-3 py-2">DV.Receipt</th>
+                                    <th className="px-3 py-2">Paid By</th>
+                                    <th className="px-3 py-2">Payment Method</th>
+                                    <th className="px-3 py-2">From Account</th>
+                                    <th className="px-3 py-2">To Account</th>
+                                    <th className="px-3 py-2">Referent</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
+                                {payments.length === 0 ? (
+                                    <tr><td colSpan={12} className="p-6 text-center text-gray-500">No payments found</td></tr>
+                                ) : pagePayments.map((contract, index) => {
+                                    const disbursement = contract.disbursement;
+                                    const data = contract.data || {};
+                                    return (
+                                        <tr key={contract._id} className="hover:bg-gray-50">
+                                            <td className="px-3 py-2 text-center">{payments.length - ((paymentPage - 1) * itemsPerPage + index)}</td>
+                                            <td className="px-3 py-2 text-center">{formatDateTime(disbursement.date || disbursement.recordedAt, disbursement.time)}</td>
+                                            <td className="px-3 py-2 text-center"><ContractNumberLink contractId={contract._id} contractNumber={contract.contractNumber} /></td>
+                                            <td className="px-3 py-2 text-center">{data.customerId || '—'}</td>
+                                            <td className="px-3 py-2">{data.nameEn || data.nameKh || '—'}</td>
+                                            <td className="px-3 py-2 text-center">$ {disbursement.amount || '—'}</td>
+                                            <td className="px-3 py-2"><ReceiptLink type="dv" contractId={contract._id} receipt={disbursement.dvReceipt} /></td>
+                                            <td className="px-3 py-2">{disbursement.officerName || '—'}</td>
+                                            <td className="px-3 py-2">{disbursement.paymentMethod2 || contract.paymentMethod2 || '—'}</td>
+                                            <td className="px-3 py-2">{disbursement.fromAccount || '—'}</td>
+                                            <td className="px-3 py-2">{disbursement.toAccount || '—'}</td>
+                                            <td className="px-3 py-2">{disbursement.referent || '—'}</td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    ) : (
+                        <table className="min-w-full whitespace-nowrap text-left text-xs">
+                            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-700">
+                                <tr>
+                                    <th className="px-3 py-2 text-center">No</th>
+                                    <th className="px-3 py-2 text-center">Received Date</th>
+                                    <th className="px-3 py-2 text-center">Status</th>
+                                    <th className="px-3 py-2 text-center">Contract</th>
+                                    <th className="px-3 py-2 text-center">ID.Customer</th>
+                                    <th className="px-3 py-2">Customer Name</th>
+                                    <th className="px-3 py-2">Payment Type</th>
+                                    <th className="px-3 py-2 text-right">Amount Received</th>
+                                    <th className="px-3 py-2">OR.Receipt</th>
+                                    <th className="px-3 py-2">Payment Method</th>
+                                    <th className="px-3 py-2">Received By</th>
+                                    <th className="px-3 py-2">From Account</th>
+                                    <th className="px-3 py-2">To Account</th>
+                                    <th className="px-3 py-2">Reference</th>
+                                    <th className="px-3 py-2">Comment</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
+                                {receivedPayments.length === 0 ? (
+                                    <tr><td colSpan={15} className="p-6 text-center text-gray-500">No payments received</td></tr>
+                                ) : pageReceivedPayments.map(({ contract, payment, installment }, index) => {
+                                    const data = contract.data || {};
+                                    let paymentType = payment.paymentType;
+                                    if (!paymentType) {
+                                        if (payment.kind === 'penalty') {
+                                            const allPenalties = (contract?.paymentSchedule?.rows || []).flatMap((r) => (
+                                                (r.payments || []).filter((p) => p.kind === 'penalty')
+                                            )).sort((a, b) => new Date(a.recordedAt || a.date || 0) - new Date(b.recordedAt || b.date || 0));
+                                            const idx = allPenalties.findIndex((p) => (
+                                                (p.paymentId && p.paymentId === payment.paymentId) ||
+                                                (p.orReceipt && p.orReceipt === payment.orReceipt) ||
+                                                p === payment
+                                            ));
+                                            paymentType = `Non-Compliance-${idx >= 0 ? idx + 1 : 1}`;
+                                        } else if (payment.kind === 'payoff') {
+                                            paymentType = 'Full Payoff';
+                                        } else {
+                                            paymentType = `Installment ${installment}`;
+                                        }
+                                    }
+                                    const displayStatus = payment.status === 'Paid' && payment.kind === 'payoff'
+                                        ? 'Paid off'
+                                        : payment.status;
+                                    return (
+                                        <tr key={`${contract._id}-${payment.orReceipt || payment.recordedAt || index}`} className="hover:bg-gray-50">
+                                            <td className="px-3 py-2 text-center">{receivedPayments.length - ((receivedPage - 1) * itemsPerPage + index)}</td>
+                                            <td className="px-3 py-2 text-center">{formatDateTime(payment.date || payment.recordedAt, payment.time)}</td>
+                                            <td className="px-3 py-2 text-center">{formatStatus(displayStatus)}</td>
+                                            <td className="px-3 py-2 text-center"><ContractNumberLink contractId={contract._id} contractNumber={contract.contractNumber} /></td>
+                                            <td className="px-3 py-2 text-center">{data.customerId || '—'}</td>
+                                            <td className="px-3 py-2">{data.nameEn || data.nameKh || '—'}</td>
+                                            <td className="px-3 py-2">{paymentType}</td>
+                                            <td className="px-3 py-2 text-center">{formatMoney(payment.paymentAmount)}</td>
+                                            <td className="px-3 py-2"><ReceiptLink type="or" contractId={contract._id} receipt={payment.orReceipt} /></td>
+                                            <td className="px-3 py-2">{getReceiptDetails({ contract, payment }).paymentMethod || '—'}</td>
+                                            <td className="px-3 py-2">{payment.checkedBy || '—'}</td>
+                                            <td className="px-3 py-2">{payment.fromAccount || '—'}</td>
+                                            <td className="px-3 py-2">{payment.toAccount || '—'}</td>
+                                            <td className="px-3 py-2">{payment.reference && payment.reference !== payment.comment ? payment.reference : '—'}</td>
+                                            <td className="px-3 py-2">{payment.comment || '—'}</td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    )}
+                </HorizontalTabPanel>
+                {!loading && !error && activeTab === 'payment' && (
+                    <PaginationFooter
+                        currentPage={paymentPage}
+                        itemsPerPage={itemsPerPage}
+                        label="Total Payments:"
+                        totalCount={payments.length}
+                        className="mt-4 flex shrink-0 select-none items-center justify-between border-t border-gray-200 pt-4 text-sm text-gray-500"
+                        onItemsPerPageChange={(size) => {
+                            setItemsPerPage(size);
+                            setPaymentPage(1);
+                            setReceivedPage(1);
+                        }}
+                        onPageChange={setPaymentPage}
+                    />
+                )}
+                {!loading && !error && activeTab === 'received' && (
+                    <PaginationFooter
+                        currentPage={receivedPage}
+                        itemsPerPage={itemsPerPage}
+                        label="Total Received:"
+                        totalCount={receivedPayments.length}
+                        className="mt-4 flex shrink-0 select-none items-center justify-between border-t border-gray-200 pt-4 text-sm text-gray-500"
+                        onItemsPerPageChange={(size) => {
+                            setItemsPerPage(size);
+                            setPaymentPage(1);
+                            setReceivedPage(1);
+                        }}
+                        onPageChange={setReceivedPage}
+                    />
+                )}
+            </div>
+        </main>
+    );
+};
+
+export default HistoryPayment;

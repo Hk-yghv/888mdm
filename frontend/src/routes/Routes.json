@@ -1,0 +1,55 @@
+{
+    "start": "/",
+    "profile": "/profile",
+    "dashboard": "/dashboard",
+    "contract": {
+        "applicant": "/contract/applicant/applicant_list",
+        "applicant_create": "/contract/applicant/applicant_create",
+        "approval": "/contract/approve/approval_list",
+        "activate": "/contract/activate/activate_list",
+        "payment_schedule": "/contract/activate/payment_schedule/:contractId",
+        "redeem": "/contract/redeem/redeem_list",
+        "terminate": "/contract/terminate/terminate_list",
+        "reject": "/contract/rejected_cencelled/list",
+        "comment": "/contract/comment/comment_list",
+        "comment_create": "/contract/comment/create"
+    },
+    "calculateSchedule": "/calculate/schedule",
+    "reCalculateSchedule": "/calculate/re-schedule",
+    "installment": {
+        "installment": "/installment/installment/installment_list",
+        "check": "/installment/check/check_list",
+        "historyPayment": "/installment/history_payment/histroy_list",
+        "recipt": "/installment/recipt/recipt_list"
+    },
+    "deviceCustomer": {
+        "lostMode": "/device_customer/lost_mode/list"
+    },
+    "team": {
+        "member": "/team/member/list",
+        "dayoff": "/team/dayoff/list"
+    },
+    "print": {
+        "printID": "/print/id",
+        "printDocument": "/print/document"
+    },
+    "settings": {
+        "brandSubbrand": "/settings/brand_subbrand/list",
+        "createBrand": "/settings/brand_subbrand/brands/create",
+        "editBrand": "/settings/brand_subbrand/brands/:brandId/edit",
+        "createSubBrand": "/settings/brand_subbrand/subbrands/create",
+        "editSubBrand": "/settings/brand_subbrand/subbrands/:subBrandId/edit",
+        "role": "/settings/role/list",
+        "createRole": "/settings/role/create",
+        "editRole": "/settings/role/:roleId/edit",
+        "productDevice": "/settings/product_device/list",
+        "name": "/settings/name/list",
+        "lostMode": "/settings/lost_mode/list",
+        "address": "/settings/address/list",
+        "account": "/settings/account/list"
+    },
+    "report": {
+        "reportActivated": "/report/activated/list",
+        "reportCustomer": "/report/customer/list"
+    }
+}

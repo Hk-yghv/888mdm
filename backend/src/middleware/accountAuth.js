@@ -1,0 +1,178 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import Account from '../models/Account.js';
+import Brand from '../models/Brand.js';
+import SubBrand from '../models/SubBrand.js';
+import { runWithTenantContext } from './tenantContext.js';
+
+const SESSION_COOKIE = 'mdm_session';
+const SESSION_TTL_SECONDS = 12 * 60 * 60;
+
+function authError(message, status = 401) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+function getSessionSecret() {
+  const secret = process.env.ACCOUNT_SESSION_SECRET || '';
+  if (secret.length < 32) {
+    throw authError('ACCOUNT_SESSION_SECRET must be configured with at least 32 characters', 503);
+  }
+  return secret;
+}
+
+function signPayload(payload) {
+  return createHmac('sha256', getSessionSecret()).update(payload).digest('base64url');
+}
+
+function getCookieAttributes() {
+  const sameSite = process.env.SESSION_COOKIE_SAME_SITE || 'Lax';
+  if (!['Strict', 'Lax', 'None'].includes(sameSite)) {
+    throw authError('SESSION_COOKIE_SAME_SITE must be Strict, Lax, or None', 503);
+  }
+  const secure = process.env.NODE_ENV === 'production' || sameSite === 'None';
+  return `HttpOnly; SameSite=${sameSite}; Path=/;${secure ? ' Secure;' : ''}`;
+}
+
+export function createSessionToken(account) {
+  const payload = Buffer.from(JSON.stringify({
+    sub: String(account._id),
+    version: Number(account.authVersion) || 0,
+    exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
+  })).toString('base64url');
+  return `${payload}.${signPayload(payload)}`;
+}
+
+export function verifySessionToken(token) {
+  if (typeof token !== 'string') return null;
+  const [payload, signature, extra] = token.split('.');
+  if (!payload || !signature || extra) return null;
+
+  const expected = Buffer.from(signPayload(payload));
+  const received = Buffer.from(signature);
+  if (expected.length !== received.length || !timingSafeEqual(expected, received)) return null;
+
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data.sub || !Number.isInteger(data.exp) || data.exp <= Math.floor(Date.now() / 1000)) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function getCookie(req, name) {
+  const cookies = String(req.headers.cookie || '').split(';');
+  const cookie = cookies.find((item) => item.trim().startsWith(`${name}=`));
+  return cookie ? cookie.trim().slice(name.length + 1) : '';
+}
+
+export function setSessionCookie(res, account) {
+  const token = createSessionToken(account);
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}; ${getCookieAttributes()} Max-Age=${SESSION_TTL_SECONDS}`,
+  );
+}
+
+export function clearSessionCookie(res) {
+  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; ${getCookieAttributes()} Max-Age=0`);
+}
+
+export async function requireAccountAuth(req, res, next) {
+  try {
+    const requestOrigin = req.get('origin');
+    const allowedOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && requestOrigin && requestOrigin !== allowedOrigin) {
+      return res.status(403).json({ message: 'Requests must come from the configured frontend origin' });
+    }
+
+    const token = verifySessionToken(getCookie(req, SESSION_COOKIE));
+    if (!token) return res.status(401).json({ message: 'Please log in to continue' });
+
+    const account = await Account.findById(token.sub)
+      .select('accountId name username brandId roleId subBrandId subBrandIds twoFactorEnabled isActive isSuperAdmin authVersion permissions')
+      .lean();
+    if (!account?.isActive || (Number(account.authVersion) || 0) !== token.version) {
+      clearSessionCookie(res);
+      return res.status(401).json({ message: 'This Account session is no longer active' });
+    }
+
+    let brandId = String(account.brandId || '');
+    let availableBrandIds = brandId ? [brandId] : [];
+    let availableSubBrandIds = account.subBrandIds?.length
+      ? account.subBrandIds.map(String)
+      : account.subBrandId ? [String(account.subBrandId)] : [];
+    if (account.isSuperAdmin) {
+      const brands = await Brand.find({}).select('_id').sort({ createdAt: 1, _id: 1 }).lean();
+      availableBrandIds = brands.map(({ _id }) => String(_id));
+      const requestedBrandId = req.get('x-brand-id');
+      if (requestedBrandId && !availableBrandIds.includes(requestedBrandId)) {
+        return res.status(403).json({ message: 'The selected Brand is not available' });
+      }
+      brandId = requestedBrandId || availableBrandIds[0] || '';
+      const subBrands = brandId
+        ? await SubBrand.find({ brandId }).select('_id').sort({ createdAt: 1, _id: 1 }).lean()
+        : [];
+      availableSubBrandIds = subBrands.map(({ _id }) => String(_id));
+    } else {
+      const requestedBrandId = req.get('x-brand-id');
+      if (requestedBrandId && requestedBrandId !== brandId) {
+        return res.status(403).json({ message: 'This Account does not have access to the selected Brand' });
+      }
+    }
+
+    const requestedSubBrandId = req.get('x-subbrand-id');
+    if (requestedSubBrandId && !availableSubBrandIds.includes(requestedSubBrandId)) {
+      return res.status(403).json({ message: 'This Account does not have access to the selected Subbrand' });
+    }
+    req.account = account;
+    req.isSuperAdmin = Boolean(account.isSuperAdmin);
+    req.availableBrandIds = availableBrandIds;
+    req.brandId = brandId;
+    req.availableSubBrandIds = availableSubBrandIds;
+    req.subBrandId = requestedSubBrandId || availableSubBrandIds[0] || '';
+    return runWithTenantContext(
+      {
+        brandId: req.brandId,
+        subBrandId: req.subBrandId,
+        availableSubBrandIds: req.availableSubBrandIds,
+        isSuperAdmin: req.isSuperAdmin,
+      },
+      () => next(),
+    );
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export function requireSubBrandContext(req, res, next) {
+  if (!req.subBrandId) {
+    return res.status(409).json({ message: 'This Account must be assigned a Subbrand to access this data' });
+  }
+  return next();
+}
+
+export function publicAccountSession(account) {
+  const brands = Array.isArray(account.brands)
+    ? account.brands
+    : account.brandId ? [account.brandId] : [];
+  return {
+    account: {
+      _id: String(account._id),
+      accountId: account.accountId,
+      name: account.name,
+      username: account.username,
+      twoFactorEnabled: Boolean(account.twoFactorEnabled),
+      isSuperAdmin: Boolean(account.isSuperAdmin),
+      permissions: account.permissions || {},
+    },
+    brand: account.brandId || brands[0] || null,
+    brands,
+    subBrands: Array.isArray(account.subBrands)
+      ? account.subBrands
+      : account.subBrandIds?.length
+      ? account.subBrandIds
+      : account.subBrandId ? [account.subBrandId] : [],
+  };
+}

@@ -1,0 +1,20 @@
+import mongoose from 'mongoose';
+import { settingsConnection } from '../db/connections.js';
+
+const roleSchema = new mongoose.Schema({
+  roleId: { type: String, required: true, unique: true, trim: true },
+  brandId: { type: mongoose.Schema.Types.ObjectId, ref: 'Brand', required: true, index: true },
+  code: { type: String, required: true, unique: true, trim: true },
+  name: { type: String, required: true, trim: true },
+  userLimit: {
+    type: Number,
+    required: true,
+    min: 0,
+    validate: { validator: Number.isSafeInteger, message: 'User limit must be a whole number' },
+  },
+  description: { type: String, default: '', trim: true },
+}, { timestamps: true });
+
+roleSchema.index({ brandId: 1, createdAt: -1, _id: -1 });
+
+export default settingsConnection.model('Role', roleSchema);

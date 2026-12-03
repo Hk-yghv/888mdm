@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { parseContractListQuery } from './contractListQuery.js';
+
+test('builds a bounded prefix-search query and page window', () => {
+  const result = parseContractListQuery({
+    paginate: 'true',
+    page: '3',
+    limit: '25',
+    search: 'ID-10',
+  });
+
+  assert.equal(result.page, 3);
+  assert.equal(result.limit, 25);
+  assert.equal(result.skip, 50);
+  assert.deepEqual(result.filter.$or[0], { contractNumber: /^ID-10/ });
+  assert.deepEqual(result.filter.$or.at(-1), { 'data.serialNumber': /^ID-10/ });
+});
+
+test('includes complete Cambodia-local calendar days in date filters', () => {
+  const result = parseContractListQuery({
+    paginate: 'true',
+    fromDate: '2026-03-20',
+    toDate: '2026-03-21',
+  });
+
+  assert.equal(result.filter.createdAt.$gte.toISOString(), '2026-03-19T17:00:00.000Z');
+  assert.equal(result.filter.createdAt.$lt.toISOString(), '2026-03-21T17:00:00.000Z');
+});
+
+test('rejects invalid pagination and date ranges', () => {
+  assert.throws(() => parseContractListQuery({ paginate: 'true', page: '0' }), /page must be between/);
+  assert.throws(() => parseContractListQuery({ paginate: 'true', limit: '501' }), /limit must be between/);
+  assert.throws(() => parseContractListQuery({
+    paginate: 'true',
+    fromDate: '2026-03-22',
+    toDate: '2026-03-21',
+  }), /fromDate must be on or before toDate/);
+});
+
+test('keeps existing full-list callers unchanged unless pagination is requested', () => {
+  assert.equal(parseContractListQuery({ stage: 'all' }), null);
+});

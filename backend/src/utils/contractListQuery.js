@@ -1,0 +1,93 @@
+const SEARCH_FIELDS = [
+  'contractNumber',
+  'data.customerId',
+  'data.nameEn',
+  'data.nameKh',
+  'data.idNumber',
+  'data.serialNumber',
+];
+const MAX_PAGE_SIZE = 500;
+const MAX_SEARCH_LENGTH = 100;
+const CAMBODIA_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function requestError(message) {
+  const error = new Error(message);
+  error.status = 400;
+  return error;
+}
+
+function parsePositiveInteger(value, fallback, maximum, field) {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) {
+    throw requestError(`${field} must be a positive integer`);
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > maximum) {
+    throw requestError(`${field} must be between 1 and ${maximum}`);
+  }
+  return parsed;
+}
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function parseDate(value, field) {
+  if (value === undefined || value === '') return null;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw requestError(`${field} must use YYYY-MM-DD format`);
+  }
+  const [year, month, day] = value.split('-').map(Number);
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    utcDate.getUTCFullYear() !== year
+    || utcDate.getUTCMonth() !== month - 1
+    || utcDate.getUTCDate() !== day
+  ) {
+    throw requestError(`${field} must be a valid date`);
+  }
+  return new Date(utcDate.getTime() - CAMBODIA_OFFSET_MS);
+}
+
+export function parseContractListQuery(query) {
+  if (query.paginate !== 'true') return null;
+
+  const page = parsePositiveInteger(query.page, 1, 1000000, 'page');
+  const limit = parsePositiveInteger(query.limit, 10, MAX_PAGE_SIZE, 'limit');
+  const rawSearch = query.search === undefined ? '' : query.search;
+  if (typeof rawSearch !== 'string' || rawSearch.length > MAX_SEARCH_LENGTH) {
+    throw requestError(`search must be no more than ${MAX_SEARCH_LENGTH} characters`);
+  }
+
+  const search = rawSearch.trim().toLocaleUpperCase();
+  const fromDate = parseDate(query.fromDate, 'fromDate');
+  const toDate = parseDate(query.toDate, 'toDate');
+  if (fromDate && toDate && fromDate > toDate) {
+    throw requestError('fromDate must be on or before toDate');
+  }
+
+  const filters = [];
+  if (search) {
+    const prefix = new RegExp(`^${escapeRegex(search)}`);
+    filters.push({
+      $or: SEARCH_FIELDS.map((field) => ({ [field]: prefix })),
+    });
+  }
+
+  if (fromDate || toDate) {
+    const createdAt = {};
+    if (fromDate) createdAt.$gte = fromDate;
+    if (toDate) {
+      const endExclusive = new Date(toDate.getTime() + 24 * 60 * 60 * 1000);
+      createdAt.$lt = endExclusive;
+    }
+    filters.push({ createdAt });
+  }
+
+  return {
+    page,
+    limit,
+    skip: (page - 1) * limit,
+    filter: filters.length === 1 ? filters[0] : filters.length ? { $and: filters } : {},
+  };
+}

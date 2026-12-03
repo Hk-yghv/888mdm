@@ -1,0 +1,95 @@
+import { apiRequest } from './apiClient';
+
+async function request(path, options = {}) {
+    return apiRequest(`/accounts${path}`, options);
+}
+
+export function loginAccount(username, password) {
+    return apiRequest('/auth/login', {
+        method: 'POST',
+        tenantContext: false,
+        body: JSON.stringify({ username, password }),
+    });
+}
+
+export function verifyAccountTwoFactor(challengeToken, code) {
+    return apiRequest('/auth/verify-two-factor', {
+        method: 'POST',
+        tenantContext: false,
+        body: JSON.stringify({ challengeToken, code }),
+    });
+}
+
+export function getCurrentSession() {
+    return apiRequest('/auth/session', { tenantContext: false });
+}
+
+export function logoutAccount() {
+    return apiRequest('/auth/logout', { method: 'POST', tenantContext: false });
+}
+
+export async function getMyAccountProfile() {
+    const payload = await request('/profile');
+    if (!payload.account?._id) throw new Error('The server returned an invalid Account Profile');
+    return payload.account;
+}
+
+export async function updateMyAccountProfile(values) {
+    const payload = await request('/profile', {
+        method: 'PUT',
+        body: JSON.stringify(values),
+    });
+    if (!payload.account?._id) throw new Error('The server returned an invalid Account Profile');
+    return payload.account;
+}
+
+export async function listAccounts(options = {}) {
+    const suffix = options.includeAllBrands ? '?includeAllBrands=true' : '';
+    const payload = await request(suffix);
+    if (!Array.isArray(payload.accounts)) throw new Error('The server returned an invalid Account list');
+    return payload.accounts; // each account now has contractStats: { customerCount, totalAmount }
+}
+
+export async function createAccount(values) {
+    const payload = await request('', { method: 'POST', body: JSON.stringify(values) });
+    return payload.account;
+}
+
+export async function updateAccount(id, values) {
+    const payload = await request(`/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify(values),
+    });
+    return payload.account;
+}
+
+export async function setAccountActive(id, isActive) {
+    const payload = await request(`/${encodeURIComponent(id)}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isActive }),
+    });
+    return payload.account;
+}
+
+export async function getAccountPermissions(id) {
+    const payload = await request(`/${encodeURIComponent(id)}/permissions`);
+    return payload.permissions;
+}
+
+export async function updateAccountPermissions(id, permissions) {
+    const payload = await request(`/${encodeURIComponent(id)}/permissions`, {
+        method: 'PUT',
+        body: JSON.stringify({ permissions }),
+    });
+    return payload.permissions;
+}
+
+export async function listAccountHistory(id) {
+    const payload = await request(`/${encodeURIComponent(id)}/history`);
+    if (!Array.isArray(payload.history)) throw new Error('The server returned an invalid Account history');
+    return payload.history;
+}
+
+export async function deleteAccount(id) {
+    return request(`/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}

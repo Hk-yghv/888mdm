@@ -1,0 +1,132 @@
+import useContractList from '../../hooks/useContractList';
+import useContractActions from '../../hooks/useContractActions';
+import ContractActionsMenu from '../../components/ContractActionsMenu';
+import StatusBadge from '../../components/StatusBadge';
+import formatDateTime from '../../utils/formatDateTime';
+import formatContractNumber from '../../utils/formatContractNumber';
+import ContractNumberLink from '../../components/ContractNumberLink';
+
+const getHttpUrl = (value) => {
+    if (typeof value !== 'string' || !value.trim()) return '';
+    const trimmed = value.trim();
+    try {
+        const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`);
+        return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : '';
+    } catch {
+        return '';
+    }
+};
+
+const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) => {
+    const { contracts, totalCount, loading, error, refresh } = useContractList('activated_list', onCountChange, false, query);
+    const pageContracts = query ? contracts : contracts.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+    const rowCount = query ? totalCount : contracts.length;
+    const actions = useContractActions(refresh);
+
+    return (
+        <>
+            <table className='min-w-full text-left text-xs whitespace-nowrap'>
+                <thead className='bg-slate-50 text-slate-700 uppercase tracking-wider border-b border-slate-200 sticky top-0 z-10'>
+                    <tr className='select-none'>
+                        <th className='py-2 px-2 text-center'>No</th>
+                        <th className='py-2 px-2 text-center'>Status</th>
+                        <th className='py-2 px-2 text-center'>Brand</th>
+                        <th className='py-2 px-2 text-center'>Sub Brand</th>
+                        <th className='py-2 px-2 text-center'>Registrations</th>
+                        <th className='py-2 px-2'>Registrations Date</th>
+                        <th className='py-2 px-2 text-center'>Contract</th>
+                        <th className='py-2 px-2 text-center'>ID.Customer</th>
+                        <th className='py-2 px-2 text-center'>Cycle</th>
+                        <th className='py-2 px-2'>Customer Name</th>
+                        <th className='py-2 px-2'>Id Number</th>
+                        <th className='py-2 px-2 text-center'>Monthy / Amount</th>
+                        <th className='py-2 px-2 text-center'>Product</th>
+                        <th className='py-2 px-2 text-center'>Device Status</th>
+                        <th className='py-2 px-2'>Model</th>
+                        <th className='py-2 px-2'>Serial Number</th>
+                        <th className='py-2 px-2 text-center'>IMEI</th>
+                        <th className='py-2 px-2'>Color</th>
+                        <th className='py-2 px-2 text-center'>Lost Mode</th>
+                        <th className='py-2 px-2 text-center'>Approval Date</th>
+                        <th className='py-2 px-2 text-center'>Payment Date</th>
+                        <th className='py-2 px-2 text-center'>Create Date</th>
+                        <th className='py-2 px-2 text-center'>UID/Link Facebook</th>
+                        <th className='py-2 px-2 text-center'>UID/Telegram</th>
+                        <th className='py-2 px-2 text-center'>URL File</th>
+                        <th className='py-2 px-2'>Comment Status</th>
+                        <th className='py-2 px-2'></th>
+                    </tr>
+                </thead>
+                <tbody className='divide-y divide-slate-100 font-medium text-slate-800'>
+                    {loading && <tr><td colSpan={27} className='p-6 text-center text-gray-500'>Loading…</td></tr>}
+                    {!loading && error && <tr><td colSpan={27} role='alert' className='p-6 text-center text-red-600'>{error}</td></tr>}
+                    {!loading && !error && contracts.length === 0 && <tr><td colSpan={27} className='p-6 text-center text-gray-500'>No activated contracts found</td></tr>}
+                    {!loading && pageContracts.map((item, index) => {
+                        const data = item.data || {};
+                        const nameEn = data.nameEn || '—';
+                        const nameKh = data.nameKh || '—';
+                        const amount = data.pawnPrice ? `${data.term || ''} / ${data.pawnPrice}`.trim() : '—';
+                        const created = item.createdAt ? new Date(item.createdAt).toLocaleString() : '—';
+                        const approved = formatDateTime(item.approval?.date, item.approval?.time);
+                        const registration = item.registrationDate;
+                        const registrationDisplay = registration && typeof registration === 'object' && !(registration instanceof Date)
+                            ? formatDateTime(registration.date, registration.time)
+                            : formatDateTime(registration);
+                        const facebookUid = data.facebookUid || data.facebook || '';
+                        const facebookUidUrl = facebookUid
+                            ? `https://www.facebook.com/profile.php?id=${encodeURIComponent(String(facebookUid))}`
+                            : '';
+                        const facebookUrl = getHttpUrl(data.facebookLink);
+                        const urlFile = getHttpUrl(data.urlFile);
+                        const urlFileLabel = formatContractNumber(item.contractNumber);
+                        const telegramDisplay = [data.telegramUid, data.telegramPhone].filter(Boolean).join(' / ') || data.telegram || '—';
+                        return (
+                            <tr key={item._id} className='hover:bg-gray-100'>
+                                <td className='py-2 px-2 text-center'>{rowCount - ((currentPage - 1) * itemsPerPage + index)}</td>
+                                <td className='py-2 px-2 text-center'><StatusBadge value={item.status === 'pending_redeem' ? 'Pending Redeem' : item.termination?.status === 'Pending Terminate' ? 'Pending Terminate' : 'Activated'} /></td>
+                                <td className='py-2 px-2 text-center'>{data.brand || '—'}</td>
+                                <td className='py-2 px-2 text-center'>{data.subBrand || '—'}</td>
+                                <td className='py-2 px-2 text-center'>{item.registrations || '—'}</td>
+                                <td className='py-2 px-2 text-center'>{registrationDisplay}</td>
+                                <td className='py-2 px-2 text-center'><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
+                                <td className='py-2 px-2 text-center'>{data.customerId || '—'}</td>
+                                <td className='py-2 px-2 text-center'>{item.cycle || 1}</td>
+                                <td className='py-2 px-2'>{nameEn} - {nameKh}</td>
+                                <td className='py-2 px-2 text-center'>{data.idNumber || '—'}</td>
+                                <td className='py-2 px-2 text-center'>{amount}</td>
+                                <td className='py-2 px-2 text-center'>{data.product || '—'}</td>
+                                <td className='py-2 px-2 text-center'><StatusBadge value={item.deviceStatus || 'Enroled'} /></td>
+                                <td className='py-2 px-2'>{data.deviceModel || '—'}</td>
+                                <td className='py-2 px-2'>{data.serialNumber || '—'}</td>
+                                <td className='py-2 px-2 text-center'>{data.imei || '—'}</td>
+                                <td className='py-2 px-2'>{data.color || '—'}</td>
+                                <td className='py-2 px-2 text-center'>{data.lostMode || 'UnlostMode'}</td>
+                                <td className='py-2 px-2 text-center'>{approved}</td>
+                                <td className='py-2 px-2 text-center'>{formatDateTime(item.disbursement?.date, item.disbursement?.time)}</td>
+                                <td className='py-2 px-2 text-center'>{created}</td>
+                                <td className='py-2 px-2'>
+                                    {facebookUid
+                                        ? <a href={facebookUidUrl} target='_blank' rel='noopener noreferrer' className='text-blue-700 underline hover:text-blue-900'>{facebookUid}</a>
+                                        : (!facebookUrl && !data.facebookLink ? '—' : '')}
+                                    {facebookUid && facebookUrl && ' / '}
+                                    {facebookUrl && <a href={facebookUrl} target='_blank' rel='noopener noreferrer' className='text-blue-700 underline hover:text-blue-900'>Facebook Url</a>}
+                                </td>
+                                <td className='py-2 px-2'>{telegramDisplay}</td>
+                                <td className='py-2 px-2 text-center'>
+                                    {urlFile && urlFileLabel !== '—'
+                                        ? <a href={urlFile} target='_blank' rel='noopener noreferrer' className='text-blue-700 underline hover:text-blue-900'>DT-{urlFileLabel}</a>
+                                        : '—'}
+                                </td>
+                                <td className='py-2 px-2'>{item.comments?.[item.comments.length - 1]?.text || data.commentStatus || '—'}</td>
+                                <td className='py-2 px-2 text-right'><ContractActionsMenu contract={item} stage='activated' onAction={actions.openAction} /></td>
+                            </tr>
+                        );
+                    })}
+                </tbody>
+            </table>
+            {actions.overlays}
+        </>
+    );
+};
+
+export default TableActivate;

@@ -1,0 +1,574 @@
+@import "tailwindcss";
+
+@layer base {
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        outline: none;
+        font-family: sans-serif, "khmer";
+    }
+
+    body {
+        width: 100%;
+        background: #fff;
+        color: #000;
+    }
+
+    .centering {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    button {
+        cursor: pointer;
+    }
+
+    [transition="0.3"] {
+        transition: 0.3s ease-in-out;
+    }
+
+    [select="none"] {
+        user-select: none;
+    }
+
+    td {
+        font-size: 11pt;
+    }
+
+    @keyframes popupIn {
+        0% {
+            opacity: 0;
+            transform: scale(0.92) translateY(-6px);
+        }
+
+        100% {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+        }
+    }
+
+    @keyframes modalIn {
+        0% {
+            opacity: 0;
+            transform: scale(0.9) translateY(16px);
+        }
+
+        100% {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+        }
+    }
+
+    @keyframes dropdownUp {
+        0% {
+            opacity: 0;
+            transform: scale(0.92) translateY(6px);
+        }
+
+        100% {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+        }
+    }
+
+    @keyframes backdropIn {
+        0% {
+            opacity: 0;
+        }
+
+        100% {
+            opacity: 1;
+        }
+    }
+
+    .animate-popup {
+        animation: popupIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        transform-origin: top right;
+    }
+
+    .animate-modal {
+        animation: modalIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        transform-origin: center;
+    }
+
+    .animate-dropdown-up {
+        animation: dropdownUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        transform-origin: bottom center;
+    }
+
+    .animate-backdrop {
+        animation: backdropIn 0.2s ease-out forwards;
+    }
+
+    @keyframes popupOut {
+        0% {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+        }
+
+        100% {
+            opacity: 0;
+            transform: scale(0.92) translateY(-6px);
+        }
+    }
+
+    @keyframes modalOut {
+        0% {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+        }
+
+        100% {
+            opacity: 0;
+            transform: scale(0.9) translateY(16px);
+        }
+    }
+
+    @keyframes dropdownUpOut {
+        0% {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+        }
+
+        100% {
+            opacity: 0;
+            transform: scale(0.92) translateY(6px);
+        }
+    }
+
+    @keyframes backdropOut {
+        0% {
+            opacity: 1;
+        }
+
+        100% {
+            opacity: 0;
+        }
+    }
+
+    .animate-popup-out {
+        animation: popupOut 0.16s ease-in forwards;
+        transform-origin: top right;
+    }
+
+    .animate-modal-out {
+        animation: modalOut 0.18s ease-in forwards;
+        transform-origin: center;
+    }
+
+    .animate-dropdown-up-out {
+        animation: dropdownUpOut 0.15s ease-in forwards;
+        transform-origin: bottom center;
+    }
+
+    .animate-backdrop-out {
+        animation: backdropOut 0.18s ease-in forwards;
+    }
+
+    [role="dialog"].fixed.inset-0:not(.animate-backdrop):not(.animate-backdrop-out) {
+        animation: backdropIn 0.2s ease-out both;
+    }
+
+    [role="dialog"].fixed.inset-0:not(.animate-backdrop):not(.animate-backdrop-out)> :first-child {
+        animation: modalIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    @keyframes routeEnterFromRight {
+        from {
+            opacity: 0.96;
+            transform: translateX(100%);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    }
+
+    @keyframes routeEnterFromLeft {
+        from {
+            opacity: 0.96;
+            transform: translateX(-100%);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    }
+
+    @keyframes routeEnterFromTop {
+        from {
+            opacity: 0.96;
+            transform: translateY(-100%);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    @keyframes routeEnterFromBottom {
+        from {
+            opacity: 0.96;
+            transform: translateY(100%);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    @keyframes routeExitToLeft {
+        from {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        to {
+            opacity: 0.96;
+            transform: translateX(-100%);
+        }
+    }
+
+    @keyframes routeExitToRight {
+        from {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        to {
+            opacity: 0.96;
+            transform: translateX(100%);
+        }
+    }
+
+    @keyframes routeExitToTop {
+        from {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        to {
+            opacity: 0.96;
+            transform: translateY(-100%);
+        }
+    }
+
+    @keyframes routeExitToBottom {
+        from {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        to {
+            opacity: 0.96;
+            transform: translateY(100%);
+        }
+    }
+
+    .route-viewport {
+        position: relative;
+        display: block;
+        flex: 1;
+        min-width: 0;
+        min-height: calc(100vh - 52px);
+        overflow-x: clip;
+    }
+
+    .route-page {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        min-width: 0;
+        overflow-y: auto;
+        will-change: opacity, transform;
+    }
+
+    .route-page--active {
+        z-index: 1;
+    }
+
+    .route-page--outgoing {
+        z-index: 1;
+        pointer-events: none;
+    }
+
+    .route-page--incoming {
+        z-index: 2;
+        pointer-events: none;
+    }
+
+    .horizontal-tab-panel-viewport {
+        position: relative;
+    }
+
+    .horizontal-tab-panel__page {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        overflow: auto;
+        will-change: opacity, transform;
+    }
+
+    .horizontal-tab-panel__page--active {
+        z-index: 1;
+    }
+
+    .horizontal-tab-panel__page--outgoing {
+        z-index: 1;
+        pointer-events: none;
+    }
+
+    .horizontal-tab-panel__page--incoming {
+        z-index: 2;
+        pointer-events: none;
+    }
+
+    .route-enter-from-right {
+        animation: routeEnterFromRight 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .route-enter-from-left {
+        animation: routeEnterFromLeft 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .route-enter-from-top {
+        animation: routeEnterFromTop 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .route-enter-from-bottom {
+        animation: routeEnterFromBottom 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .route-exit-to-left {
+        animation: routeExitToLeft 0.36s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+
+    .route-exit-to-right {
+        animation: routeExitToRight 0.36s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+
+    .route-exit-to-top {
+        animation: routeExitToTop 0.36s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+
+    .route-exit-to-bottom {
+        animation: routeExitToBottom 0.36s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+
+    @keyframes subpageEnterFromRight {
+        from {
+            opacity: 0.96;
+            transform: translateX(100%);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    }
+
+    @keyframes subpageEnterFromLeft {
+        from {
+            opacity: 0.96;
+            transform: translateX(-100%);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    }
+
+    .subpage-transition {
+        animation-duration: 0.36s;
+        animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+        animation-fill-mode: both;
+    }
+
+    .subpage-enter-from-right {
+        animation-name: subpageEnterFromRight;
+    }
+
+    .subpage-enter-from-left {
+        animation-name: subpageEnterFromLeft;
+    }
+
+    @keyframes tabEnterFromRight {
+        from {
+            opacity: 0.96;
+            transform: translateX(100%);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    }
+
+    @keyframes tabEnterFromLeft {
+        from {
+            opacity: 0.96;
+            transform: translateX(-100%);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateX(0);
+        }
+    }
+
+    @keyframes tabExitToLeft {
+        from {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        to {
+            opacity: 0.96;
+            transform: translateX(-100%);
+        }
+    }
+
+    @keyframes tabExitToRight {
+        from {
+            opacity: 1;
+            transform: translateX(0);
+        }
+
+        to {
+            opacity: 0.96;
+            transform: translateX(100%);
+        }
+    }
+
+    .tab-slide-enter-from-right {
+        animation: tabEnterFromRight 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .tab-slide-enter-from-left {
+        animation: tabEnterFromLeft 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .tab-slide-exit-to-left {
+        animation: tabExitToLeft 0.36s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+
+    .tab-slide-exit-to-right {
+        animation: tabExitToRight 0.36s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+
+    @keyframes tableRowsFromRight {
+        from {
+            transform: translateX(100%);
+        }
+
+        to {
+            transform: translateX(0);
+        }
+    }
+
+    @keyframes tableRowsFromLeft {
+        from {
+            transform: translateX(-100%);
+        }
+
+        to {
+            transform: translateX(0);
+        }
+    }
+
+    tbody.table-data-slide-from-right > tr {
+        animation: tableRowsFromRight 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    tbody.table-data-slide-from-left > tr {
+        animation: tableRowsFromLeft 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+
+        .route-page,
+        .route-page--active,
+        .route-page--outgoing,
+        .route-page--incoming,
+        .route-enter-from-right,
+        .route-enter-from-left,
+        .route-enter-from-top,
+        .route-enter-from-bottom,
+        .route-exit-to-left,
+        .route-exit-to-right,
+        .route-exit-to-top,
+        .route-exit-to-bottom,
+        .subpage-transition,
+        .horizontal-tab-panel__page,
+        .tab-slide-exit-to-left,
+        .tab-slide-exit-to-right,
+        .tab-slide-enter-from-right,
+        .tab-slide-enter-from-left,
+        tbody.table-data-slide-from-right > tr,
+        tbody.table-data-slide-from-left > tr,
+        [role="dialog"].fixed.inset-0:not(.animate-backdrop):not(.animate-backdrop-out),
+        [role="dialog"].fixed.inset-0:not(.animate-backdrop):not(.animate-backdrop-out)> :first-child {
+            animation-duration: 1ms !important;
+        }
+    }
+}
+
+table {
+    width: max-content !important;
+    min-width: 100% !important;
+    table-layout: auto !important;
+}
+
+table th,
+table td,
+table th *,
+table td * {
+    white-space: nowrap !important;
+}
+
+table th,
+table td,
+table th .truncate,
+table td .truncate,
+table th [class*="text-ellipsis"],
+table td [class*="text-ellipsis"],
+table th [class*="line-clamp-"],
+table td [class*="line-clamp-"] {
+    max-width: none !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    -webkit-line-clamp: unset !important;
+}
+
+@font-face {
+    font-family: 'khmer';
+    src: url('../assets/font/font_khmer.ttf') format('woff2');
+}
+
+@font-face {
+    font-family: "bokor";
+    src: url('../assets/font/font_bokor.ttf') format('woff2');
+}
+
+@font-face {
+    font-family: 'moul';
+    src: url('../assets/font/font_moul.ttf') format('woff2');
+}
+
+@font-face {
+    font-family: "fasthand";
+    src: url('../assets/font/font_fasthand.ttf') format('woff2');
+}
+
+@font-face {
+    font-family: 'akaya';
+    src: url('../assets/font/font-akayaKanadaka.ttf') format('woff2');
+}

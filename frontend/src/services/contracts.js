@@ -1,0 +1,152 @@
+import { listNames } from './names';
+import { updateConfiguredNameDisplays } from '../utils/nameDisplay';
+import { apiRequest } from './apiClient';
+
+async function request(path, options = {}) {
+  return apiRequest(path, options);
+}
+
+export async function listContracts(stage, { includeAllSubBrands = false } = {}) {
+  const params = new URLSearchParams({ stage });
+  if (includeAllSubBrands) params.set('allSubBrands', 'true');
+  const [payload, names] = await Promise.all([
+    request(`/contracts?${params}`),
+    listNames(),
+  ]);
+  return updateConfiguredNameDisplays(payload.contracts, names);
+}
+
+export async function listContractsPage(stage, {
+  includeAllSubBrands = false,
+  page = 1,
+  limit = 10,
+  search = '',
+  fromDate = '',
+  toDate = '',
+} = {}) {
+  const params = new URLSearchParams({
+    stage,
+    paginate: 'true',
+    page: String(page),
+    limit: String(limit),
+  });
+  if (includeAllSubBrands) params.set('allSubBrands', 'true');
+  if (search) params.set('search', search);
+  if (fromDate) params.set('fromDate', fromDate);
+  if (toDate) params.set('toDate', toDate);
+
+  const [payload, names] = await Promise.all([
+    request(`/contracts?${params}`),
+    listNames(),
+  ]);
+  if (
+    !Array.isArray(payload.contracts)
+    || !Number.isSafeInteger(payload.totalCount)
+    || payload.totalCount < 0
+    || payload.page !== page
+    || payload.limit !== limit
+  ) {
+    throw new Error('The server returned an invalid paginated contract list');
+  }
+  return {
+    contracts: updateConfiguredNameDisplays(payload.contracts, names),
+    totalCount: payload.totalCount,
+  };
+}
+
+export async function searchCustomers(search = '') {
+  const params = new URLSearchParams({ search });
+  const payload = await request(`/contracts/customers?${params}`);
+  return payload.customers;
+}
+
+export async function getLastCustomerIdNumber() {
+  const payload = await request('/contracts/customer-id/last-number');
+  if (!Number.isSafeInteger(payload.lastNumber) || payload.lastNumber < 0) {
+    throw new Error('The server did not return a valid Customer ID number');
+  }
+  return payload.lastNumber;
+}
+
+export async function getNextDvReceiptNumber(contractId) {
+  if (!contractId) throw new Error('A contract is required to generate a DV.Receipt number');
+  const params = new URLSearchParams({ contractId });
+  const payload = await request(`/contracts/dv-receipt/next?${params}`);
+  if (typeof payload.dvReceipt !== 'string' || !/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*-\d+$/.test(payload.dvReceipt)) {
+    throw new Error('The server did not return a valid DV.Receipt number');
+  }
+  return payload.dvReceipt;
+}
+
+export async function getNextOrReceiptNumber(contractId) {
+  if (!contractId) throw new Error('A contract is required to generate an OR.Receipt number');
+  const params = new URLSearchParams({ contractId });
+  const payload = await request(`/contracts/or-receipt/next?${params}`);
+  if (typeof payload.orReceipt !== 'string' || !/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*-\d+$/.test(payload.orReceipt)) {
+    throw new Error('The server did not return a valid OR.Receipt number');
+  }
+  return payload.orReceipt;
+}
+
+export async function submitInstallmentPayment(contractId, month, details) {
+  return request(`/contracts/${encodeURIComponent(contractId)}/installments/${encodeURIComponent(month)}/payment`, {
+    method: 'PATCH',
+    body: JSON.stringify(details),
+  });
+}
+
+export async function submitInstallmentPenalty(contractId, month, details) {
+  return request(`/contracts/${encodeURIComponent(contractId)}/installments/${encodeURIComponent(month)}/penalty`, {
+    method: 'PATCH',
+    body: JSON.stringify(details),
+  });
+}
+
+export async function submitInstallmentPayoff(contractId, details) {
+  return request(`/contracts/${encodeURIComponent(contractId)}/installments/payoff`, {
+    method: 'PATCH',
+    body: JSON.stringify(details),
+  });
+}
+
+export async function checkInstallmentPayment(contractId, month, details) {
+  return request(`/contracts/${encodeURIComponent(contractId)}/installments/${encodeURIComponent(month)}/payment/check`, {
+    method: 'PATCH',
+    body: JSON.stringify(details),
+  });
+}
+
+export async function waiveInstallmentPenalty(contractId, month, days) {
+  return request(`/contracts/${encodeURIComponent(contractId)}/installments/${encodeURIComponent(month)}/waive-penalty`, {
+    method: 'PATCH',
+    body: JSON.stringify({ days }),
+  });
+}
+
+export async function createContract({ action, data, createBy, executedBy, registrationsBy, date, time, generatedCustomerId }) {
+  return request('/contracts', {
+    method: 'POST',
+    body: JSON.stringify({ action, data, createBy, executedBy, registrationsBy, date, time, generatedCustomerId }),
+  });
+}
+
+export async function updateContract(id, { data, createBy }) {
+  return request(`/contracts/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ data, createBy }),
+  });
+}
+
+export async function applyContractAction(id, details) {
+  return request(`/contracts/${encodeURIComponent(id)}/actions`, {
+    method: 'PATCH',
+    body: JSON.stringify(details),
+  });
+}
+
+export async function updateContractLinks(id, details) {
+  return request(`/contracts/${encodeURIComponent(id)}/links`, {
+    method: 'PATCH',
+    body: JSON.stringify(details),
+  });
+}

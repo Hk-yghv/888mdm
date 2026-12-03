@@ -1,0 +1,30 @@
+import mongoose from 'mongoose';
+import { settingsConnection } from '../db/connections.js';
+
+const accountSchema = new mongoose.Schema({
+  accountId: { type: String, required: true, unique: true, trim: true },
+  name: { type: String, required: true, trim: true },
+  username: { type: String, required: true, unique: true, trim: true, lowercase: true },
+  passwordHash: { type: String, required: true, select: false },
+  twoFactorEnabled: { type: Boolean, default: false },
+  telegramBotId: { type: mongoose.Schema.Types.ObjectId, ref: 'TelegramBot', default: null },
+  telegramChatId: { type: String, default: '', trim: true },
+  roleId: { type: mongoose.Schema.Types.ObjectId, ref: 'Role', default: null, index: true },
+  brandId: { type: mongoose.Schema.Types.ObjectId, ref: 'Brand', default: null, index: true },
+  subBrandId: { type: mongoose.Schema.Types.ObjectId, ref: 'SubBrand', default: null },
+  subBrandIds: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'SubBrand' }], default: undefined },
+  isActive: { type: Boolean, default: false, index: true },
+  isSuperAdmin: { type: Boolean, default: false, index: true },
+  permissions: { type: mongoose.Schema.Types.Mixed, default: {} },
+  authVersion: { type: Number, default: 0, select: false },
+  loginAttempts: { type: Number, default: 0, select: false },
+  loginLockedUntil: { type: Date, default: null, select: false },
+  twoFactorChallengeHash: { type: String, default: '', select: false },
+  twoFactorCodeHash: { type: String, default: '', select: false },
+  twoFactorExpiresAt: { type: Date, default: null, select: false },
+  twoFactorAttempts: { type: Number, default: 0, select: false },
+}, { timestamps: true, minimize: false });
+
+accountSchema.index({ brandId: 1, createdAt: -1, _id: -1 });
+
+export default settingsConnection.model('Account', accountSchema);

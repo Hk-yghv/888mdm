@@ -1,0 +1,514 @@
+import { promisify } from 'node:util';
+import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
+import { Router } from 'express';
+import mongoose from 'mongoose';
+import Account from '../models/Account.js';
+import AccountHistory from '../models/AccountHistory.js';
+import Brand from '../models/Brand.js';
+import Role from '../models/Role.js';
+import SubBrand from '../models/SubBrand.js';
+import TelegramBot from '../models/TelegramBot.js';
+import { appConnection } from '../db/connections.js';
+import { setSessionCookie } from '../middleware/accountAuth.js';
+import { nextSequenceValue } from '../utils/sequence.js';
+import { includesAllBrands } from '../utils/settingsReadAccess.js';
+
+const router = Router();
+const scrypt = promisify(scryptCallback);
+const permissionActions = new Set([
+  'read', 'create', 'edit', 'delete', 'approve', 'reject', 'activate', 'block',
+  'history', 'permissions', 'print', 'export', 'calculate', 'comment',
+  'submit', 'cancel', 'enrole', 'failed', 'payment', 'terminate', 'link',
+  'payment_schedule', 'confirm_redeem', 'reject_redeem', 'confirm_unenrole',
+  'show_history', 'repayment', 'penalty',
+]);
+
+function requestError(message, status = 400) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+export function normalizeSubBrandIds(value) {
+  const ids = value == null || value === '' ? [] : Array.isArray(value) ? value : [value];
+  if (ids.some((id) => typeof id !== 'string' || !mongoose.isValidObjectId(id))) {
+    throw requestError('Select valid Subbrands');
+  }
+  return [...new Set(ids.map((id) => id.toLowerCase()))];
+}
+
+export function normalizeAccountUsername(value) {
+  const username = value.toLowerCase();
+  if (!/^@[a-z0-9._-]{2,63}$/.test(username)) {
+    throw requestError('Username must start with @ and contain 2-63 letters, numbers, dots, underscores, or hyphens');
+  }
+  return username;
+}
+
+function readText(value, label, maxLength, required = false) {
+  if (value === undefined || value === null) {
+    if (required) throw requestError(`${label} is required`);
+    return '';
+  }
+  if (typeof value !== 'string') throw requestError(`${label} must be text`);
+  const text = value.trim();
+  if (required && !text) throw requestError(`${label} is required`);
+  if (text.length > maxLength) throw requestError(`${label} must be ${maxLength} characters or fewer`);
+  return text;
+}
+
+export function validatePermissions(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw requestError('Permissions must be an object');
+  }
+  const entries = Object.entries(value);
+  if (entries.length > 200) throw requestError('No more than 200 page or tab permissions can be configured');
+  return Object.fromEntries(entries.map(([route, actions]) => {
+    if (!route.startsWith('/') || route.length > 200 || !actions || typeof actions !== 'object' || Array.isArray(actions)) {
+      throw requestError('Each permission must be a route or tab path and an action object');
+    }
+    const normalized = {};
+    for (const [action, allowed] of Object.entries(actions)) {
+      if (!permissionActions.has(action)) throw requestError(`Unsupported permission action: ${action}`);
+      if (typeof allowed !== 'boolean') throw requestError(`${action} permission must be true or false`);
+      normalized[action] = allowed;
+    }
+    if (Object.entries(normalized).some(([action, allowed]) => action !== 'read' && allowed) && normalized.read !== true) {
+      throw requestError('Route actions require Read permission');
+    }
+    return [route, normalized];
+  }));
+}
+
+function publicAccount(account) {
+  const value = typeof account.toObject === 'function' ? account.toObject() : { ...account };
+  for (const field of [
+    'passwordHash', 'authVersion', 'loginAttempts', 'loginLockedUntil',
+    'twoFactorChallengeHash', 'twoFactorCodeHash', 'twoFactorExpiresAt', 'twoFactorAttempts',
+  ]) delete value[field];
+  return value;
+}
+
+async function hashPassword(password) {
+  const salt = randomBytes(16);
+  const hash = await scrypt(password, salt, 64);
+  return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
+}
+
+async function passwordMatches(password, storedHash) {
+  const [algorithm, saltHex, hashHex, extra] = String(storedHash || '').split('$');
+  if (algorithm !== 'scrypt' || !/^[a-f0-9]{32}$/i.test(saltHex || '')
+    || !/^[a-f0-9]{128}$/i.test(hashHex || '') || extra) {
+    return false;
+  }
+  const expected = Buffer.from(hashHex, 'hex');
+  const actual = await scrypt(password, Buffer.from(saltHex, 'hex'), expected.length);
+  return timingSafeEqual(expected, actual);
+}
+
+async function buildValues(body, { creating = false } = {}) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw requestError('Account details must be an object');
+  }
+  const name = readText(body.name, 'Name', 120, true);
+  const username = normalizeAccountUsername(readText(body.username, 'Username', 64, true));
+  if (!mongoose.isValidObjectId(body.brandId)) throw requestError('Select a valid Brand');
+  if (!mongoose.isValidObjectId(body.roleId)) throw requestError('Select a valid Role');
+  const subBrandIds = normalizeSubBrandIds(body.subBrandIds ?? body.subBrandId);
+  if (body.telegramBotId && !mongoose.isValidObjectId(body.telegramBotId)) throw requestError('Select a valid Telegram Bot');
+  if (body.twoFactorEnabled !== undefined && typeof body.twoFactorEnabled !== 'boolean') {
+    throw requestError('2FA must be true or false');
+  }
+  const twoFactorEnabled = body.twoFactorEnabled ?? false;
+  const telegramChatId = readText(body.telegramChatId, 'Telegram ID', 20, twoFactorEnabled);
+  if (telegramChatId && !/^-?\d{1,20}$/.test(telegramChatId)) {
+    throw requestError('Telegram ID must contain only digits and may start with a minus sign');
+  }
+  const password = body.password === undefined ? '' : body.password;
+  if (typeof password !== 'string') throw requestError('Password must be text');
+  if (creating && password.length < 8) throw requestError('Password must be at least 8 characters');
+  if (password && password.length < 8) throw requestError('Password must be at least 8 characters');
+  if (password.length > 128) throw requestError('Password must be 128 characters or fewer');
+
+  const [brand, role, subBrands, telegramBot] = await Promise.all([
+    Brand.findById(body.brandId).select('_id').lean(),
+    Role.findById(body.roleId).select('brandId').lean(),
+    subBrandIds.length ? SubBrand.find({ _id: { $in: subBrandIds } }).select('brandId').lean() : [],
+    body.telegramBotId ? TelegramBot.findById(body.telegramBotId).select('brandId').lean() : null,
+  ]);
+  if (!brand) throw requestError('Selected Brand was not found');
+  if (!role) throw requestError('Selected Role was not found');
+  if (String(role.brandId) !== String(body.brandId)) throw requestError('Selected Role must belong to the selected Brand');
+  if (subBrands.length !== subBrandIds.length) throw requestError('Selected Subbrand was not found');
+  if (subBrands.some((subBrand) => String(subBrand.brandId) !== String(body.brandId))) {
+    throw requestError('Selected Subbrands must belong to the selected Brand');
+  }
+  if (body.telegramBotId && !telegramBot) throw requestError('Selected Telegram Bot was not found');
+  if (telegramBot && String(telegramBot.brandId) !== String(body.brandId)) {
+    throw requestError('Selected Telegram Bot must belong to the selected Brand');
+  }
+  if (twoFactorEnabled && !telegramBot) {
+    throw requestError('Select a Telegram Bot before enabling 2FA');
+  }
+
+  const values = {
+    name,
+    username,
+    brandId: body.brandId,
+    roleId: body.roleId,
+    subBrandId: subBrandIds[0] || null,
+    subBrandIds,
+    telegramBotId: body.telegramBotId || null,
+    telegramChatId,
+    twoFactorEnabled,
+  };
+  if (password) values.passwordHash = await hashPassword(password);
+  return values;
+}
+
+async function addHistory(account, action, details = '') {
+  await AccountHistory.create({
+    accountObjectId: account._id,
+    accountId: account.accountId,
+    accountName: account.name,
+    action,
+    details,
+  });
+}
+
+async function rejectProtectedAdministrator(accountId, res) {
+  const protectedUsername = process.env.SUPER_ADMIN_USERNAME?.trim().toLowerCase();
+  const protectedAccountFilter = [{ _id: accountId, isSuperAdmin: true }];
+  if (protectedUsername) protectedAccountFilter.push({ _id: accountId, username: protectedUsername });
+  if (!await Account.exists({ $or: protectedAccountFilter })) return false;
+  res.status(409).json({ message: 'The protected Administrator Account cannot be changed, blocked, or deleted' });
+  return true;
+}
+
+function handleDuplicate(error, res) {
+  if (error?.code !== 11000) return false;
+  res.status(409).json({ message: 'An Account with this username or ID already exists' });
+  return true;
+}
+
+const populateFields = [
+  { path: 'roleId', select: 'roleId name code' },
+  { path: 'brandId', select: 'brandId code name' },
+  { path: 'subBrandId', select: 'subBrandId code name' },
+  { path: 'subBrandIds', select: 'subBrandId code name' },
+  { path: 'telegramBotId', select: 'telegramBotId username name' },
+];
+
+function isProtectedAdministrator(account) {
+  const protectedUsername = process.env.SUPER_ADMIN_USERNAME?.trim().toLowerCase();
+  return Boolean(account?.isSuperAdmin
+    || (protectedUsername && account?.username === protectedUsername));
+}
+
+async function ensureRoleCapacity(roleId, brandId) {
+  const role = await Role.findOne({ _id: roleId, brandId }).select('name userLimit').lean();
+  if (!role) throw requestError('Selected Role was not found');
+  const accountCount = await Account.countDocuments({ roleId, brandId });
+  if (accountCount >= role.userLimit) {
+    throw requestError(`Role "${role.name}" has reached its user limit`, 409);
+  }
+}
+
+async function ensureStaffNameAvailable(name, roleId, brandId, excludeAccountId = null) {
+  const staffRoles = await Role.find({
+    brandId,
+    $or: [{ code: /^STAFF$/i }, { name: /^STAFF$/i }],
+  }).select('_id').lean();
+  const staffRoleIds = staffRoles.map((role) => role._id);
+  if (!staffRoleIds.some((id) => String(id) === String(roleId))) return;
+
+  const escapedName = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const accountFilter = {
+    brandId,
+    roleId: { $in: staffRoleIds },
+    name: { $regex: `^${escapedName}$`, $options: 'i' },
+  };
+  if (excludeAccountId) accountFilter._id = { $ne: excludeAccountId };
+  if (await Account.exists(accountFilter)) {
+    throw requestError(`A STAFF Account already uses the Name "${name}"`, 409);
+  }
+}
+
+router.get('/', async (req, res, next) => {
+  try {
+    const showAllBrands = includesAllBrands(req, '/settings/account/list', 'accounts');
+    const accountFilter = showAllBrands ? { brandId: { $ne: null } } : { brandId: req.brandId };
+    const accounts = await Account.find(accountFilter).populate(populateFields).sort({ createdAt: -1 }).lean();
+
+    // Aggregate contract stats per createBy using raw collection to bypass tenant middleware hooks.
+    // Count contracts that have ever reached an active stage — exclude applicant, terminated, rejected, cancelled, failed.
+    const COUNTED_STATUSES = [
+      'ceo_pending', 'ceo_approved', 'device_enroled', 'pending_schedule',
+      'activated', 'pending_redeem', 'pending_unenrole', 'redeemed',
+    ];
+    const rawStats = await appConnection.collection('contracts').aggregate([
+      { $match: { status: { $in: COUNTED_STATUSES } } },
+      {
+        $group: {
+          _id: { $trim: { input: { $ifNull: ['$createBy', ''] } } },
+          customerCount: { $sum: 1 },
+          totalAmount: {
+            $sum: {
+              $convert: { input: '$disbursement.amount', to: 'double', onError: 0, onNull: 0 },
+            },
+          },
+        },
+      },
+      { $sort: { customerCount: -1 } },
+    ]).toArray();
+
+    // Totals across all createBy entries
+    const totalCustomerCount = rawStats.reduce((sum, r) => sum + (r.customerCount || 0), 0);
+    const totalAmount = rawStats.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
+
+    // Build a case-insensitive name lookup from accounts
+    const accountNameSet = new Set(accounts.map((a) => (a.name || '').trim().toLowerCase()));
+
+    // Try to match createBy → account name (case-insensitive)
+    const statsMap = {};
+    for (const row of rawStats) {
+      const key = (row._id || '').toLowerCase();
+      if (key) statsMap[key] = { customerCount: row.customerCount, totalAmount: row.totalAmount };
+    }
+
+    return res.json({
+      accounts: accounts.map((account) => {
+        const key = (account.name || '').trim().toLowerCase();
+        return {
+          ...publicAccount(account),
+          contractStats: statsMap[key] || { customerCount: 0, totalAmount: 0 },
+        };
+      }),
+      // All createBy entries (for display in a summary breakdown)
+      contractStatsByCreator: rawStats.map((r) => ({
+        createBy: r._id || '(unknown)',
+        customerCount: r.customerCount,
+        totalAmount: r.totalAmount,
+        isAccount: accountNameSet.has((r._id || '').toLowerCase()),
+      })),
+      totalContractStats: { customerCount: totalCustomerCount, totalAmount },
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/profile', async (req, res, next) => {
+  try {
+    if (isProtectedAdministrator(req.account)) {
+      return res.status(403).json({ message: 'The protected Administrator cannot use Account Profile settings' });
+    }
+    const account = await Account.findOne({ _id: req.account._id, isSuperAdmin: { $ne: true } })
+      .populate(populateFields)
+      .lean();
+    if (!account) return res.status(404).json({ message: 'Account was not found' });
+    return res.json({ account: publicAccount(account) });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.put('/profile', async (req, res, next) => {
+  try {
+    if (isProtectedAdministrator(req.account)) {
+      return res.status(403).json({ message: 'The protected Administrator cannot use Account Profile settings' });
+    }
+    const body = req.body || {};
+    const { currentPassword, password, twoFactorEnabled } = body;
+    if (typeof currentPassword !== 'string' || !currentPassword || currentPassword.length > 128) {
+      throw requestError('Enter your current password to update Account settings');
+    }
+    if (typeof twoFactorEnabled !== 'boolean') {
+      throw requestError('2FA must be true or false');
+    }
+    if (password !== undefined && typeof password !== 'string') {
+      throw requestError('New password must be text');
+    }
+    if (password && (password.length < 8 || password.length > 128)) {
+      throw requestError('New password must be 8-128 characters');
+    }
+    const telegramBotId = body.telegramBotId ?? '';
+    if (telegramBotId !== '' && (typeof telegramBotId !== 'string' || !mongoose.isValidObjectId(telegramBotId))) {
+      throw requestError('Select a valid Telegram Bot');
+    }
+    const telegramChatId = telegramBotId
+      ? readText(body.telegramChatId, 'Telegram ID', 20, twoFactorEnabled)
+      : '';
+    if (telegramChatId && !/^-?\d{1,20}$/.test(telegramChatId)) {
+      throw requestError('Telegram ID must contain only digits and may start with a minus sign');
+    }
+    if (twoFactorEnabled && (!telegramBotId || !telegramChatId)) {
+      throw requestError('Select a Telegram Bot and enter a Telegram ID to enable 2FA');
+    }
+
+    const account = await Account.findById(req.account._id)
+      .select('+passwordHash +authVersion +twoFactorChallengeHash +twoFactorCodeHash +twoFactorExpiresAt +twoFactorAttempts');
+    if (!account || account.isSuperAdmin || isProtectedAdministrator(account)) {
+      return res.status(403).json({ message: 'The protected Administrator cannot use Account Profile settings' });
+    }
+    if (!await passwordMatches(currentPassword, account.passwordHash)) {
+      return res.status(403).json({ message: 'Current password is incorrect' });
+    }
+    if (telegramBotId && !await TelegramBot.exists({ _id: telegramBotId, brandId: account.brandId })) {
+      throw requestError('Selected Telegram Bot must belong to your Brand');
+    }
+
+    account.telegramBotId = telegramBotId || null;
+    account.telegramChatId = telegramChatId;
+    account.twoFactorEnabled = twoFactorEnabled;
+    if (password) account.passwordHash = await hashPassword(password);
+    account.authVersion = (Number(account.authVersion) || 0) + 1;
+    account.twoFactorChallengeHash = '';
+    account.twoFactorCodeHash = '';
+    account.twoFactorExpiresAt = null;
+    account.twoFactorAttempts = 0;
+    await account.save();
+    setSessionCookie(res, account);
+    await account.populate(populateFields);
+    return res.json({ account: publicAccount(account) });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/', async (req, res, next) => {
+  try {
+    const values = await buildValues(req.body, { creating: true });
+    if (String(values.brandId) !== req.brandId) return res.status(403).json({ message: 'Accounts can only be created in your Brand' });
+    await ensureRoleCapacity(values.roleId, values.brandId);
+    await ensureStaffNameAvailable(values.name, values.roleId, values.brandId);
+    const accountId = `AC-${String(await nextSequenceValue('accountId')).padStart(8, '0')}`;
+    const account = await Account.create({ ...values, accountId, isActive: false });
+    await addHistory(account, 'created', 'Account created as Disabled');
+    await account.populate(populateFields);
+    return res.status(201).json({ account: publicAccount(account) });
+  } catch (error) {
+    if (handleDuplicate(error, res)) return undefined;
+    return next(error);
+  }
+});
+
+router.put('/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid Account ID');
+    if (await rejectProtectedAdministrator(req.params.id, res)) return undefined;
+    const values = await buildValues(req.body);
+    if (String(values.brandId) !== req.brandId) return res.status(403).json({ message: 'Accounts can only be assigned to your Brand' });
+    const current = await Account.findOne({ _id: req.params.id, brandId: req.brandId })
+      .select('twoFactorEnabled telegramBotId telegramChatId roleId subBrandId subBrandIds');
+    if (!current) return res.status(404).json({ message: 'Account was not found' });
+    if (String(values.roleId) !== String(current.roleId)) {
+      await ensureRoleCapacity(values.roleId, values.brandId);
+    }
+    await ensureStaffNameAvailable(values.name, values.roleId, values.brandId, req.params.id);
+    const currentSubBrandIds = (current.subBrandIds?.length
+      ? current.subBrandIds
+      : current.subBrandId ? [current.subBrandId] : []).map(String).sort();
+    const nextSubBrandIds = values.subBrandIds.map(String).sort();
+    const securityChanged = Boolean(values.passwordHash)
+      || values.twoFactorEnabled !== current.twoFactorEnabled
+      || String(values.telegramBotId || '') !== String(current.telegramBotId || '')
+      || String(values.telegramChatId || '') !== String(current.telegramChatId || '')
+      || String(values.roleId) !== String(current.roleId)
+      || currentSubBrandIds.join(',') !== nextSubBrandIds.join(',');
+    const update = { $set: values };
+    if (securityChanged) update.$inc = { authVersion: 1 };
+    const account = await Account.findOneAndUpdate(
+      { _id: req.params.id, brandId: req.brandId },
+      update,
+      { new: true, runValidators: true },
+    ).populate(populateFields);
+    if (!account) return res.status(404).json({ message: 'Account was not found' });
+    await addHistory(account, 'updated', 'Account details updated');
+    return res.json({ account: publicAccount(account) });
+  } catch (error) {
+    if (handleDuplicate(error, res)) return undefined;
+    return next(error);
+  }
+});
+
+router.patch('/:id/status', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid Account ID');
+    if (await rejectProtectedAdministrator(req.params.id, res)) return undefined;
+    if (typeof req.body?.isActive !== 'boolean') throw requestError('isActive must be true or false');
+    const account = await Account.findOneAndUpdate(
+      { _id: req.params.id, brandId: req.brandId },
+      { $set: { isActive: req.body.isActive }, $inc: { authVersion: 1 } },
+      { new: true },
+    ).populate(populateFields);
+    if (!account) return res.status(404).json({ message: 'Account was not found' });
+    await addHistory(account, req.body.isActive ? 'activated' : 'blocked');
+    return res.json({ account: publicAccount(account) });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/:id/permissions', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid Account ID');
+    if (await rejectProtectedAdministrator(req.params.id, res)) return undefined;
+    const account = await Account.findOne({ _id: req.params.id, brandId: req.brandId }).select('permissions accountId name').lean();
+    if (!account) return res.status(404).json({ message: 'Account was not found' });
+    return res.json({ permissions: account.permissions || {} });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.put('/:id/permissions', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid Account ID');
+    if (await rejectProtectedAdministrator(req.params.id, res)) return undefined;
+    const permissions = validatePermissions(req.body?.permissions);
+    const account = await Account.findOneAndUpdate(
+      { _id: req.params.id, brandId: req.brandId },
+      { $set: { permissions }, $inc: { authVersion: 1 } },
+      { new: true },
+    );
+    if (!account) return res.status(404).json({ message: 'Account was not found' });
+    await addHistory(account, 'permissions_updated', 'Page permissions updated');
+    return res.json({ permissions: account.permissions || {} });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/:id/history', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid Account ID');
+    if (await rejectProtectedAdministrator(req.params.id, res)) return undefined;
+    if (!await Account.exists({ _id: req.params.id, brandId: req.brandId })) {
+      return res.status(404).json({ message: 'Account was not found' });
+    }
+    const history = await AccountHistory.find({ accountObjectId: req.params.id })
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .lean();
+    return res.json({ history });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.delete('/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid Account ID');
+    if (await rejectProtectedAdministrator(req.params.id, res)) return undefined;
+    const account = await Account.findOne({ _id: req.params.id, brandId: req.brandId });
+    if (!account) return res.status(404).json({ message: 'Account was not found' });
+    await addHistory(account, 'deleted', 'Account deleted');
+    await account.deleteOne();
+    return res.json({ success: true });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+export default router;
