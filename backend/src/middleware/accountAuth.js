@@ -83,7 +83,7 @@ export async function requireAccountAuth(req, res, next) {
   try {
     const requestOrigin = req.get('origin');
     const allowedOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
-    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && requestOrigin && requestOrigin !== allowedOrigin) {
+    if (requestOrigin !== allowedOrigin) {
       return res.status(403).json({ message: 'Requests must come from the configured frontend origin' });
     }
 

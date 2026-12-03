@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSessionToken, publicAccountSession, verifySessionToken } from './accountAuth.js';
+import {
+  createSessionToken,
+  publicAccountSession,
+  requireAccountAuth,
+  verifySessionToken,
+} from './accountAuth.js';
 
 test('verifies signed Account sessions and rejects modified tokens', () => {
   const previousSecret = process.env.ACCOUNT_SESSION_SECRET;
@@ -63,4 +68,46 @@ test('includes the Account page permissions in its session shape', () => {
   });
 
   assert.deepEqual(session.account.permissions, permissions);
+});
+
+test('requires the configured frontend Origin for authenticated API requests', async () => {
+  const previousOrigin = process.env.FRONTEND_ORIGIN;
+  process.env.FRONTEND_ORIGIN = 'https://sys-888.houv.online';
+
+  function createResponse() {
+    return {
+      statusCode: 200,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(body) {
+        this.body = body;
+        return this;
+      },
+    };
+  }
+
+  try {
+    for (const origin of [undefined, 'https://other.example']) {
+      const req = {
+        headers: {},
+        get: (name) => (name === 'origin' ? origin : undefined),
+      };
+      const res = createResponse();
+      await requireAccountAuth(req, res, () => assert.fail('Unexpectedly allowed an invalid Origin'));
+      assert.equal(res.statusCode, 403);
+    }
+
+    const req = {
+      headers: {},
+      get: (name) => (name === 'origin' ? 'https://sys-888.houv.online' : undefined),
+    };
+    const res = createResponse();
+    await requireAccountAuth(req, res, () => assert.fail('Unexpectedly authenticated without a session'));
+    assert.equal(res.statusCode, 401);
+  } finally {
+    if (previousOrigin === undefined) delete process.env.FRONTEND_ORIGIN;
+    else process.env.FRONTEND_ORIGIN = previousOrigin;
+  }
 });
