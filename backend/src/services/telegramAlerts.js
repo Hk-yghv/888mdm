@@ -350,6 +350,9 @@ export async function sendLostModeAlert({ setting, historyEntry }) {
 }
 
 export async function runScheduledTelegramAlerts(now = new Date()) {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new TypeError('Telegram alert scheduler requires a valid Date');
+  }
   const today = getCambodiaDate(now);
   const currentTime = getCambodiaTime(now);
   const todayNumber = getDateNumber(today);

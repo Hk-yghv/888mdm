@@ -6,6 +6,7 @@ import {
   isDayOffAlertDue,
   isInstallmentAlertDue,
   renderAlertDescription,
+  runScheduledTelegramAlerts,
 } from './telegramAlerts.js';
 
 test('classifies alert codes by their required prefixes', () => {
@@ -98,4 +99,11 @@ test('supports every requested Code Alert/Send placeholder', () => {
 test('schedules alerts at each Bot Send time in Cambodia time', () => {
   assert.equal(getNextBotSendAt('08:00', new Date('2026-11-20T00:00:00.000Z')).toISOString(), '2026-11-20T01:00:00.000Z');
   assert.equal(getNextBotSendAt('08:00', new Date('2026-11-20T02:00:00.000Z')).toISOString(), '2026-11-21T01:00:00.000Z');
+});
+
+test('rejects invalid scheduler dates before querying alert data', async () => {
+  await assert.rejects(
+    runScheduledTelegramAlerts(new Date(Number.NaN)),
+    /Telegram alert scheduler requires a valid Date/,
+  );
 });
