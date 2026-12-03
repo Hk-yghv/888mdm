@@ -34,6 +34,7 @@ const app = express();
 const port = Number(process.env.PORT || 5000);
 const addressSyncIntervalMs = Number(process.env.ADDRESS_SYNC_INTERVAL_MS || 5 * 60 * 1000);
 
+app.set('trust proxy', 'loopback');
 app.use(cors({
   origin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173',
   credentials: true,

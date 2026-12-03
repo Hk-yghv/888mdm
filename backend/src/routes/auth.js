@@ -12,6 +12,7 @@ import {
   requireAccountAuth,
   setSessionCookie,
 } from '../middleware/accountAuth.js';
+import { loginIpRateLimiter } from '../middleware/loginIpRateLimit.js';
 
 const router = Router();
 const scrypt = promisify(scryptCallback);
@@ -105,7 +106,7 @@ async function getSessionData(accountId) {
   return publicAccountSession(account);
 }
 
-router.post('/login', async (req, res, next) => {
+router.post('/login', loginIpRateLimiter, async (req, res, next) => {
   try {
     const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
