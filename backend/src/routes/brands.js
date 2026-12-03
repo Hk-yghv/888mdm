@@ -9,6 +9,7 @@ import TelegramBot from '../models/TelegramBot.js';
 import Account from '../models/Account.js';
 import { nextSequenceValue } from '../utils/sequence.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
+import { canManageBrand } from '../utils/brandAccess.js';
 
 const router = Router();
 
@@ -78,7 +79,7 @@ router.get('/', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid Brand ID' });
-    if (!req.isSuperAdmin && String(req.params.id) !== req.brandId) return res.status(404).json({ message: 'Brand was not found' });
+    if (!canManageBrand(req, req.params.id)) return res.status(404).json({ message: 'Brand was not found' });
     const brand = await Brand.findById(req.params.id).lean();
     if (!brand) return res.status(404).json({ message: 'Brand was not found' });
     return res.json({ brand });
@@ -102,7 +103,7 @@ router.post('/', async (req, res, next) => {
 router.put('/:id', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid Brand ID' });
-    if (String(req.params.id) !== req.brandId) return res.status(404).json({ message: 'Brand was not found' });
+    if (!canManageBrand(req, req.params.id)) return res.status(404).json({ message: 'Brand was not found' });
     const brand = await Brand.findByIdAndUpdate(
       req.params.id,
       { $set: buildBrand(req.body) },
@@ -119,7 +120,7 @@ router.put('/:id', async (req, res, next) => {
 router.delete('/:id', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid Brand ID' });
-    if (String(req.params.id) !== req.brandId) return res.status(404).json({ message: 'Brand was not found' });
+    if (!canManageBrand(req, req.params.id)) return res.status(404).json({ message: 'Brand was not found' });
     const hasSubBrands = await SubBrand.exists({ brandId: req.params.id });
     if (hasSubBrands) return res.status(409).json({ message: "Delete this Brand's Subbrands before deleting the Brand" });
     const hasProductSettings = await ProductSetting.exists({

@@ -256,8 +256,8 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
                                         <td className="max-w-sm truncate px-3 py-2" title={brand.description}>{brand.description || '—'}</td>
                                         <td className="px-3 py-2">
                                             <div className="flex justify-end gap-2">
-                                                {canPerform('edit') && isCurrentBrandRecord(brand, currentBrandId) && <button type="button" onClick={() => editBrand(brand._id)} className="rounded border border-blue-200 bg-blue-50 p-2 text-blue-700 hover:bg-blue-100" aria-label={`Edit ${brand.name}`}><FaEdit /></button>}
-                                                {canPerform('delete') && isCurrentBrandRecord(brand, currentBrandId) && <button type="button" onClick={() => setDeleteTarget({ item: brand, isBrand: true })} disabled={Boolean(deletingId)} className="rounded border border-rose-200 bg-rose-50 p-2 text-rose-700 hover:bg-rose-100 disabled:opacity-50" aria-label={`Delete ${brand.name}`}><FaTrash /></button>}
+                                                {canPerform('edit') && (isSuperAdmin || isCurrentBrandRecord(brand, currentBrandId)) && <button type="button" onClick={() => editBrand(brand._id)} className="rounded border border-blue-200 bg-blue-50 p-2 text-blue-700 hover:bg-blue-100" aria-label={`Edit ${brand.name}`}><FaEdit /></button>}
+                                                {canPerform('delete') && (isSuperAdmin || isCurrentBrandRecord(brand, currentBrandId)) && <button type="button" onClick={() => setDeleteTarget({ item: brand, isBrand: true })} disabled={Boolean(deletingId)} className="rounded border border-rose-200 bg-rose-50 p-2 text-rose-700 hover:bg-rose-100 disabled:opacity-50" aria-label={`Delete ${brand.name}`}><FaTrash /></button>}
                                             </div>
                                         </td>
                                     </tr>
