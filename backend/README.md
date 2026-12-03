@@ -26,6 +26,8 @@ Templates are read from Code Alert/Send Description and support `{name_km}`, `{n
 
 The API persists contract drafts and workflow updates in MongoDB. Save creates an Applicant record. Submit moves it to pending CEO approval; approval makes it available in the CEO and device-enrolment lists. Enrolment makes it available to accounting, and disbursement moves it to Activated.
 
+The SuperAdmin Account form can create user Accounts under any Brand. Its Role, Subbrand, and Telegram Bot choices are loaded across Brands, while the selected options must all belong to the chosen Brand.
+
 ## Database performance and workers
 
 The application and settings MongoDB connections use bounded pools. `MONGO_MAX_POOL_SIZE` defaults to `30` per database connection, `MONGO_MIN_POOL_SIZE` to `2`, `MONGO_MAX_CONNECTING` to `4`, `MONGO_MAX_IDLE_TIME_MS` to `60000`, `MONGO_WAIT_QUEUE_TIMEOUT_MS` to `5000`, and `MONGO_SERVER_SELECTION_TIMEOUT_MS` to `10000`. These limits apply separately to the Settings, Application, and Address databases; estimate the aggregate connection budget across all backend instances before raising them.

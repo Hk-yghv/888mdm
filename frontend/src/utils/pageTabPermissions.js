@@ -172,6 +172,7 @@ export function useSubpageTabs(route, tabs, initialTab) {
         activeTab,
         setActiveTab: setRequestedTab,
         visibleTabs,
+        isSuperAdmin,
         canReadTab: (tabId) => visibleTabs.some((tab) => getTabValue(tab) === tabId),
         canPerform: (action) => canPerformPageAction(
             route,

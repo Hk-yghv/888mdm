@@ -12,6 +12,7 @@ import { appConnection } from '../db/connections.js';
 import { setSessionCookie } from '../middleware/accountAuth.js';
 import { nextSequenceValue } from '../utils/sequence.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
+import { canManageBrand } from '../utils/brandAccess.js';
 
 const router = Router();
 const scrypt = promisify(scryptCallback);
@@ -379,7 +380,7 @@ router.put('/profile', async (req, res, next) => {
 router.post('/', async (req, res, next) => {
   try {
     const values = await buildValues(req.body, { creating: true });
-    if (String(values.brandId) !== req.brandId) return res.status(403).json({ message: 'Accounts can only be created in your Brand' });
+    if (!canManageBrand(req, values.brandId)) return res.status(403).json({ message: 'Accounts can only be created in your Brand' });
     await ensureRoleCapacity(values.roleId, values.brandId);
     await ensureStaffNameAvailable(values.name, values.roleId, values.brandId);
     const accountId = `AC-${String(await nextSequenceValue('accountId')).padStart(8, '0')}`;

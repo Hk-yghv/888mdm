@@ -134,7 +134,7 @@ function Switch({ checked, onChange, label }) {
 }
 
 const Accounts = () => {
-    const { activeTab, setActiveTab, visibleTabs, canPerform } = useSubpageTabs(
+    const { activeTab, setActiveTab, visibleTabs, canPerform, isSuperAdmin } = useSubpageTabs(
         Route.settings.account,
         ACCOUNT_TABS,
         'accounts',
@@ -173,10 +173,10 @@ const Accounts = () => {
         try {
             const [accountRows, brandRows, subBrandRows, roleRows, botRows] = await Promise.all([
                 listAccounts({ includeAllBrands: canReadAccountsTab }),
-                listBrands(),
-                listSubBrands('', true),
-                listRoles({ includeAccountCounts: true }),
-                listTelegramBots(),
+                listBrands({ includeAllBrands: isSuperAdmin }),
+                listSubBrands('', true, { includeAllBrands: isSuperAdmin }),
+                listRoles({ includeAccountCounts: true, includeAllBrands: isSuperAdmin }),
+                listTelegramBots(isSuperAdmin),
             ]);
             setAccounts(accountRows);
             setBrands(brandRows);
@@ -188,7 +188,7 @@ const Accounts = () => {
         } finally {
             setLoading(false);
         }
-    }, [canReadAccountsTab]);
+    }, [canReadAccountsTab, isSuperAdmin]);
 
     useEffect(() => {
         refresh();
@@ -437,7 +437,7 @@ const Accounts = () => {
 
     const selectedBrand = form.brandId;
     const brandFiltered = currentBrandId ? filterCurrentBrandRecords(brands, currentBrandId) : brands;
-    const selectableBrands = brandFiltered.length ? brandFiltered : brands;
+    const selectableBrands = isSuperAdmin || !brandFiltered.length ? brands : brandFiltered;
     const availableSubBrands = subBrands.filter((item) => getId(item.brandId) === selectedBrand);
     const currentFormRoleId = formAccount?._id ? getId(formAccount.roleId) : '';
     const availableRoles = roles.filter((role) => getId(role.brandId) === selectedBrand
