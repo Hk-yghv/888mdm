@@ -26,7 +26,7 @@ Templates are read from Code Alert/Send Description and support `{name_km}`, `{n
 
 The API persists contract drafts and workflow updates in MongoDB. Save creates an Applicant record. Submit moves it to pending CEO approval; approval makes it available in the CEO and device-enrolment lists. Enrolment makes it available to accounting, and disbursement moves it to Activated.
 
-The SuperAdmin Account form can create user Accounts under any Brand. Its Role, Subbrand, and Telegram Bot choices are loaded across Brands, while the selected options must all belong to the chosen Brand.
+The SuperAdmin Account form can create Accounts in any Brand and edit non-SuperAdmin Accounts across Brands, including changing their Brand. Its Role, Subbrand, and Telegram Bot choices are loaded across Brands, while the selected options must all belong to the chosen Brand. Changing an Account's Brand or access settings invalidates existing sessions for that Account.
 
 ## Database performance and workers
 

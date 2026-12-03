@@ -38,6 +38,12 @@ export function normalizeSubBrandIds(value) {
   return [...new Set(ids.map((id) => id.toLowerCase()))];
 }
 
+export function getAccountUpdateFilter(req, accountId) {
+  return req.isSuperAdmin
+    ? { _id: accountId }
+    : { _id: accountId, brandId: req.brandId };
+}
+
 export function normalizeAccountUsername(value) {
   const username = value.toLowerCase();
   if (!/^@[a-z0-9._-]{2,63}$/.test(username)) {
@@ -399,11 +405,12 @@ router.put('/:id', async (req, res, next) => {
     if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid Account ID');
     if (await rejectProtectedAdministrator(req.params.id, res)) return undefined;
     const values = await buildValues(req.body);
-    if (String(values.brandId) !== req.brandId) return res.status(403).json({ message: 'Accounts can only be assigned to your Brand' });
-    const current = await Account.findOne({ _id: req.params.id, brandId: req.brandId })
-      .select('twoFactorEnabled telegramBotId telegramChatId roleId subBrandId subBrandIds');
+    if (!canManageBrand(req, values.brandId)) return res.status(403).json({ message: 'Accounts can only be assigned to your Brand' });
+    const accountFilter = getAccountUpdateFilter(req, req.params.id);
+    const current = await Account.findOne(accountFilter)
+      .select('brandId twoFactorEnabled telegramBotId telegramChatId roleId subBrandId subBrandIds');
     if (!current) return res.status(404).json({ message: 'Account was not found' });
-    if (String(values.roleId) !== String(current.roleId)) {
+    if (String(values.brandId) !== String(current.brandId) || String(values.roleId) !== String(current.roleId)) {
       await ensureRoleCapacity(values.roleId, values.brandId);
     }
     await ensureStaffNameAvailable(values.name, values.roleId, values.brandId, req.params.id);
@@ -415,12 +422,13 @@ router.put('/:id', async (req, res, next) => {
       || values.twoFactorEnabled !== current.twoFactorEnabled
       || String(values.telegramBotId || '') !== String(current.telegramBotId || '')
       || String(values.telegramChatId || '') !== String(current.telegramChatId || '')
+      || String(values.brandId) !== String(current.brandId)
       || String(values.roleId) !== String(current.roleId)
       || currentSubBrandIds.join(',') !== nextSubBrandIds.join(',');
     const update = { $set: values };
     if (securityChanged) update.$inc = { authVersion: 1 };
     const account = await Account.findOneAndUpdate(
-      { _id: req.params.id, brandId: req.brandId },
+      accountFilter,
       update,
       { new: true, runValidators: true },
     ).populate(populateFields);

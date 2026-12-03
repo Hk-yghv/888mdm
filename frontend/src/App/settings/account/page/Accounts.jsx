@@ -449,6 +449,10 @@ const Accounts = () => {
             && String(account._id) !== String(formAccount?._id || ''))
         .map((account) => account.name);
     const availableBots = bots.filter((item) => getId(item.brandId) === selectedBrand);
+    const isInCurrentBrand = (account) => isCurrentBrandRecord(account, currentBrandId);
+    const canEditAccount = (account) => !account.isSuperAdmin
+        && canPerform('edit')
+        && (isSuperAdmin || isInCurrentBrand(account));
 
     if (!activeTab) return <SubpageAccessDenied />;
 
@@ -560,11 +564,10 @@ const Accounts = () => {
                                                     </span>
                                                 </td>
                                                 <td className="relative px-3 py-2 text-right">
-                                                    {isCurrentBrandRecord(account, currentBrandId) && (canPerform('edit')
-                                                        || canPerform('delete')
+                                                    {(canEditAccount(account) || (isInCurrentBrand(account) && (canPerform('delete')
                                                         || canPerform('history')
                                                         || canPerform('permissions')
-                                                        || canPerform(account.isActive ? 'block' : 'activate')) && (
+                                                        || canPerform(account.isActive ? 'block' : 'activate')))) && (
                                                             <button
                                                                 ref={actionMenuId === account._id ? actionButtonRef : null}
                                                                 type="button"
@@ -585,19 +588,19 @@ const Accounts = () => {
                                                                 maxHeight: actionMenuPosition.maxHeight,
                                                             }}
                                                         >
-                                                            {isCurrentBrandRecord(account, currentBrandId) && canPerform(account.isActive ? 'block' : 'activate') && (
+                                                            {isInCurrentBrand(account) && canPerform(account.isActive ? 'block' : 'activate') && (
                                                                 <button type="button" onClick={() => toggleStatus(account)} className="w-full px-3 py-2 text-left hover:bg-gray-50">
                                                                     {account.isActive ? 'Block' : 'Activate Account'}
                                                                 </button>
                                                             )}
-                                                            {isCurrentBrandRecord(account, currentBrandId) && canPerform('edit') && <button type="button" onClick={() => { setActionMenuId(''); openEdit(account); }} className="w-full px-3 py-2 text-left hover:bg-gray-50">Edit</button>}
-                                                            {isCurrentBrandRecord(account, currentBrandId) && canPerform('history') && <button type="button" onClick={() => openHistory(account)} className="w-full px-3 py-2 text-left hover:bg-gray-50">History</button>}
-                                                            {isCurrentBrandRecord(account, currentBrandId) && canPerform('permissions') && (
+                                                            {canEditAccount(account) && <button type="button" onClick={() => { setActionMenuId(''); openEdit(account); }} className="w-full px-3 py-2 text-left hover:bg-gray-50">Edit</button>}
+                                                            {isInCurrentBrand(account) && canPerform('history') && <button type="button" onClick={() => openHistory(account)} className="w-full px-3 py-2 text-left hover:bg-gray-50">History</button>}
+                                                            {isInCurrentBrand(account) && canPerform('permissions') && (
                                                                 <button type="button" onClick={() => openPermissions(account)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-gray-50">
                                                                     <FaUserShield /> Permissions
                                                                 </button>
                                                             )}
-                                                            {isCurrentBrandRecord(account, currentBrandId) && canPerform('delete') && <button type="button" onClick={() => { setActionMenuId(''); setDeleteTarget(account); }} className="w-full px-3 py-2 text-left text-rose-700 hover:bg-rose-50">Delete Account</button>}
+                                                            {isInCurrentBrand(account) && canPerform('delete') && <button type="button" onClick={() => { setActionMenuId(''); setDeleteTarget(account); }} className="w-full px-3 py-2 text-left text-rose-700 hover:bg-rose-50">Delete Account</button>}
                                                         </div>,
                                                         document.body,
                                                     )}

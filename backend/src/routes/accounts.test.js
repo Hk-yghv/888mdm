@@ -1,6 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeAccountUsername, normalizeSubBrandIds, validatePermissions } from './accounts.js';
+import {
+  getAccountUpdateFilter,
+  normalizeAccountUsername,
+  normalizeSubBrandIds,
+  validatePermissions,
+} from './accounts.js';
+
+test('allows SuperAdmin to target Accounts across Brands while scoping regular Accounts', () => {
+  assert.deepEqual(
+    getAccountUpdateFilter({ isSuperAdmin: true, brandId: 'brand-a' }, 'account-id'),
+    { _id: 'account-id' },
+  );
+  assert.deepEqual(
+    getAccountUpdateFilter({ isSuperAdmin: false, brandId: 'brand-a' }, 'account-id'),
+    { _id: 'account-id', brandId: 'brand-a' },
+  );
+});
 
 test('normalizes legacy and multi-select Subbrand values without a selection limit', () => {
   const firstId = '507f1f77bcf86cd799439011';
