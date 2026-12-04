@@ -19,6 +19,14 @@
     transform: translateY(-1px);
 }
 
+.header-financial-totals {
+    scrollbar-width: none;
+}
+
+.header-financial-totals::-webkit-scrollbar {
+    display: none;
+}
+
 .header-action {
     display: inline-flex;
     width: 40px;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MdCheckCircle } from 'react-icons/md';
 import { applyContractAction, updateContractLinks } from '../../../services/contracts';
 import ModalCEOApprovalAction from '../approve/components/ModalCEOApprovalAction';
@@ -8,6 +9,7 @@ import ModalSubmitContract from '../applicent/components/create_contract/ModalSu
 import ModalContractLinks from '../components/ModalContractLinks';
 import ModalTerminationRequest from '../terminate/components/ModalTerminationRequest';
 import ModalConfirmUnenrole from '../terminate/components/ModalConfirmUnenrole';
+import ModalKillContract from '../terminate/components/ModalKillContract';
 
 const getName = (contract) => contract.data?.nameEn || contract.data?.nameKh || '—';
 const getAmount = (contract) => contract.data?.pawnPrice
@@ -24,6 +26,7 @@ export default function useContractActions(refresh) {
   const [linksOpen, setLinksOpen] = useState(false);
   const [terminationRequestOpen, setTerminationRequestOpen] = useState(false);
   const [confirmUnenroleOpen, setConfirmUnenroleOpen] = useState(false);
+  const [killContractOpen, setKillContractOpen] = useState(false);
   const [confirmRejectTerminateOpen, setConfirmRejectTerminateOpen] = useState(false);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -47,6 +50,7 @@ export default function useContractActions(refresh) {
     else if (action === 'link') setLinksOpen(true);
     else if (action === 'requestTerminate') setTerminationRequestOpen(true);
     else if (action === 'confirmTerminate') setConfirmUnenroleOpen(true);
+    else if (action === 'killContract') setKillContractOpen(true);
     else if (action === 'rejectTerminate') setConfirmRejectTerminateOpen(true);
     else if (['reject', 'failed', 'cancel'].includes(action)) {
       setActionType(action);
@@ -124,6 +128,12 @@ export default function useContractActions(refresh) {
     () => setConfirmUnenroleOpen(false),
   );
 
+  const confirmKillContract = ({ killedBy, comment }) => sendAction(
+    selectedItem._id,
+    { action: 'killContract', killedBy, comment },
+    () => setKillContractOpen(false),
+  );
+
   const confirmRejectTerminate = () => sendAction(
     selectedItem._id,
     { action: 'rejectTerminate' },
@@ -150,7 +160,7 @@ export default function useContractActions(refresh) {
     }
   };
 
-  const overlays = (
+  const overlays = createPortal(
     <>
       <ModalCEOApprovalAction
         isOpen={approvalOpen}
@@ -222,6 +232,17 @@ export default function useContractActions(refresh) {
         message="Reject this termination request and restore the contract status to Activated?"
         confirmText="Reject"
       />
+      <ModalKillContract
+        isOpen={killContractOpen}
+        onClose={() => {
+          setKillContractOpen(false);
+          setError('');
+        }}
+        onConfirm={confirmKillContract}
+        customerName={selectedItem ? getName(selectedItem) : ''}
+        contractNumber={selectedItem?.killContract?.originalContractNumber || selectedItem?.contractNumber}
+        error={error}
+      />
       {error && <div role="alert" className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700">{error}</div>}
       {toast && (
         <div className="fixed bottom-8 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full bg-gray-900/95 px-5 py-2.5 text-xs font-medium text-white shadow-2xl">
@@ -229,7 +250,8 @@ export default function useContractActions(refresh) {
           <span>{toast}</span>
         </div>
       )}
-    </>
+    </>,
+    document.body,
   );
 
   return ({ openAction, overlays });

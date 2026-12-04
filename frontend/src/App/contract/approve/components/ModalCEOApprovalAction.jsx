@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { MdClose, MdCheckCircleOutline, MdOutlineCancel, MdOutlineNotes, MdReceiptLong, MdAccountBalance } from 'react-icons/md';
 import { FaUserCheck, FaUserTimes, FaCalendarAlt, FaClock, FaBarcode, FaMoneyBillWave, FaCommentDots } from 'react-icons/fa';
 import CustomDatePicker from '../../applicent/components/create_contract/CustomDatePicker';
@@ -7,16 +8,15 @@ import CustomSelect from '../../applicent/components/create_contract/CustomSelec
 import { getNextDvReceiptNumber } from '../../../../services/contracts';
 import { listProductSettings } from '../../../../services/productSettings';
 import NameSelect from '../../../settings/Name/components/NameSelect';
-
-const formatImei = (value) => {
-    const digits = String(value).replace(/\D/g, '');
-    return [
-        digits.slice(0, 1),
-        digits.slice(1, 7),
-        digits.slice(7, 13),
-        digits.slice(13),
-    ].filter(Boolean).join(' ');
-};
+import { formatImei, isValidImei } from '../utils/imei';
+import {
+    getActionDefaultDate,
+    getActionDefaultTime,
+    getActionMinimumDate,
+    getActionMinimumTime,
+    isTimeBefore,
+    validateActionDateTime,
+} from '../utils/approvalDateRules';
 
 const getCursorAfterDigits = (value, digitCount) => {
     if (!digitCount) return 0;
@@ -98,51 +98,14 @@ const ModalCEOApprovalAction = ({
     const isDisburse = actionType === 'disburse';
     const isNegativeAction = actionType === 'reject' || actionType === 'failed' || actionType === 'cancel';
 
-    // Get current date string DD-MM-YYYY
-    const getTodayDateStr = () => {
-        const now = new Date();
-        const dd = String(now.getDate()).padStart(2, '0');
-        const mm = String(now.getMonth() + 1).padStart(2, '0');
-        const yyyy = now.getFullYear();
-        return `${dd}-${mm}-${yyyy}`;
-    };
-
-    const normalizePickerDate = (value, fallback) => {
-        if (!value) return fallback;
-        const text = String(value).trim();
-        if (/^\d{2}-\d{2}-\d{4}$/.test(text)) return text;
-        const isoMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
-        if (isoMatch) return `${isoMatch[3]}-${isoMatch[2]}-${isoMatch[1]}`;
-        const parsed = new Date(text);
-        if (!Number.isNaN(parsed.getTime())) {
-            const dd = String(parsed.getDate()).padStart(2, '0');
-            const mm = String(parsed.getMonth() + 1).padStart(2, '0');
-            const yyyy = parsed.getFullYear();
-            return `${dd}-${mm}-${yyyy}`;
-        }
-        return fallback;
-    };
-
-    // Get current time string hh:mm AM/PM
-    const getNowTimeStr = () => {
-        const now = new Date();
-        let h = now.getHours();
-        const m = String(now.getMinutes()).padStart(2, '0');
-        const p = h >= 12 ? 'PM' : 'AM';
-        h = h % 12;
-        h = h ? h : 12;
-        return `${String(h).padStart(2, '0')}:${m} ${p}`;
-    };
-
     // Form states
     const [officerName, setOfficerName] = useState('');
-    const [selectedDate, setSelectedDate] = useState(getTodayDateStr());
-    const [selectedTime, setSelectedTime] = useState(getNowTimeStr());
+    const [selectedDate, setSelectedDate] = useState(() => getActionDefaultDate(actionType, itemData));
+    const [selectedTime, setSelectedTime] = useState(() => getActionDefaultTime(actionType, getActionDefaultDate(actionType, itemData), itemData));
     
     // Enrole specific state
     const [imei, setImei] = useState('');
     const imeiInputRef = useRef(null);
-    const imeiSpacingIsManual = useRef(false);
 
     // Disburse specific states
     const [amount, setAmount] = useState('');
@@ -169,18 +132,13 @@ const ModalCEOApprovalAction = ({
             setIsRendered(true);
             setIsClosing(false);
             setOfficerName('');
-            const todayDateStr = getTodayDateStr();
-            setSelectedDate(
-                actionType === 'disburse' && itemData?.enrollment?.date
-                    ? normalizePickerDate(itemData.enrollment.date, todayDateStr)
-                    : todayDateStr
-            );
-            setSelectedTime(getNowTimeStr());
+            const defaultDate = getActionDefaultDate(actionType, itemData);
+            setSelectedDate(defaultDate);
+            setSelectedTime(getActionDefaultTime(actionType, defaultDate, itemData));
 
             // Initialize IMEI for enrole
             const initialImei = itemData?.imei || '';
-            setImei(initialImei);
-            imeiSpacingIsManual.current = /\s/.test(initialImei);
+            setImei(formatImei(initialImei));
 
             // Initialize Accounting Disburse fields
             const extractedAmount = itemData?.monthlyAmount 
@@ -304,8 +262,8 @@ const ModalCEOApprovalAction = ({
         }
 
         // 2. IMEI validation for Enrole Device
-        if (isEnrole && !imei.trim()) {
-            setError('សូមបញ្ចូលលេខសម្គាល់ IMEI (IMEI Number)');
+        if (isEnrole && !isValidImei(imei)) {
+            setError('IMEI ត្រូវមាន 15 ខ្ទង់ តាមទម្រង់ 12 345678 901234 5');
             return;
         }
 
@@ -345,6 +303,12 @@ const ModalCEOApprovalAction = ({
             return;
         }
 
+        const dateRuleError = validateActionDateTime({ actionType, date: selectedDate, time: selectedTime, itemData });
+        if (dateRuleError) {
+            setError(dateRuleError);
+            return;
+        }
+
         // 6. Comment validation for Negative actions (Reject / Failed / Cancel)
         if (isNegativeAction && !comment.trim()) {
             setError('សូមបញ្ចូលមូលហេតុ ឬមតិយោបល់ក្នុងប្រអប់ Comment (មូលហេតុ / មតិយោបល់)');
@@ -356,7 +320,7 @@ const ModalCEOApprovalAction = ({
             officerName: officerName.trim(),
             date: selectedDate,
             time: selectedTime,
-            imei: imei.trim(),
+            imei: formatImei(imei),
             amount: amount.trim(),
             paymentMethod2: paymentMethod2,
             paymentMethod2SettingId,
@@ -377,7 +341,7 @@ const ModalCEOApprovalAction = ({
     const selectedPaymentMethod2Setting = paymentMethods2.find((setting) => setting._id === paymentMethod2SettingId);
     const showAccountFields = selectedPaymentMethod2Setting?.showAccounts === true;
 
-    return (
+    return createPortal(
         <div
             className={`fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 ${
                 isClosing ? 'animate-backdrop-out' : 'animate-backdrop'
@@ -500,36 +464,21 @@ const ModalCEOApprovalAction = ({
                                     type="text"
                                     ref={imeiInputRef}
                                     value={imei}
-                                    onPaste={(event) => {
-                                        if (/\s/.test(event.clipboardData.getData('text'))) {
-                                            imeiSpacingIsManual.current = true;
-                                        }
-                                    }}
+                                    inputMode="numeric"
+                                    maxLength={18}
                                     onChange={(event) => {
                                         const { value, selectionStart } = event.target;
-                                        const inputType = event.nativeEvent?.inputType;
-                                        const enteredSpace = inputType === 'insertText' && /\s/.test(event.nativeEvent?.data || '');
-                                        const pastedSpace = inputType === 'insertFromPaste' && /\s/.test(value);
-
-                                        if ((enteredSpace || pastedSpace) && /\s/.test(value)) {
-                                            imeiSpacingIsManual.current = true;
-                                            setImei(value);
-                                        } else if (imeiSpacingIsManual.current && /\s/.test(value)) {
-                                            setImei(value);
-                                        } else {
-                                            imeiSpacingIsManual.current = false;
-                                            const digitsBeforeCursor = value.slice(0, selectionStart ?? value.length).replace(/\D/g, '').length;
-                                            const formattedImei = formatImei(value);
-                                            setImei(formattedImei);
-                                            window.requestAnimationFrame(() => {
-                                                if (!imeiInputRef.current) return;
-                                                const cursor = getCursorAfterDigits(formattedImei, digitsBeforeCursor);
-                                                imeiInputRef.current.setSelectionRange(cursor, cursor);
-                                            });
-                                        }
+                                        const digitsBeforeCursor = value.slice(0, selectionStart ?? value.length).replace(/\D/g, '').length;
+                                        const formattedImei = formatImei(value);
+                                        setImei(formattedImei);
+                                        window.requestAnimationFrame(() => {
+                                            if (!imeiInputRef.current) return;
+                                            const cursor = getCursorAfterDigits(formattedImei, digitsBeforeCursor);
+                                            imeiInputRef.current.setSelectionRange(cursor, cursor);
+                                        });
                                         if (error) setError('');
                                     }}
-                                    placeholder="បញ្ចូលលេខសម្គាល់ IMEI (ឧ. 1 123456 123456 12)"
+                                    placeholder="បញ្ចូលលេខសម្គាល់ IMEI (ឧ. 12 345678 901234 5)"
                                     className="w-full bg-gray-50 border border-gray-200 rounded-[5px] px-3.5 py-2 text-xs text-gray-800 transition focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none font-medium placeholder:text-gray-400"
                                 />
                             </div>
@@ -707,8 +656,13 @@ const ModalCEOApprovalAction = ({
                             </div>
                             <CustomDatePicker
                                 value={selectedDate}
+                                minDate={getActionMinimumDate(actionType, itemData)}
                                 onChange={(d) => {
                                     setSelectedDate(d);
+                                    const minimumTime = getActionMinimumTime(actionType, d, itemData);
+                                    if (minimumTime && isTimeBefore(selectedTime, minimumTime)) {
+                                        setSelectedTime(minimumTime);
+                                    }
                                     if (error) setError('');
                                 }}
                                 placeholder="DD-MM-YYYY"
@@ -729,6 +683,7 @@ const ModalCEOApprovalAction = ({
                                 </div>
                                 <CustomTimePicker
                                     value={selectedTime}
+                                    minTime={getActionMinimumTime(actionType, selectedDate, itemData)}
                                     onChange={(t) => {
                                         setSelectedTime(t);
                                         if (error) setError('');
@@ -791,7 +746,8 @@ const ModalCEOApprovalAction = ({
                     </div>
                 </form>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 };
 

@@ -43,6 +43,33 @@ test('classifies bank payment and payoff without checking the continuation box',
     assert.equal(details.isPaidOff, true);
 });
 
+test('sums principal and interest across all installments allocated to a payoff receipt', () => {
+    const amounts = getReceiptAmounts({
+        contract: {
+            paymentSchedule: {
+                rows: [
+                    { month: 1, principal: 100, interest: 10, customerPaid: 110 },
+                    { month: 2, principal: 100, interest: 10, customerPaid: 110 },
+                    { month: 3, principal: 100, interest: 8, customerPaid: 113 },
+                    { month: 4, principal: 100, interest: 7, customerPaid: 109 },
+                ],
+            },
+        },
+        row: { month: 3, principal: 100, interest: 8 },
+        payment: {
+            kind: 'payoff',
+            status: 'Paid',
+            paymentAmount: 222,
+            allocations: [
+                { month: 3, amount: 113 },
+                { month: 4, amount: 109 },
+            ],
+        },
+    });
+
+    assert.deepEqual(amounts, { principal: 200, interest: 15, penalty: 7, other: 0, total: 222 });
+});
+
 test('recognizes legacy Pay by Cash values including Khmer account labels', () => {
     const englishCash = getReceiptDetails({
         contract: {},

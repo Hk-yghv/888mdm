@@ -1,21 +1,51 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useNavigate } from 'react-router-dom';
-import { FaBuilding, FaCodeBranch, FaSignOutAlt, FaUserCircle } from 'react-icons/fa';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { FaBuilding, FaCodeBranch, FaFileExcel, FaSignOutAlt, FaSyncAlt, FaUserCircle } from 'react-icons/fa';
 import './Header.css';
 import Route from '../../routes/Routes.json';
+import { listContracts } from '../../services/contracts';
+import { getLocationSyncStatus, startLocationSync } from '../../services/locations';
+import { isActivatedReportContract, summarizeActivatedContracts } from '../Report/activatedReportUtils';
+import { summarizeInstallmentReport } from '../Report/installmentReportUtils';
+import {
+    exportAllVisibleTablePages,
+    getRouteExportRoot,
+    getTableExportHandler,
+    getVisibleModalTableRoot,
+    getVisibleTables,
+} from '../../utils/excelExport';
 
 function getId(value) {
     return String(value?._id || value || '');
 }
 
+function formatMoney(value) {
+    return `$${Number(value || 0).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    })}`;
+}
+
 const Header = ({ session, selectedBrandId, selectedSubBrandId, onBrandChange, onSubBrandChange, onLogout }) => {
+    const location = useLocation();
     const navigate = useNavigate();
     const headerRef = useRef(null);
     const logoutCloseTimer = useRef(null);
     const [openMenu, setOpenMenu] = useState('');
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const [logoutConfirmClosing, setLogoutConfirmClosing] = useState(false);
+    const [addressSyncStatus, setAddressSyncStatus] = useState(null);
+    const [hasExportableTable, setHasExportableTable] = useState(false);
+    const [isExporting, setIsExporting] = useState(false);
+    const [exportError, setExportError] = useState('');
+    const [financialTotals, setFinancialTotals] = useState({
+        requested: 0,
+        received: 0,
+        payable: 0,
+        loading: true,
+        error: '',
+    });
     const brands = session?.brands || [];
     const brand = brands.find((item) => getId(item) === selectedBrandId) || session?.brand;
     const subBrands = (session?.subBrands || []).filter((item) => (
@@ -30,6 +60,79 @@ const Header = ({ session, selectedBrandId, selectedSubBrandId, onBrandChange, o
         label: subBrand.name,
     }));
     const selectedSubBrand = subBrands.find((item) => getId(item) === selectedSubBrandId);
+
+    useEffect(() => {
+        let isCurrent = true;
+        setFinancialTotals((current) => ({ ...current, loading: true, error: '' }));
+        listContracts('all', { includeAllSubBrands: true })
+            .then((contracts) => {
+                const activatedContracts = contracts.filter(isActivatedReportContract);
+                const requested = summarizeActivatedContracts(activatedContracts).totalLoanAmount;
+                const totals = summarizeInstallmentReport(activatedContracts)
+                    .reduce((result, group) => ({
+                        received: result.received + group.principalInterestLateNonCompliancePaid,
+                        payable: result.payable + group.principalInterestLateNonComplianceTotal,
+                    }), { received: 0, payable: 0 });
+                if (isCurrent) {
+                    setFinancialTotals({ requested, ...totals, loading: false, error: '' });
+                }
+            })
+            .catch((error) => {
+                if (isCurrent) {
+                    setFinancialTotals((current) => ({
+                        ...current,
+                        loading: false,
+                        error: error.message || 'Could not load financial totals',
+                    }));
+                }
+            });
+        return () => {
+            isCurrent = false;
+        };
+    }, [session?.account?._id, selectedBrandId]);
+
+    useEffect(() => {
+        setExportError('');
+        const updateTableAvailability = () => {
+            const hasTable = getVisibleTables(getRouteExportRoot()).length > 0;
+            setHasExportableTable((current) => current === hasTable ? current : hasTable);
+        };
+        const observer = new MutationObserver(updateTableAvailability);
+        observer.observe(document.body, {
+            attributes: true,
+            attributeFilter: ['class', 'hidden', 'style'],
+            childList: true,
+            subtree: true,
+        });
+        updateTableAvailability();
+        return () => observer.disconnect();
+    }, [location.key, location.pathname, location.search]);
+
+    const exportCurrentTable = async () => {
+        setIsExporting(true);
+        setExportError('');
+        try {
+            const root = getRouteExportRoot();
+            const modalTableRoot = getVisibleModalTableRoot(root);
+            if (modalTableRoot) {
+                await exportAllVisibleTablePages(modalTableRoot, { pathname: location.pathname });
+                return;
+            }
+            const footer = [...(root?.querySelectorAll('[data-excel-export-handler]') || [])]
+                .find((element) => element.getClientRects().length > 0);
+            if (footer) {
+                const exportHandler = getTableExportHandler(footer);
+                if (!exportHandler) throw new Error('The table export is still getting ready. Please try again.');
+                await exportHandler();
+            } else {
+                await exportAllVisibleTablePages(root, { pathname: location.pathname });
+            }
+        } catch (error) {
+            setExportError(error.message || 'Could not export this table.');
+        } finally {
+            setIsExporting(false);
+        }
+    };
 
     useEffect(() => {
         if (!openMenu) return undefined;
@@ -72,9 +175,86 @@ const Header = ({ session, selectedBrandId, selectedSubBrandId, onBrandChange, o
         return () => document.removeEventListener('keydown', closeOnEscape);
     }, [closeLogoutConfirm, showLogoutConfirm]);
 
+    useEffect(() => {
+        if (openMenu !== 'addressSync' || !addressSyncStatus?.running) return undefined;
+        let isCurrent = true;
+        const pollStatus = async () => {
+            try {
+                const status = await getLocationSyncStatus();
+                if (isCurrent) setAddressSyncStatus(status);
+            } catch (error) {
+                if (isCurrent) {
+                    setAddressSyncStatus((current) => ({
+                        ...current,
+                        running: false,
+                        phase: 'error',
+                        error: error.message || 'Could not load address sync status',
+                    }));
+                }
+            }
+        };
+        pollStatus();
+        const timer = window.setInterval(pollStatus, 700);
+        return () => {
+            isCurrent = false;
+            window.clearInterval(timer);
+        };
+    }, [addressSyncStatus?.running, openMenu]);
+
+    useEffect(() => {
+        if (openMenu !== 'addressSync'
+            || addressSyncStatus?.phase !== 'complete'
+            || addressSyncStatus.added > 0
+            || addressSyncStatus.updated > 0) return undefined;
+        const timer = window.setTimeout(() => setOpenMenu(''), 1400);
+        return () => window.clearTimeout(timer);
+    }, [addressSyncStatus, openMenu]);
+
     const toggleMenu = (menu) => {
         setOpenMenu((current) => current === menu ? '' : menu);
     };
+
+    const runAddressSync = async () => {
+        setAddressSyncStatus({
+            running: true,
+            phase: 'starting',
+            progress: 0,
+            scanned: 0,
+            total: 0,
+            added: 0,
+            updated: 0,
+            unchanged: 0,
+            error: '',
+        });
+        try {
+            setAddressSyncStatus(await startLocationSync());
+        } catch (error) {
+            setAddressSyncStatus({
+                running: false,
+                phase: 'error',
+                progress: 0,
+                error: error.message || 'Could not start address sync',
+            });
+        }
+    };
+
+    const toggleAddressSync = () => {
+        if (openMenu === 'addressSync') {
+            setOpenMenu('');
+            return;
+        }
+        setOpenMenu('addressSync');
+        if (!addressSyncStatus?.running) runAddressSync();
+    };
+
+    const syncPhaseLabel = {
+        starting: 'Preparing to scan Firebase locations…',
+        fetching: 'Loading locations from Firebase…',
+        comparing: 'Scanning for new or changed locations…',
+        syncing: 'Saving location updates to the database…',
+        complete: 'Location scan complete',
+        error: 'Location scan failed',
+    }[addressSyncStatus?.phase] || 'Ready to scan locations';
 
     const requestLogout = () => {
         setOpenMenu('');
@@ -84,10 +264,70 @@ const Header = ({ session, selectedBrandId, selectedSubBrandId, onBrandChange, o
 
     return (
         <header ref={headerRef} className="app-header flex h-[52px] w-full items-center justify-between gap-3 px-4">
-            <Link to="" className="header-brand shrink-0">
-                <h3 className="font-bold text-white">SYSTEM</h3>
-            </Link>
-            <div className="flex min-w-0 items-center gap-1">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+                <Link to="" className="header-brand flex shrink-0 items-center gap-2">
+                    <h3 className="text-sm font-bold text-white">SYSTEM</h3>
+                    {brand?.name && <span className="max-w-36 truncate text-xs font-semibold normal-case tracking-normal text-white/90">{brand.name}</span>}
+                </Link>
+                <div
+                    role="group"
+                    aria-label="All contract financial totals"
+                    className="header-financial-totals flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
+                >
+                    {financialTotals.loading ? (
+                        <span className="shrink-0 text-[10px] font-medium text-white/85">Loading totals…</span>
+                    ) : financialTotals.error ? (
+                        <span role="alert" title={financialTotals.error} className="shrink-0 text-[10px] font-medium text-white">
+                            Totals unavailable
+                        </span>
+                    ) : [
+                        {
+                            label: 'Requested',
+                            value: financialTotals.requested,
+                            title: 'Total loan requested, including redeemed contracts',
+                        },
+                        {
+                            label: 'Received',
+                            value: financialTotals.received,
+                            title: 'Total received, including late and non-compliance penalties',
+                        },
+                        {
+                            label: 'Payable',
+                            value: financialTotals.payable,
+                            title: 'Total payable by schedule, including penalties',
+                        },
+                    ].map((item) => (
+                        <div
+                            key={item.label}
+                            title={item.title}
+                            className="flex shrink-0 flex-col rounded-lg border border-white/35 bg-white/10 px-2 py-1 leading-tight text-white shadow-sm backdrop-blur-sm"
+                        >
+                            <span className="text-[8px] font-semibold uppercase tracking-wide text-white/75">{item.label}</span>
+                            <span className="text-[10px] font-bold">{formatMoney(item.value)}</span>
+                        </div>
+                    ))}
+                </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+                {hasExportableTable && (
+                    <div className="relative">
+                        <button
+                            type="button"
+                            onClick={exportCurrentTable}
+                            disabled={isExporting}
+                            aria-label="Export table to Excel"
+                            title={exportError || 'Export table to Excel (.xlsx)'}
+                            className="header-action disabled:cursor-wait disabled:opacity-60"
+                        >
+                            <FaFileExcel className={isExporting ? 'animate-pulse' : ''} />
+                        </button>
+                        {exportError && (
+                            <p role="alert" className="absolute right-0 top-full z-[1000] mt-2 w-72 rounded-lg border border-red-200 bg-white p-3 text-xs text-red-700 shadow-lg">
+                                {exportError}
+                            </p>
+                        )}
+                    </div>
+                )}
                 <div className="relative">
                     <button
                         type="button"
@@ -145,6 +385,80 @@ const Header = ({ session, selectedBrandId, selectedSubBrandId, onBrandChange, o
                                         {option.label}
                                     </button>
                                 ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+                {session?.account?.isSuperAdmin && (
+                    <div className="relative ml-1">
+                        <button
+                            type="button"
+                            onClick={toggleAddressSync}
+                            aria-label="Scan Firebase locations"
+                            aria-expanded={openMenu === 'addressSync'}
+                            title="Scan Firebase locations"
+                            className="header-action"
+                        >
+                            <FaSyncAlt className={addressSyncStatus?.running ? 'animate-spin' : ''} />
+                        </button>
+                        {openMenu === 'addressSync' && (
+                            <div
+                                role="status"
+                                className="header-popover absolute right-0 top-full z-[1000] mt-2 w-80 p-4"
+                            >
+                                <div className="flex items-center justify-between gap-3">
+                                    <h2 className="text-sm font-semibold text-gray-800">Firebase Location Sync</h2>
+                                    <span className="text-xs font-bold text-blue-700">
+                                        {addressSyncStatus?.progress || 0}%
+                                    </span>
+                                </div>
+                                <p className="mt-2 text-xs text-gray-600">{syncPhaseLabel}</p>
+                                <div
+                                    className="mt-2 h-2 overflow-hidden rounded-full bg-gray-200"
+                                    role="progressbar"
+                                    aria-label="Location scan progress"
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    aria-valuenow={addressSyncStatus?.progress || 0}
+                                >
+                                    <div
+                                        className="h-full rounded-full bg-blue-700 transition-all duration-300"
+                                        style={{ width: `${addressSyncStatus?.progress || 0}%` }}
+                                    />
+                                </div>
+                                {addressSyncStatus?.running && (
+                                    <p className="mt-2 text-[11px] text-gray-500">
+                                        Scanned {addressSyncStatus.scanned || 0} of {addressSyncStatus.total || 0} locations
+                                    </p>
+                                )}
+                                {addressSyncStatus?.phase === 'complete' && (
+                                    <p className="mt-2 text-xs text-gray-700">
+                                        {addressSyncStatus.added || addressSyncStatus.updated
+                                            ? `Collected ${addressSyncStatus.added} new and updated ${addressSyncStatus.updated} locations.`
+                                            : 'No new or changed location data was found.'}
+                                    </p>
+                                )}
+                                {addressSyncStatus?.error && (
+                                    <p role="alert" className="mt-2 text-xs text-red-600">{addressSyncStatus.error}</p>
+                                )}
+                                {addressSyncStatus?.phase !== 'complete' && !addressSyncStatus?.running
+                                    && addressSyncStatus?.phase !== 'error' && (
+                                        <p className="mt-2 text-xs text-gray-500">The scan will begin now.</p>
+                                    )}
+                                {!addressSyncStatus?.running && (
+                                    <div className="mt-3 flex justify-end gap-2">
+                                        {addressSyncStatus?.phase === 'complete'
+                                            && (addressSyncStatus.added > 0 || addressSyncStatus.updated > 0)
+                                            && (
+                                                <button type="button" onClick={runAddressSync} className="header-option">
+                                                    Scan again
+                                                </button>
+                                            )}
+                                        <button type="button" onClick={() => setOpenMenu('')} className="header-option">
+                                            Close
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>

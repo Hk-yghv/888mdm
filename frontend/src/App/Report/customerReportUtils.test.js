@@ -147,6 +147,36 @@ test('excludes terminated contracts from customer and Redeem totals', () => {
     assert.equal(summarizeCustomerGroups(groups).redeemCustomers, 1);
 });
 
+test('counts customers who return after a terminated contract as old', () => {
+    const groups = groupCustomerContracts([
+        {
+            _id: 'returned-terminated',
+            status: 'terminated',
+            createdAt: '2025-01-05T00:00:00.000Z',
+            data: { customerId: 'ID-RETURNED', subBrand: 'Sub One' },
+        },
+        {
+            _id: 'returned-applicant',
+            status: 'applicant',
+            createdAt: '2026-01-05T00:00:00.000Z',
+            data: { customerId: 'ID-RETURNED', subBrand: 'Sub One' },
+        },
+        {
+            _id: 'first-time-applicant',
+            status: 'applicant',
+            createdAt: '2026-02-05T00:00:00.000Z',
+            data: { customerId: 'ID-FIRST-TIME', subBrand: 'Sub One' },
+        },
+    ]);
+    const summary = summarizeCustomerGroups(groups);
+
+    assert.equal(groups.length, 2);
+    assert.deepEqual(filterCustomerGroups(groups, { type: 'old' }).map(({ key }) => key), ['id:id-returned']);
+    assert.deepEqual(filterCustomerGroups(groups, { type: 'new' }).map(({ key }) => key), ['id:id-first-time']);
+    assert.equal(summary.oldCustomers, 1);
+    assert.equal(summary.newCustomers, 1);
+});
+
 test('calculates age from supported birth date formats and rejects invalid or future dates', () => {
     const today = new Date(2026, 11, 3);
 

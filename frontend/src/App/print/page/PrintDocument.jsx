@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { FaFilePdf, FaPrint } from 'react-icons/fa';
 import { usePageActionPermissions } from '../../../utils/pageTabPermissions';
 import { PRINT_DOCUMENTS, MAX_PRINT_COPIES } from '../components/printDocuments';
 import CustomSelect from '../../contract/applicent/components/create_contract/CustomSelect';
+import { listPrintDocumentPresets } from '../../../services/printDocumentPresets';
 
 const printTranslations = {
     en: {
@@ -17,6 +18,9 @@ const printTranslations = {
         failedToPreparePrint: 'Could not prepare the documents for printing',
         documentList: 'Documents',
         customCopies: 'Custom copies',
+        printPreset: 'Print set',
+        manualPreset: 'Manual selection',
+        presetLoadError: 'Could not load saved print sets',
         selectDocument: 'Select',
         noPrintDocumentsFound: 'No PDF documents were found in src/assets/file.',
         selectDocumentsToPrint: 'Select documents from the left to set custom copies.'
@@ -33,6 +37,9 @@ const printTranslations = {
         failedToPreparePrint: 'មិនអាចរៀបចំឯកសារសម្រាប់បោះពុម្ពបានទេ',
         documentList: 'ឯកសារ',
         customCopies: 'ចំនួនច្បាប់ចម្លង',
+        printPreset: 'បញ្ជីបោះពុម្ព',
+        manualPreset: 'ជ្រើសរើសដោយដៃ',
+        presetLoadError: 'មិនអាចទាញយកបញ្ជីបោះពុម្ពបានទេ',
         selectDocument: 'ជ្រើសរើស',
         noPrintDocumentsFound: 'រកមិនឃើញឯកសារ PDF ក្នុង src/assets/file ទេ។',
         selectDocumentsToPrint: 'ជ្រើសរើសឯកសារខាងឆ្វេង ដើម្បីកំណត់ចំនួនច្បាប់ចម្លង។'
@@ -47,6 +54,29 @@ const PrintDocuments = () => {
     const [pageOrder, setPageOrder] = useState('forward');
     const [printing, setPrinting] = useState(false);
     const [error, setError] = useState('');
+    const [presets, setPresets] = useState([]);
+    const [selectedPresetId, setSelectedPresetId] = useState('');
+    const [presetError, setPresetError] = useState('');
+
+    const loadPresets = useCallback(async () => {
+        try {
+            setPresetError('');
+            setPresets(await listPrintDocumentPresets());
+        } catch (requestError) {
+            setPresetError(requestError.message || 'Could not load saved print sets');
+        }
+    }, []);
+
+    useEffect(() => {
+        loadPresets();
+        const handleBrandChange = () => {
+            setSelectedPresetId('');
+            setSelectedDocuments({});
+            loadPresets();
+        };
+        window.addEventListener('active-brand-changed', handleBrandChange);
+        return () => window.removeEventListener('active-brand-changed', handleBrandChange);
+    }, [loadPresets]);
 
     const manualBatch = useMemo(
         () => PRINT_DOCUMENTS
@@ -163,20 +193,43 @@ const PrintDocuments = () => {
         setSelectedDocuments((current) => ({ ...current, [fileName]: copies }));
     };
 
+    const selectPreset = (presetId) => {
+        setSelectedPresetId(presetId);
+        const preset = presets.find((item) => item._id === presetId);
+        if (!preset) {
+            setSelectedDocuments({});
+            return;
+        }
+        setSelectedDocuments(Object.fromEntries(
+            preset.documents.map((document) => [document.fileName, document.copies]),
+        ));
+    };
+
     return (
-        <main className="mx-auto h-[calc(100vh-52px)] min-w-0 w-full max-w-7xl flex-1 space-y-4 overflow-y-auto overscroll-y-contain p-3 md:p-5">
-            <header className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <main className="mx-auto h-[calc(100vh-52px)] min-w-0 w-full max-w-7xl flex-1 space-y-4 overflow-y-auto overscroll-y-contain p-2 md:p-3">
+            <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h1 className="flex items-center gap-2 text-xl font-bold text-slate-800">
                         <FaFilePdf className="text-rose-600" />
                         {t('printDocuments')}
                     </h1>
-                    <p className="mt-1 text-sm text-slate-500">
-                        {t('printDocumentInstructions', 'Choose documents and copies, then print them together in one job.')}
-                    </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <div className="flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700">
+                    <div className="flex items-center gap-2 px-3 py-2 text-sm text-slate-700">
+                        <span className="whitespace-nowrap font-medium">{t('printPreset', 'Print set')}</span>
+                        <div className="w-56">
+                            <CustomSelect
+                                value={selectedPresetId}
+                                onChange={selectPreset}
+                                options={presets.map((preset) => ({ value: preset._id, label: preset.title }))}
+                                placeholder={t('manualPreset', 'Manual selection')}
+                                ariaLabel={t('printPreset', 'Print set')}
+                                disabled={printing || Boolean(presetError)}
+                                clearable
+                            />
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-2 px-3 py-2 text-sm text-slate-700">
                         <span className="font-medium">{t('printPageOrder', 'Page order')}</span>
                         <div className="w-40">
                             <CustomSelect
@@ -195,7 +248,7 @@ const PrintDocuments = () => {
                         type="button"
                         disabled={printing || manualBatch.length === 0}
                         onClick={() => printBatch(manualBatch)}
-                        className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-bold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         <FaPrint />
                         {printing ? t('preparingPrint', 'Preparing print...') : t('printSelected', 'Print selected')}
@@ -206,6 +259,11 @@ const PrintDocuments = () => {
             {error && (
                 <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                     {error}
+                </div>
+            )}
+            {presetError && (
+                <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                    {t('presetLoadError', 'Could not load saved print sets')}: {presetError}
                 </div>
             )}
             <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">

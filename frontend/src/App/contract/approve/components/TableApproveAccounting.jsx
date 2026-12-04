@@ -6,6 +6,7 @@ import formatDateTime from '../../utils/formatDateTime';
 import formatContractNumber from '../../utils/formatContractNumber';
 import ContractNumberLink from '../../components/ContractNumberLink';
 import ReceiptLink from '../../../installment/Recipt/components/ReceiptLink';
+import CustomerIdLink from '../../../customer/CustomerIdLink';
 
 const TableApproveAccounting = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) => {
     const { contracts, totalCount, loading, error, refresh } = useContractList('accounting', onCountChange, false, query);
@@ -54,7 +55,8 @@ const TableApproveAccounting = ({ onCountChange, currentPage = 1, itemsPerPage =
                     {!loading && !error && contracts.length === 0 && <tr><td colSpan={28} className='p-6 text-center text-gray-500'>No accounting records found</td></tr>}
                     {!loading && pageContracts.map((item, index) => {
                         const data = item.data || {};
-                        const name = data.nameEn || data.nameKh || '—';
+                        const nameEn = data.nameEn || '—';
+                        const nameKh = data.nameKh || '—';
                         const amount = data.pawnPrice ? `${data.term || ''} / ${data.pawnPrice}`.trim() : '—';
                         const comment = item.comments?.[item.comments.length - 1]?.text || data.commentStatus || '—';
                         const paymentStatus = item.accountingStatus === 'Pending Disburse'
@@ -73,8 +75,8 @@ const TableApproveAccounting = ({ onCountChange, currentPage = 1, itemsPerPage =
                                 <td className='py-2 px-2 text-center'><ReceiptLink type='dv' contractId={item._id} receipt={item.disbursement?.dvReceipt} /></td>
                                 <td className='py-2 px-2'>{item.createBy || '—'}</td>
                                 <td className='py-2 px-2 text-center'><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
-                                <td className='py-2 px-2 text-center'>{data.customerId || '—'}</td>
-                                <td className='py-2 px-2'>{name}</td>
+                                <td className='py-2 px-2 text-center'><CustomerIdLink customerId={data.customerId} /></td>
+                                <td className='py-2 px-2'>{nameEn} - {nameKh}</td>
                                 <td className='py-2 px-2 text-center'>{data.idNumber || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{amount}</td>
                                 <td className='py-2 px-2 text-center'>{data.product || '—'}</td>

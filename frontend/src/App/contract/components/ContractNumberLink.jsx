@@ -1,11 +1,17 @@
+import { useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Route from '../../../routes/Routes.json';
 import formatContractNumber from '../utils/formatContractNumber';
+import { PagePermissionsContext } from '../../../utils/pageTabPermissions';
+import { canReadRoute } from '../../../utils/routePermissions';
 
 export default function ContractNumberLink({ contractId, contractNumber, className = '' }) {
     const navigate = useNavigate();
+    const { permissions = {}, isSuperAdmin = false } = useContext(PagePermissionsContext);
     const formatted = formatContractNumber(contractNumber);
+    const canOpenInstallments = isSuperAdmin || canReadRoute(Route.installment.installment, permissions);
 
-    if (!contractNumber || formatted === '—' || !contractId) {
+    if (!contractNumber || formatted === '—' || !contractId || !canOpenInstallments) {
         return <span className={className}>{formatted}</span>;
     }
 

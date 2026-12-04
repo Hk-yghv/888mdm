@@ -37,7 +37,7 @@ export default function TableEnroleDevice({ onCountChange, currentPage = 1, item
                             <td className='py-2 px-2 text-center'>{rowCount - ((currentPage - 1) * itemsPerPage + index)}</td>
                             <td className='py-2 px-2 text-center'><StatusBadge value={item.deviceStatus || 'Failed'} /></td>
                             <td className='py-2 px-2 text-center'><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
-                            <td className='py-2 px-2'>{item.data?.nameEn || item.data?.nameKh || '—'}</td>
+                            <td className='py-2 px-2'>{item.data?.nameEn || '—'} - {item.data?.nameKh || '—'}</td>
                             <td className='py-2 px-2'>{item.createBy || '—'}</td>
                             <td className='py-2 px-2'>{item.enrollment?.officerName || '—'}</td>
                             <td className='py-2 px-2 text-center'>{formatDateTime(item.enrollment?.date, item.enrollment?.time)}</td>

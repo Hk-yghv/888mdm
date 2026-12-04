@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { listNames } from '../../../../services/names';
-import { getCurrentNameDisplay } from '../../../../utils/nameDisplay';
+import AccountNameContext from '../../../../utils/accountNameContext';
+import { getConfiguredNameDisplay, getCurrentNameDisplay } from '../../../../utils/nameDisplay';
 import CustomSelect from '../../../contract/applicent/components/create_contract/CustomSelect';
 
 const NameSelect = ({
@@ -11,9 +12,11 @@ const NameSelect = ({
     className = '',
     autoFocus = false,
     excludeNames = [],
+    autoSelectAccountName = true,
 }) => {
     const [names, setNames] = useState([]);
     const [loading, setLoading] = useState(true);
+    const accountName = useContext(AccountNameContext);
 
     useEffect(() => {
         let current = true;
@@ -23,6 +26,12 @@ const NameSelect = ({
             .finally(() => { if (current) setLoading(false); });
         return () => { current = false; };
     }, []);
+
+    useEffect(() => {
+        if (!autoSelectAccountName || value || loading || !accountName || !onChange) return;
+        const configuredName = getConfiguredNameDisplay(accountName, names);
+        if (configuredName) onChange(configuredName);
+    }, [accountName, autoSelectAccountName, loading, names, onChange, value]);
 
     const normalizeName = (name) => String(name || '').trim().toLocaleLowerCase();
     const currentName = normalizeName(getCurrentNameDisplay(value, names));

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FaSearch } from 'react-icons/fa';
 import { MdKeyboardArrowDown, MdKeyboardArrowLeft, MdKeyboardArrowRight } from 'react-icons/md';
-import { checkInstallmentPayment } from '../../../../services/contracts';
+import { checkInstallmentPayment, rejectInstallmentPayment } from '../../../../services/contracts';
 import HorizontalTabPanel from '../../../components/HorizontalTabPanel';
+import DateFilterDropdown from '../../../components/DateFilterDropdown';
 import { SubpageAccessDenied, useSubpageTabs } from '../../../../utils/pageTabPermissions';
 import CustomDatePicker from '../../../contract/applicent/components/create_contract/CustomDatePicker';
 import CustomTimePicker from '../../../contract/approve/components/CustomTimePicker';
@@ -12,11 +13,22 @@ import ContractNumberLink from '../../../contract/components/ContractNumberLink'
 import formatDateTime from '../../../contract/utils/formatDateTime';
 import ReceiptLink from '../../Recipt/components/ReceiptLink';
 import NameSelect from '../../../settings/Name/components/NameSelect';
+import {
+    getCurrentMonthPaymentDateRange,
+    getDefaultPaymentCheckDate,
+    getDefaultPaymentCheckTime,
+    getPaymentCheckMinimumDate,
+    getPaymentCheckMinimumTime,
+    isPaymentDateInRange,
+    isPaymentCheckTimeBefore,
+    validatePaymentCheckDateTime,
+} from '../utils/paymentCheckDateRules';
 
 const TABS = [
     { id: 'pending', label: 'Pending Check', status: 'Pending Paid' },
     { id: 'checked', label: 'Checked', status: 'Paid', excludeKind: 'penalty' },
     { id: 'non_compliance', label: 'Non-Compliance', status: 'Paid', kind: 'penalty' },
+    { id: 'rejected', label: 'Rejected', status: 'Rejected' },
 ];
 
 const matchesTab = (payment, tab) => payment.status === tab.status
@@ -30,27 +42,20 @@ const formatMoney = (value) => {
         : '—';
 };
 
-const getCambodiaDate = () => {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Phnom_Penh',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-    }).formatToParts(new Date());
-    const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-    return `${values.day}-${values.month}-${values.year}`;
-};
-
-const getCambodiaTime = () => new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Phnom_Penh',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-}).format(new Date());
-
 const toIsoDate = (value) => {
     const match = String(value || '').match(/^(\d{2})-(\d{2})-(\d{4})$/);
     return match ? `${match[3]}-${match[2]}-${match[1]}` : '';
+};
+
+const toPaymentDate = (date) => date
+    ? `${String(date.getDate()).padStart(2, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${date.getFullYear()}`
+    : '';
+
+const toPickerDate = (value) => {
+    const isoDate = toIsoDate(value);
+    if (!isoDate) return null;
+    const [year, month, day] = isoDate.split('-').map(Number);
+    return new Date(year, month - 1, day);
 };
 
 const getPaymentType = (payment, contract) => {
@@ -79,21 +84,36 @@ export default function Check() {
         'pending',
     );
     const [search, setSearch] = useState('');
+    const [defaultDateRange] = useState(getCurrentMonthPaymentDateRange);
+    const [dateRange, setDateRange] = useState(defaultDateRange);
+    const [initialPickerRange] = useState(() => ({
+        start: toPickerDate(defaultDateRange.fromDate),
+        end: toPickerDate(defaultDateRange.toDate),
+    }));
     const [itemsPerPage, setItemsPerPage] = useState(10);
     const [currentPage, setCurrentPage] = useState(1);
     const [checkingId, setCheckingId] = useState('');
     const [actionError, setActionError] = useState('');
     const [selectedCheck, setSelectedCheck] = useState(null);
+    const [isRejecting, setIsRejecting] = useState(false);
+    const [rejectionComment, setRejectionComment] = useState('');
     const [submittedBy, setSubmittedBy] = useState('');
     const [checkedBy, setCheckedBy] = useState('');
     const [reference, setReference] = useState('');
     const [remark, setRemark] = useState('');
-    const [checkedDate, setCheckedDate] = useState(getCambodiaDate());
-    const [checkedTime, setCheckedTime] = useState(getCambodiaTime());
+    const [checkedDate, setCheckedDate] = useState(() => getDefaultPaymentCheckDate(null));
+    const [checkedTime, setCheckedTime] = useState(() => getDefaultPaymentCheckTime(null, getDefaultPaymentCheckDate(null)));
     const [isItemsDropdownOpen, setIsItemsDropdownOpen] = useState(false);
     const [isItemsRendered, setIsItemsRendered] = useState(false);
     const [isItemsClosing, setIsItemsClosing] = useState(false);
     const itemsDropdownRef = useRef(null);
+
+    const handleDateFilter = ({ start, end }) => {
+        setDateRange({
+            fromDate: toPaymentDate(start),
+            toDate: toPaymentDate(end),
+        });
+    };
 
     const payments = useMemo(() => contracts.flatMap((contract) => {
         const rows = contract.paymentSchedule?.rows;
@@ -119,6 +139,8 @@ export default function Check() {
         const tab = TABS.find((item) => item.id === activeTab);
         const filteredPayments = payments.filter(({ contract, installment, payment }) => {
             if (!tab || !matchesTab(payment, tab)) return false;
+            if ((dateRange.fromDate || dateRange.toDate)
+                && !isPaymentDateInRange(payment, dateRange.fromDate, dateRange.toDate)) return false;
             if (!normalizedSearch) return true;
             const data = contract.data || {};
             return [
@@ -134,19 +156,23 @@ export default function Check() {
                 payment.reference,
                 payment.comment,
                 payment.remark,
+                payment.rejectionComment,
+                payment.rejectedBy,
                 getPaymentType(payment, contract),
             ].some((value) => String(value || '').toLowerCase().includes(normalizedSearch));
         });
-        if (activeTab === 'non_compliance') {
-            return filteredPayments.sort((left, right) => (
-                new Date(right.payment.recordedAt || right.payment.date || 0)
-                    - new Date(left.payment.recordedAt || left.payment.date || 0)
-            ));
-        }
-        return filteredPayments;
-    }, [activeTab, payments, search]);
+        return filteredPayments.sort((left, right) => {
+            const leftDate = activeTab === 'rejected'
+                ? left.payment.rejectedAt || left.payment.recordedAt || left.payment.date
+                : left.payment.recordedAt || left.payment.date;
+            const rightDate = activeTab === 'rejected'
+                ? right.payment.rejectedAt || right.payment.recordedAt || right.payment.date
+                : right.payment.recordedAt || right.payment.date;
+            return new Date(rightDate || 0).getTime() - new Date(leftDate || 0).getTime();
+        });
+    }, [activeTab, dateRange.fromDate, dateRange.toDate, payments, search]);
 
-    useEffect(() => setCurrentPage(1), [activeTab, itemsPerPage, search]);
+    useEffect(() => setCurrentPage(1), [activeTab, dateRange.fromDate, dateRange.toDate, itemsPerPage, search]);
 
     useEffect(() => {
         if (isItemsDropdownOpen) {
@@ -182,12 +208,22 @@ export default function Check() {
 
     const openCheckForm = (item) => {
         setSelectedCheck(item);
+        setIsRejecting(false);
         setSubmittedBy(item.payment.submittedBy || '');
         setCheckedBy('');
         setReference(String(item.payment.reference || (item.payment.kind === 'penalty' ? '' : item.payment.comment || '')).toUpperCase());
         setRemark(item.payment.remark || '');
-        setCheckedDate(getCambodiaDate());
-        setCheckedTime(getCambodiaTime());
+        const defaultCheckDate = getDefaultPaymentCheckDate(item.payment);
+        setCheckedDate(defaultCheckDate);
+        setCheckedTime(getDefaultPaymentCheckTime(item.payment, defaultCheckDate));
+        setActionError('');
+    };
+
+    const openRejectForm = (item) => {
+        setSelectedCheck(item);
+        setIsRejecting(true);
+        setCheckedBy('');
+        setRejectionComment('');
         setActionError('');
     };
 
@@ -196,6 +232,15 @@ export default function Check() {
         const isPenalty = selectedCheck?.payment?.kind === 'penalty';
         if (!selectedCheck || !submittedBy.trim() || !checkedBy.trim() || (!isPenalty && !reference.trim()) || !toIsoDate(checkedDate) || !checkedTime) {
             setActionError('សូមបញ្ចូលឈ្មោះអ្នកដាក់ស្នើ អ្នកពិនិត្យ កាលបរិច្ឆេទ និងម៉ោង');
+            return;
+        }
+        const dateTimeError = validatePaymentCheckDateTime({
+            payment: selectedCheck.payment,
+            checkedDate,
+            checkedTime,
+        });
+        if (dateTimeError) {
+            setActionError(dateTimeError);
             return;
         }
 
@@ -224,27 +269,69 @@ export default function Check() {
         }
     };
 
+    const submitReject = async (event) => {
+        event.preventDefault();
+        if (!selectedCheck || !checkedBy.trim() || !rejectionComment.trim()) {
+            setActionError('សូមបញ្ចូលឈ្មោះអ្នកបដិសេធ និងមូលហេតុ');
+            return;
+        }
+
+        setCheckingId(selectedCheck.id);
+        setActionError('');
+        try {
+            await rejectInstallmentPayment(
+                selectedCheck.contract._id,
+                selectedCheck.installment,
+                {
+                    rejectedBy: checkedBy.trim(),
+                    comment: rejectionComment.trim(),
+                    paymentId: selectedCheck.payment.paymentId,
+                    orReceipt: selectedCheck.payment.orReceipt,
+                },
+            );
+            setSelectedCheck(null);
+            setActiveTab('rejected');
+            await refresh();
+        } catch (requestError) {
+            setActionError(requestError.message || 'Could not reject payment');
+        } finally {
+            setCheckingId('');
+        }
+    };
+
     if (!activeTab) return <SubpageAccessDenied />;
+    const canReject = canPerform('reject') || canPerform('approve');
+    const tableColumnCount = activeTab === 'pending' ? 16 : activeTab === 'rejected' ? 18 : 17;
 
     return (
         <div className="flex h-[calc(100vh-52px)] min-w-0 flex-1 flex-col overflow-hidden bg-gray-50 p-6">
             <div className="flex min-h-0 flex-1 flex-col">
                 <header className="relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-4">
                     <h1 className="text-2xl font-bold leading-tight text-gray-800">Installment Payment Check</h1>
-                    <form
-                        className="flex items-center gap-2 rounded-lg border border-transparent bg-gray-100 px-3 py-2 transition focus-within:border-blue-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-100"
-                        onSubmit={(event) => event.preventDefault()}
-                    >
-                        <FaSearch className="text-gray-400" />
-                        <input
-                            type="search"
-                            value={search}
-                            onChange={(event) => setSearch(event.target.value)}
-                            placeholder="Search customer, contract, receipt..."
-                            className="w-56 bg-transparent text-sm outline-none placeholder:text-gray-400"
-                            aria-label="Search installment payments"
-                        />
-                    </form>
+                    <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+                        <div className="flex items-center gap-2 text-xs font-medium text-gray-600">
+                            <span>Paid Date</span>
+                            <DateFilterDropdown
+                                align="right"
+                                initialRange={initialPickerRange}
+                                onFilter={handleDateFilter}
+                            />
+                        </div>
+                        <form
+                            className="flex items-center gap-2 rounded-lg border border-transparent bg-gray-100 px-3 py-2 transition focus-within:border-blue-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-100"
+                            onSubmit={(event) => event.preventDefault()}
+                        >
+                            <FaSearch className="text-gray-400" />
+                            <input
+                                type="search"
+                                value={search}
+                                onChange={(event) => setSearch(event.target.value)}
+                                placeholder="Search customer, contract, receipt..."
+                                className="w-56 bg-transparent text-sm outline-none placeholder:text-gray-400"
+                                aria-label="Search installment payments"
+                            />
+                        </form>
+                    </div>
                 </header>
 
                 <nav aria-label="Payment check status" className="mt-4 flex shrink-0 gap-2 border-b border-gray-200">
@@ -290,7 +377,13 @@ export default function Check() {
                                 <th className="px-2 py-2 text-center">Reference</th>
                                 <th className="px-2 py-2 text-center">Payment Method</th>
                                 <th className="px-2 py-2 text-center">Submit By</th>
-                                {activeTab !== 'pending' && (
+                                {activeTab === 'rejected' ? (
+                                    <>
+                                        <th className="px-2 py-2 text-center">Rejected By</th>
+                                        <th className="px-2 py-2 text-center">Rejected Date</th>
+                                        <th className="px-2 py-2 text-center">Comment</th>
+                                    </>
+                                ) : activeTab !== 'pending' && (
                                     <>
                                         <th className="px-2 py-2 text-center">Checked By</th>
                                         <th className="px-2 py-2 text-center">Check Date</th>
@@ -302,30 +395,36 @@ export default function Check() {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                            {loading && <tr><td colSpan={activeTab === 'pending' ? 16 : 17} className="p-6 text-center text-gray-500">Loading payments…</td></tr>}
-                            {!loading && error && <tr><td colSpan={activeTab === 'pending' ? 16 : 17} role="alert" className="p-6 text-center text-red-600">{error}</td></tr>}
+                            {loading && <tr><td colSpan={tableColumnCount} className="p-6 text-center text-gray-500">Loading payments…</td></tr>}
+                            {!loading && error && <tr><td colSpan={tableColumnCount} role="alert" className="p-6 text-center text-red-600">{error}</td></tr>}
                             {!loading && !error && pagePayments.length === 0 && (
-                                <tr><td colSpan={activeTab === 'pending' ? 16 : 17} className="p-6 text-center text-gray-500">No payment records found</td></tr>
+                                <tr><td colSpan={tableColumnCount} className="p-6 text-center text-gray-500">No payment records found</td></tr>
                             )}
                             {!loading && !error && pagePayments.map((item, index) => {
-                                const { contract, row, payment } = item;
+                                const { contract, payment } = item;
                                 const data = contract.data || {};
                                 return (
                                     <tr key={item.id} className="hover:bg-gray-50">
                                         <td className="px-2 py-2 text-center">{visiblePayments.length - ((currentPage - 1) * itemsPerPage + index)}</td>
                                         <td className="px-2 py-2 text-center">{formatDateTime(contract.disbursement?.date)}</td>
-                                        <td className="px-2 py-2">{data.nameEn || data.nameKh || '—'}</td>
+                                        <td className="px-2 py-2">{data.nameEn || '—'} - {data.nameKh || '—'}</td>
                                         <td className="px-2 py-2 text-center"><ContractNumberLink contractId={contract._id} contractNumber={contract.contractNumber} /></td>
                                         <td className="px-2 py-2 text-center">{data.brand || '—'}</td>
                                         <td className="px-2 py-2 text-center">{data.subBrand || '—'}</td>
                                         <td className="px-2 py-2 text-center">{item.installment} / {contract.paymentSchedule.termMonths || contract.paymentSchedule.rows.length}</td>
                                         <td className="px-2 py-2 text-center font-medium">{getPaymentType(payment, contract)}</td>
                                         <td className="px-2 py-2 text-center">{formatDateTime(payment.date, payment.time)}</td>
-                                        <td className="px-2 py-2 text-center"><ReceiptLink type="or" contractId={contract._id} receipt={payment.orReceipt} /></td>
+                                        <td className="px-2 py-2 text-center">{activeTab === 'rejected' && !payment.orReceipt ? '' : <ReceiptLink type="or" contractId={contract._id} receipt={payment.orReceipt} />}</td>
                                         <td className="px-2 py-2 text-center">{payment.reference || payment.comment || '—'}</td>
                                         <td className="px-2 py-2 text-center">{payment.paymentMethod || '—'}</td>
                                         <td className="px-2 py-2 text-center">{payment.submittedBy || '—'}</td>
-                                        {activeTab !== 'pending' && (
+                                        {activeTab === 'rejected' ? (
+                                            <>
+                                                <td className="px-2 py-2 text-center">{payment.rejectedBy || '—'}</td>
+                                                <td className="px-2 py-2 text-center">{formatDateTime(payment.rejectedAt)}</td>
+                                                <td className="px-2 py-2 text-center">{payment.rejectionComment || '—'}</td>
+                                            </>
+                                        ) : activeTab !== 'pending' && (
                                             <>
                                                 <td className="px-2 py-2 text-center">{payment.checkedBy || '—'}</td>
                                                 <td className="px-2 py-2 text-center">{formatDateTime(payment.checkedDate || payment.checkedAt, payment.checkedTime)}</td>
@@ -333,20 +432,34 @@ export default function Check() {
                                         )}
                                         <td className="px-2 py-2 text-right">{formatMoney(payment.paymentAmount)}</td>
                                         <td className="px-2 py-2 text-center">
-                                            <span className={`block w-fit rounded-full px-2 py-1 text-[10px] font-bold text-white ${payment.status === 'Paid' ? 'bg-green-600' : 'bg-amber-500'}`}>
-                                                {payment.status === 'Paid' ? 'Checked' : 'Pending'}
+                                            <span className={`block w-fit rounded-full px-2 py-1 text-[10px] font-bold text-white ${payment.status === 'Paid' ? 'bg-green-600' : payment.status === 'Rejected' ? 'bg-red-600' : 'bg-amber-500'}`}>
+                                                {payment.status === 'Paid' ? 'Checked' : payment.status === 'Rejected' ? 'Rejected' : 'Pending'}
                                             </span>
                                         </td>
-                                        {activeTab === 'pending' && canPerform('approve') && (
+                                        {activeTab === 'pending' && (
                                             <td className="px-2 py-2 text-center">
-                                                <button
-                                                    type="button"
-                                                    disabled={checkingId === item.id}
-                                                    onClick={() => openCheckForm(item)}
-                                                    className="rounded bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
-                                                >
-                                                    {checkingId === item.id ? 'Checking…' : 'Confirm Check'}
-                                                </button>
+                                                <div className="flex justify-center gap-2">
+                                                    {canPerform('approve') && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={checkingId === item.id}
+                                                            onClick={() => openCheckForm(item)}
+                                                            className="rounded bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+                                                        >
+                                                            {checkingId === item.id ? 'Checking…' : 'Confirm Check'}
+                                                        </button>
+                                                    )}
+                                                    {canReject && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={checkingId === item.id}
+                                                            onClick={() => openRejectForm(item)}
+                                                            className="rounded bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                                                        >
+                                                            Reject
+                                                        </button>
+                                                    )}
+                                                </div>
                                             </td>
                                         )}
                                     </tr>
@@ -420,11 +533,11 @@ export default function Check() {
                         role="dialog"
                         aria-modal="true"
                         aria-labelledby="check-payment-title"
-                        onSubmit={submitCheck}
+                        onSubmit={isRejecting ? submitReject : submitCheck}
                         className="w-full max-w-xl rounded-xl bg-white p-5 shadow-2xl"
                     >
                         <h2 id="check-payment-title" className="text-lg font-semibold text-gray-800">
-                            Confirm Payment Check
+                            {isRejecting ? 'Reject Payment' : 'Confirm Payment Check'}
                         </h2>
                         <p className="mt-1 text-sm text-gray-500">
                             <ReceiptLink type="or" contractId={selectedCheck.contract._id} receipt={selectedCheck.payment.orReceipt} />
@@ -435,26 +548,55 @@ export default function Check() {
                                 <span>Payment Type: <strong className="text-blue-950 font-bold">{getPaymentType(selectedCheck.payment, selectedCheck.contract)}</strong></span>
                                 <span>Amount: <strong>{formatMoney(selectedCheck.payment.paymentAmount)}</strong></span>
                             </div>
-                            <label className="text-xs font-medium text-gray-700 sm:col-span-6">
-                                Submit By
-                                <NameSelect
-                                    value={submittedBy}
-                                    onChange={setSubmittedBy}
-                                    disabled={Boolean(checkingId)}
-                                    className="mt-1 w-full"
-                                />
-                            </label>
-                            <label className="text-xs font-medium text-gray-700 sm:col-span-6">
-                                Checked By
-                                <NameSelect
-                                    value={checkedBy}
-                                    onChange={setCheckedBy}
-                                    disabled={Boolean(checkingId)}
-                                    className="mt-1 w-full"
-                                    autoFocus
-                                />
-                            </label>
-                            {selectedCheck.payment.kind === 'penalty' ? (
+                            {isRejecting ? (
+                                <>
+                                    <label className="text-xs font-medium text-gray-700 sm:col-span-12">
+                                        Rejected By<span className="ml-1 text-red-500">*</span>
+                                        <NameSelect
+                                            value={checkedBy}
+                                            onChange={setCheckedBy}
+                                            disabled={Boolean(checkingId)}
+                                            className="mt-1 w-full"
+                                            autoFocus
+                                        />
+                                    </label>
+                                    <label className="text-xs font-medium text-gray-700 sm:col-span-12">
+                                        Comment<span className="ml-1 text-red-500">*</span>
+                                        <textarea
+                                            required
+                                            maxLength={1000}
+                                            value={rejectionComment}
+                                            onChange={(event) => setRejectionComment(event.target.value)}
+                                            disabled={Boolean(checkingId)}
+                                            className="mt-1 min-h-24 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm disabled:opacity-60"
+                                            placeholder="Enter reason for rejection"
+                                        />
+                                    </label>
+                                </>
+                            ) : (
+                                <>
+                                    <label className="text-xs font-medium text-gray-700 sm:col-span-6">
+                                        Submit By
+                                        <NameSelect
+                                            value={submittedBy}
+                                            onChange={setSubmittedBy}
+                                            disabled={Boolean(checkingId)}
+                                            className="mt-1 w-full"
+                                        />
+                                    </label>
+                                    <label className="text-xs font-medium text-gray-700 sm:col-span-6">
+                                        Checked By
+                                        <NameSelect
+                                            value={checkedBy}
+                                            onChange={setCheckedBy}
+                                            disabled={Boolean(checkingId)}
+                                            className="mt-1 w-full"
+                                            autoFocus
+                                        />
+                                    </label>
+                                </>
+                            )}
+                            {!isRejecting && selectedCheck.payment.kind === 'penalty' ? (
                                 <label className="text-xs font-medium text-gray-700 sm:col-span-12">
                                     Comment
                                     <input
@@ -464,7 +606,7 @@ export default function Check() {
                                         className="mt-1 w-full rounded border border-gray-300 bg-gray-100 px-3 py-2 text-sm text-gray-600"
                                     />
                                 </label>
-                            ) : (
+                            ) : !isRejecting && (
                                 <label className="text-xs font-medium text-gray-700 sm:col-span-12">
                                     Reference<span className="ml-1 text-red-500">*</span>
                                     <input
@@ -477,6 +619,8 @@ export default function Check() {
                                     />
                                 </label>
                             )}
+                            {!isRejecting && (
+                                <>
                             <label className="text-xs font-medium text-gray-700 sm:col-span-12">
                                 Remark
                                 <input
@@ -490,15 +634,36 @@ export default function Check() {
                             <label className="text-xs font-medium text-gray-700 sm:col-span-5">
                                 Check Date
                                 <div className="mt-1">
-                                    <CustomDatePicker value={checkedDate} onChange={setCheckedDate} placeholder="DD-MM-YYYY" />
+                                    <CustomDatePicker
+                                        value={checkedDate}
+                                        minDate={getPaymentCheckMinimumDate(selectedCheck.payment)}
+                                        onChange={(date) => {
+                                            setCheckedDate(date);
+                                            const minimumTime = getPaymentCheckMinimumTime(selectedCheck.payment, date);
+                                            if (minimumTime && isPaymentCheckTimeBefore(checkedTime, minimumTime)) {
+                                                setCheckedTime(minimumTime);
+                                            }
+                                            setActionError('');
+                                        }}
+                                        placeholder="DD-MM-YYYY"
+                                    />
                                 </div>
                             </label>
                             <label className="text-xs font-medium text-gray-700 sm:col-span-7">
                                 Check Time
                                 <div className="mt-1">
-                                    <CustomTimePicker value={checkedTime} onChange={setCheckedTime} />
+                                    <CustomTimePicker
+                                        value={checkedTime}
+                                        minTime={getPaymentCheckMinimumTime(selectedCheck.payment, checkedDate)}
+                                        onChange={(time) => {
+                                            setCheckedTime(time);
+                                            setActionError('');
+                                        }}
+                                    />
                                 </div>
                             </label>
+                                </>
+                            )}
                         </div>
                         {actionError && <p role="alert" className="mt-3 text-sm text-red-600">{actionError}</p>}
                         <div className="mt-5 flex justify-end gap-2">
@@ -510,12 +675,12 @@ export default function Check() {
                             >
                                 Cancel
                             </button>
-                            {canPerform('approve') && <button
+                            {(isRejecting ? canReject : canPerform('approve')) && <button
                                 type="submit"
                                 disabled={Boolean(checkingId)}
-                                className="rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                                className={`rounded px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${isRejecting ? 'bg-red-700 hover:bg-red-800' : 'bg-blue-700 hover:bg-blue-800'}`}
                             >
-                                {checkingId ? 'Checking…' : 'Confirm Check'}
+                                {checkingId ? (isRejecting ? 'Rejecting…' : 'Checking…') : isRejecting ? 'Reject Payment' : 'Confirm Check'}
                             </button>}
                         </div>
                     </form>

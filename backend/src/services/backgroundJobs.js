@@ -16,16 +16,14 @@ export async function configureBackgroundJobs(agenda, handlers, intervals) {
     lockLifetime: JOB_LOCK_LIFETIME_MS,
     backoff: RETRY_POLICY,
   };
-  agenda.define(JOBS.addressSync, handlers.syncLocations, definitionOptions);
   agenda.define(JOBS.administratorReconcile, handlers.reconcileAdministrator, definitionOptions);
-agenda.define(
-  JOBS.telegramAlerts,
-  async () => handlers.runTelegramAlerts(),
-  definitionOptions
-);
+  agenda.define(
+    JOBS.telegramAlerts,
+    async () => handlers.runTelegramAlerts(),
+    definitionOptions,
+  );
 
   await Promise.all([
-    agenda.every(intervals.addressSyncMs, JOBS.addressSync),
     agenda.every(intervals.administratorReconcileMs, JOBS.administratorReconcile, undefined, {
       skipImmediate: true,
     }),
@@ -35,10 +33,8 @@ agenda.define(
 
 export async function startBackgroundJobs({
   mongoDb,
-  syncLocations,
   reconcileAdministrator,
   runTelegramAlerts,
-  addressSyncMs,
   administratorReconcileMs,
 }) {
   const agenda = new Agenda({
@@ -59,14 +55,13 @@ export async function startBackgroundJobs({
     console.error('Background job scheduler error:', error.message);
   });
 
+  await agenda.cancel({ name: JOBS.addressSync });
   await agenda.start();
   try {
     await configureBackgroundJobs(agenda, {
-      syncLocations,
       reconcileAdministrator,
       runTelegramAlerts,
     }, {
-      addressSyncMs,
       administratorReconcileMs,
     });
   } catch (error) {

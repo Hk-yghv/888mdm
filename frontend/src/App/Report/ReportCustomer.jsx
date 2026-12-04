@@ -5,6 +5,7 @@ import useContractList from '../contract/hooks/useContractList';
 import DateFilterDropdown from '../components/DateFilterDropdown';
 import HorizontalTabPanel from '../components/HorizontalTabPanel';
 import PaginationFooter from '../components/PaginationFooter';
+import CustomerIdLink from '../customer/CustomerIdLink';
 import {
     filterCustomerGroups,
     filterCustomerGroupsBySubBrand,
@@ -37,6 +38,10 @@ const formatValues = (...candidates) => {
 };
 
 const getCustomerName = (data) => [data.nameEn, data.nameKh].filter(Boolean).join(' / ') || '—';
+
+const formatCustomerCount = (count, total) => (
+    `${count.toLocaleString()} (${(total ? (count / total) * 100 : 0).toFixed(1)}%)`
+);
 
 const ReportCustomer = () => {
     const { contracts, loading, error } = useContractList('all', undefined, true);
@@ -194,8 +199,8 @@ const ReportCustomer = () => {
                                             <tr>
                                                 <th className="px-3 py-3">Subbrand</th>
                                                 <th className="px-3 py-3 text-center">Total Customers</th>
-                                                <th className="px-3 py-3 text-center">New Customers</th>
-                                                <th className="px-3 py-3 text-center">Old Customers</th>
+                                                <th className="px-3 py-3 text-center">New Customers (count / %)</th>
+                                                <th className="px-3 py-3 text-center">Old Customers (count / %)</th>
                                                 <th className="px-3 py-3 text-center">Customers Under Contract</th>
                                                 <th className="px-3 py-3 text-center">Redeem Customers</th>
                                                 <th className="px-3 py-3 text-center">Redeem Devices Not Unenroled</th>
@@ -207,8 +212,8 @@ const ReportCustomer = () => {
                                                 <tr key={row.key} className="hover:bg-gray-50">
                                                     <td className="px-3 py-2 font-semibold">{row.label}</td>
                                                     <td className="px-3 py-2 text-center">{row.totalCustomers.toLocaleString()}</td>
-                                                    <td className="px-3 py-2 text-center">{row.newCustomers.toLocaleString()}</td>
-                                                    <td className="px-3 py-2 text-center">{row.oldCustomers.toLocaleString()}</td>
+                                                    <td className="px-3 py-2 text-center">{formatCustomerCount(row.newCustomers, row.totalCustomers)}</td>
+                                                    <td className="px-3 py-2 text-center">{formatCustomerCount(row.oldCustomers, row.totalCustomers)}</td>
                                                     <td className="px-3 py-2 text-center">{row.activeCustomers.toLocaleString()}</td>
                                                     <td className="px-3 py-2 text-center">{row.redeemCustomers.toLocaleString()}</td>
                                                     <td className="px-3 py-2 text-center">{row.redeemDevicesNotUnenroled.toLocaleString()}</td>
@@ -224,8 +229,8 @@ const ReportCustomer = () => {
                                                 <tr>
                                                     <td className="px-3 py-3">Total</td>
                                                     <td className="px-3 py-3 text-center">{summary.totalCustomers.toLocaleString()}</td>
-                                                    <td className="px-3 py-3 text-center">{summary.newCustomers.toLocaleString()}</td>
-                                                    <td className="px-3 py-3 text-center">{summary.oldCustomers.toLocaleString()}</td>
+                                                    <td className="px-3 py-3 text-center">{formatCustomerCount(summary.newCustomers, summary.totalCustomers)}</td>
+                                                    <td className="px-3 py-3 text-center">{formatCustomerCount(summary.oldCustomers, summary.totalCustomers)}</td>
                                                     <td className="px-3 py-3 text-center">{summary.activeCustomers.toLocaleString()}</td>
                                                     <td className="px-3 py-3 text-center">{summary.redeemCustomers.toLocaleString()}</td>
                                                     <td className="px-3 py-3 text-center">{summary.redeemDevicesNotUnenroled.toLocaleString()}</td>
@@ -261,7 +266,7 @@ const ReportCustomer = () => {
                                                 const data = customer.latestContract?.data || {};
                                                 return (
                                                     <tr key={customer.key} className="hover:bg-gray-50">
-                                                        <td className="px-3 py-2">{data.customerId || '—'}</td>
+                                                        <td className="px-3 py-2"><CustomerIdLink customerId={data.customerId} /></td>
                                                         <td className="px-3 py-2 text-center">
                                                             <StatusBadge value={formatStatus(customer.latestContract?.status)} />
                                                         </td>

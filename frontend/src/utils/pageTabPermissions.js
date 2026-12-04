@@ -18,7 +18,8 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
     ],
     '/contract/terminate/terminate_list': [
         { id: 'terminate', label: 'Terminate', actions: ['terminate', 'reject'] },
-        { id: 'unenrole', label: 'Unenrole Device', actions: ['link'] },
+        { id: 'unenrole', label: 'Unenrole Device', actions: ['kill_contract'] },
+        { id: 'kill', label: 'Kill Contract', actions: [] },
     ],
     '/installment/installment/installment_list': [
         { id: 'all', label: 'Installment', actions: ['repayment', 'penalty', 'payment_schedule'] },
@@ -30,9 +31,10 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
         { id: 'overdue7', label: 'Overdue 7 day', actions: ['repayment', 'penalty', 'payment_schedule'] },
     ],
     '/installment/check/check_list': [
-        { id: 'pending', label: 'Pending Check', actions: ['approve'] },
+        { id: 'pending', label: 'Pending Check', actions: ['approve', 'reject'] },
         { id: 'checked', label: 'Checked' },
         { id: 'non_compliance', label: 'Non-Compliance' },
+        { id: 'rejected', label: 'Rejected' },
     ],
     '/installment/history_payment/histroy_list': [
         { id: 'payment', label: 'Payment' },
@@ -76,8 +78,16 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
 };
 
 export const PAGE_ROUTE_ACTIONS = {
+    '/customer': [],
     '/contract/applicant/applicant_list': ['create', 'edit', 'submit', 'cancel'],
-    '/contract/activate/activate_list': ['link', 'payment_schedule', 'terminate'],
+    '/contract/activate/activate_list': [
+        'link',
+        'payment_schedule',
+        'terminate',
+        'view_facebook_uid',
+        'view_telegram_uid',
+        'view_url_file',
+    ],
     '/contract/applicant/applicant_create': ['create', 'edit', 'submit'],
     '/contract/activate/payment_schedule/:contractId': ['print', 'export'],
     '/contract/comment/comment_list': ['create', 'edit', 'show_history'],
@@ -96,6 +106,95 @@ export const PAGE_ROUTE_ACTIONS = {
     '/settings/role/create': ['create'],
     '/settings/role/:roleId/edit': ['edit'],
     '/settings/name/list': ['create', 'edit', 'delete'],
+    '/settings/print_document/list': ['create', 'edit', 'delete'],
+};
+
+export const PAGE_PERMISSION_ALIASES = {
+    '/contract/applicant/applicant_create': [
+        {
+            route: '/contract/applicant/applicant_list',
+            readActions: ['create', 'edit'],
+            actions: { create: ['create'], edit: ['edit'], submit: ['submit'] },
+        },
+        {
+            route: '/contract/approve/approval_list',
+            tabId: 'ceo',
+            readActions: ['edit'],
+            actions: { edit: ['edit'] },
+        },
+        {
+            route: '/contract/approve/approval_list',
+            tabId: 'enrole',
+            readActions: ['edit'],
+            actions: { edit: ['edit'] },
+        },
+    ],
+    '/contract/activate/payment_schedule/:contractId': [
+        {
+            route: '/contract/activate/activate_list',
+            readActions: ['payment_schedule'],
+            actions: {},
+        },
+        ...['all', 'overdue', 'today', 'tomorrow', 'threeDays', 'overdue5', 'overdue7'].map((tabId) => ({
+            route: '/installment/installment/installment_list',
+            tabId,
+            readActions: ['payment_schedule'],
+            actions: {},
+        })),
+    ],
+    '/contract/comment/create': [
+        {
+            route: '/contract/comment/comment_list',
+            readActions: ['create', 'edit'],
+            actions: { comment: ['create', 'edit'] },
+        },
+    ],
+    '/settings/brand_subbrand/brands/create': [
+        {
+            route: '/settings/brand_subbrand/list',
+            tabId: 'brands',
+            readActions: ['create', 'edit'],
+            actions: { create: ['create'], edit: ['edit'] },
+        },
+    ],
+    '/settings/brand_subbrand/brands/:brandId/edit': [
+        {
+            route: '/settings/brand_subbrand/list',
+            tabId: 'brands',
+            readActions: ['edit'],
+            actions: { edit: ['edit'] },
+        },
+    ],
+    '/settings/brand_subbrand/subbrands/create': [
+        {
+            route: '/settings/brand_subbrand/list',
+            tabId: 'subbrands',
+            readActions: ['create', 'edit'],
+            actions: { create: ['create'], edit: ['edit'] },
+        },
+    ],
+    '/settings/brand_subbrand/subbrands/:subBrandId/edit': [
+        {
+            route: '/settings/brand_subbrand/list',
+            tabId: 'subbrands',
+            readActions: ['edit'],
+            actions: { edit: ['edit'] },
+        },
+    ],
+    '/settings/role/create': [
+        {
+            route: '/settings/role/list',
+            readActions: ['create', 'edit'],
+            actions: { create: ['create'], edit: ['edit'] },
+        },
+    ],
+    '/settings/role/:roleId/edit': [
+        {
+            route: '/settings/role/list',
+            readActions: ['edit'],
+            actions: { edit: ['edit'] },
+        },
+    ],
 };
 
 export const PagePermissionsContext = createContext({
@@ -116,6 +215,17 @@ export function getPagePermissionActions(route, tabId) {
 
 export function canPerformPageAction(route, action, permissions = {}, isSuperAdmin = false, tabId) {
     if (isSuperAdmin || !Object.keys(permissions).length) return true;
+    if (!Object.prototype.hasOwnProperty.call(permissions, route)) {
+        return (PAGE_PERMISSION_ALIASES[route] || []).some((alias) => (
+            (alias.actions[action] || []).some((sourceAction) => canPerformPageAction(
+                alias.route,
+                sourceAction,
+                permissions,
+                false,
+                alias.tabId,
+            ))
+        ));
+    }
     if (permissions[route]?.read !== true) return false;
     if (tabId === undefined) return permissions[route]?.[action] === true;
     const tabPermissions = permissions[getSubpagePermissionKey(route, tabId)];

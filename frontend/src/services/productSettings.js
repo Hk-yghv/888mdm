@@ -9,7 +9,10 @@ export async function listProductSettings(type = '', options = {}) {
     if (type) params.set('type', type);
     if (options.includeAllBrandsType) params.set('includeAllBrandsType', options.includeAllBrandsType);
     const suffix = params.toString() ? `?${params}` : '';
-    const payload = await request(`/product-settings${suffix}`);
+    const requestOptions = options.brandId
+        ? { headers: { 'X-Brand-ID': options.brandId }, subBrandContext: false }
+        : {};
+    const payload = await request(`/product-settings${suffix}`, requestOptions);
     if (!Array.isArray(payload.settings)) throw new Error('The server returned an invalid product settings list');
     return payload.settings;
 }

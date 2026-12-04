@@ -37,6 +37,23 @@ export function getCurrentNameDisplay(value, names) {
     return createNameLookup(names).get(value) || value;
 }
 
+export function getConfiguredNameDisplay(value, names) {
+    if (typeof value !== 'string' || !value.trim()) return '';
+    const target = value.trim().toLocaleLowerCase();
+    const matches = new Set();
+
+    names.forEach((item) => {
+        const displayName = item.displayName || item.name;
+        if ([item.displayName, item.name, item.secureName].some(
+            (alias) => String(alias || '').trim().toLocaleLowerCase() === target,
+        )) {
+            matches.add(displayName);
+        }
+    });
+
+    return matches.size === 1 ? [...matches][0] : '';
+}
+
 export function updateConfiguredNameDisplays(value, names) {
     const lookup = createNameLookup(names);
 

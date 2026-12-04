@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   getAccountUpdateFilter,
+  normalizeDefaultPage,
   normalizeAccountUsername,
   normalizeSubBrandIds,
   validatePermissions,
@@ -56,6 +57,27 @@ test('accepts route permissions with Read and supported actions', () => {
       '/settings': { read: false },
     },
   );
+});
+
+test('accepts Activated customer-link visibility permissions', () => {
+  const permissions = {
+    '/contract/activate/activate_list': {
+      read: true,
+      view_facebook_uid: true,
+      view_telegram_uid: false,
+      view_url_file: true,
+    },
+  };
+
+  assert.deepEqual(validatePermissions(permissions), permissions);
+});
+
+test('validates Account default landing page route paths', () => {
+  assert.equal(normalizeDefaultPage('/dashboard'), '/dashboard');
+  assert.equal(normalizeDefaultPage(''), '');
+  assert.throws(() => normalizeDefaultPage('https://example.com'), /valid route path/);
+  assert.throws(() => normalizeDefaultPage('//example.com'), /valid route path/);
+  assert.throws(() => normalizeDefaultPage('/dashboard?x=1'), /valid route path/);
 });
 
 test('accepts tab permissions using the parent route and a stable tab key', () => {

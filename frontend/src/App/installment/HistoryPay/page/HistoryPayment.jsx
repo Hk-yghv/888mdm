@@ -8,6 +8,54 @@ import formatDateTime from '../../../contract/utils/formatDateTime';
 import ReceiptLink from '../../Recipt/components/ReceiptLink';
 import { getReceiptDetails } from '../../Recipt/utils/receiptDetails';
 import PaginationFooter from '../../../components/PaginationFooter';
+import CustomerIdLink from '../../../customer/CustomerIdLink';
+import DateFilterDropdown from '../../../components/DateFilterDropdown';
+
+const parseFilterDate = (value) => {
+    if (!value) return null;
+    if (value instanceof Date) {
+        return Number.isNaN(value.getTime())
+            ? null
+            : new Date(value.getFullYear(), value.getMonth(), value.getDate());
+    }
+
+    const text = String(value).trim();
+    const dayFirstMatch = text.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+    const isoDateMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    let date;
+
+    if (dayFirstMatch) {
+        date = new Date(Number(dayFirstMatch[3]), Number(dayFirstMatch[2]) - 1, Number(dayFirstMatch[1]));
+    } else if (isoDateMatch) {
+        date = new Date(Number(isoDateMatch[1]), Number(isoDateMatch[2]) - 1, Number(isoDateMatch[3]));
+    } else {
+        date = new Date(text);
+    }
+
+    return Number.isNaN(date.getTime())
+        ? null
+        : new Date(date.getFullYear(), date.getMonth(), date.getDate());
+};
+
+const isWithinDateRange = (value, range) => {
+    if (!range.start && !range.end) return true;
+    const date = parseFilterDate(value);
+    if (!date) return false;
+
+    const start = range.start
+        ? new Date(range.start.getFullYear(), range.start.getMonth(), range.start.getDate())
+        : null;
+    const end = range.end
+        ? new Date(range.end.getFullYear(), range.end.getMonth(), range.end.getDate())
+        : null;
+
+    return (!start || date >= start) && (!end || date <= end);
+};
+
+const getCurrentMonthDateRange = (now = new Date()) => ({
+    start: new Date(now.getFullYear(), now.getMonth(), 1),
+    end: new Date(now.getFullYear(), now.getMonth() + 1, 0),
+});
 
 const formatMoney = (value) => {
     const amount = Number(value);
@@ -38,27 +86,42 @@ const HistoryPayment = () => {
     const [paymentPage, setPaymentPage] = useState(1);
     const [receivedPage, setReceivedPage] = useState(1);
     const [itemsPerPage, setItemsPerPage] = useState(10);
+    const initialDateRange = useMemo(getCurrentMonthDateRange, []);
+    const [dateRange, setDateRange] = useState(initialDateRange);
+
+    const handleDateFilter = (range) => {
+        setDateRange(range);
+        setPaymentPage(1);
+        setReceivedPage(1);
+    };
 
     const payments = useMemo(() => contracts
         .filter((contract) => contract.disbursement)
+        .filter((contract) => isWithinDateRange(
+            contract.disbursement.date || contract.disbursement.recordedAt,
+            dateRange,
+        ))
         .sort((left, right) => (
             new Date(right.disbursement.recordedAt || right.disbursement.date || 0).getTime()
             - new Date(left.disbursement.recordedAt || left.disbursement.date || 0).getTime()
-        )), [contracts]);
+        )), [contracts, dateRange]);
 
     const receivedPayments = useMemo(() => contracts.flatMap((contract) => {
         const schedule = contract.paymentSchedule;
         if (!schedule?.finalizedAt || !Array.isArray(schedule.rows)) return [];
 
-        return schedule.rows.flatMap((row, index) => (row.payments || []).map((payment) => ({
-            contract,
-            payment,
-            installment: row.month || index + 1,
-        })));
+        return schedule.rows.flatMap((row, index) => (row.payments || [])
+            .filter((payment) => payment.status !== 'Rejected')
+            .filter((payment) => isWithinDateRange(payment.date || payment.recordedAt, dateRange))
+            .map((payment) => ({
+                contract,
+                payment,
+                installment: row.month || index + 1,
+            })));
     }).sort((left, right) => (
         new Date(right.payment.recordedAt || right.payment.date || 0).getTime()
         - new Date(left.payment.recordedAt || left.payment.date || 0).getTime()
-    )), [contracts]);
+    )), [contracts, dateRange]);
 
     const paymentPageCount = Math.max(1, Math.ceil(payments.length / itemsPerPage));
     const receivedPageCount = Math.max(1, Math.ceil(receivedPayments.length / itemsPerPage));
@@ -87,6 +150,7 @@ const HistoryPayment = () => {
                     <div>
                         <h1 className="text-2xl font-bold leading-tight text-gray-800">History Payment</h1>
                     </div>
+                    <DateFilterDropdown initialRange={initialDateRange} onFilter={handleDateFilter} />
                 </header>
 
                 <nav aria-label="Payment history tabs" className="mt-5 flex shrink-0 gap-2 border-b border-gray-200">
@@ -145,8 +209,8 @@ const HistoryPayment = () => {
                                             <td className="px-3 py-2 text-center">{payments.length - ((paymentPage - 1) * itemsPerPage + index)}</td>
                                             <td className="px-3 py-2 text-center">{formatDateTime(disbursement.date || disbursement.recordedAt, disbursement.time)}</td>
                                             <td className="px-3 py-2 text-center"><ContractNumberLink contractId={contract._id} contractNumber={contract.contractNumber} /></td>
-                                            <td className="px-3 py-2 text-center">{data.customerId || '—'}</td>
-                                            <td className="px-3 py-2">{data.nameEn || data.nameKh || '—'}</td>
+                                            <td className="px-3 py-2 text-center"><CustomerIdLink customerId={data.customerId} /></td>
+                                            <td className="px-3 py-2">{data.nameEn || '—'} - {data.nameKh || '—'}</td>
                                             <td className="px-3 py-2 text-center">$ {disbursement.amount || '—'}</td>
                                             <td className="px-3 py-2"><ReceiptLink type="dv" contractId={contract._id} receipt={disbursement.dvReceipt} /></td>
                                             <td className="px-3 py-2">{disbursement.officerName || '—'}</td>
@@ -212,8 +276,8 @@ const HistoryPayment = () => {
                                             <td className="px-3 py-2 text-center">{formatDateTime(payment.date || payment.recordedAt, payment.time)}</td>
                                             <td className="px-3 py-2 text-center">{formatStatus(displayStatus)}</td>
                                             <td className="px-3 py-2 text-center"><ContractNumberLink contractId={contract._id} contractNumber={contract.contractNumber} /></td>
-                                            <td className="px-3 py-2 text-center">{data.customerId || '—'}</td>
-                                            <td className="px-3 py-2">{data.nameEn || data.nameKh || '—'}</td>
+                                            <td className="px-3 py-2 text-center"><CustomerIdLink customerId={data.customerId} /></td>
+                                            <td className="px-3 py-2">{data.nameEn || '—'} - {data.nameKh || '—'}</td>
                                             <td className="px-3 py-2">{paymentType}</td>
                                             <td className="px-3 py-2 text-center">{formatMoney(payment.paymentAmount)}</td>
                                             <td className="px-3 py-2"><ReceiptLink type="or" contractId={contract._id} receipt={payment.orReceipt} /></td>

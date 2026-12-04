@@ -8,6 +8,7 @@ import LostModeBotSetting from '../src/models/LostModeBotSetting.js';
 import LostModeSetting from '../src/models/LostModeSetting.js';
 import NameSetting from '../src/models/NameSetting.js';
 import ProductSetting from '../src/models/ProductSetting.js';
+import PrintDocumentPreset from '../src/models/PrintDocumentPreset.js';
 import Role from '../src/models/Role.js';
 import SubBrand from '../src/models/SubBrand.js';
 import TeamDayOff from '../src/models/TeamDayOff.js';
@@ -22,6 +23,7 @@ const settingsModels = [
   Role,
   NameSetting,
   ProductSetting,
+  PrintDocumentPreset,
   LostModeSetting,
   TelegramBot,
   LostModeBotSetting,

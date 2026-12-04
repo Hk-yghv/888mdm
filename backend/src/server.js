@@ -6,7 +6,9 @@ import { initializeApp } from 'firebase/app';
 import { collection, getDocs, getFirestore } from 'firebase/firestore';
 import authRouter from './routes/auth.js';
 import contractsRouter from './routes/contracts.js';
+import calendarEventsRouter from './routes/calendarEvents.js';
 import locationsRouter from './routes/locations.js';
+import printDocumentPresetsRouter from './routes/printDocumentPresets.js';
 import calculateSchedulesRouter from './routes/calculateSchedules.js';
 import brandsRouter from './routes/brands.js';
 import subBrandsRouter from './routes/subBrands.js';
@@ -29,10 +31,10 @@ import { responseCache } from './middleware/responseCache.js';
 import { getMongoConnectionOptions, getMongooseAutoIndex } from './db/mongoOptions.js';
 import { configureMongoDns } from './db/mongoDns.js';
 import { startBackgroundJobs } from './services/backgroundJobs.js';
+import { createAddressSync } from './services/addressSync.js';
 
 const app = express();
 const port = Number(process.env.PORT || 5000);
-const addressSyncIntervalMs = Number(process.env.ADDRESS_SYNC_INTERVAL_MS || 5 * 60 * 1000);
 
 app.set('trust proxy', 'loopback');
 app.use(cors({
@@ -45,7 +47,9 @@ app.use(express.json({ limit: '1mb' }));
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', authRouter);
 app.use('/api/contracts', requireAccountAuth, requireSubBrandContext, responseCache, contractsRouter);
+app.use('/api/calendar-events', requireAccountAuth, calendarEventsRouter);
 app.use('/api/locations', requireAccountAuth, responseCache, locationsRouter);
+app.use('/api/print-document-presets', requireAccountAuth, responseCache, printDocumentPresetsRouter);
 app.use('/api/calculate-schedules', requireAccountAuth, requireSubBrandContext, responseCache, calculateSchedulesRouter);
 app.use('/api/brands', requireAccountAuth, responseCache, brandsRouter);
 app.use('/api/subbrands', requireAccountAuth, responseCache, subBrandsRouter);
@@ -64,9 +68,6 @@ app.use((error, _req, res, _next) => {
 });
 
 async function start() {
-  if (!Number.isSafeInteger(addressSyncIntervalMs) || addressSyncIntervalMs <= 0) {
-    throw new Error('ADDRESS_SYNC_INTERVAL_MS must be a positive whole number');
-  }
   const administratorReconcileIntervalMs = getAdministratorReconcileInterval();
   const mongoOptions = getMongoConnectionOptions();
   const mongooseOptions = {
@@ -113,43 +114,20 @@ async function start() {
     measurementId: 'G-3NFWTB6Q3M',
   }, 'address-sync');
   const firestore = getFirestore(firebaseApp);
-  let addressSyncInProgress = false;
-  const syncLocations = async () => {
-    const snapshot = await getDocs(collection(firestore, 'locations'));
-    if (!snapshot.empty) {
-      await addressConnection.collection('locations').bulkWrite(
-        snapshot.docs.map((document) => ({
-          replaceOne: {
-            filter: { _id: document.id },
-            replacement: { ...document.data(), _id: document.id, syncedAt: new Date() },
-            upsert: true,
-          },
-        })),
-        { ordered: false },
-      );
-    }
-    console.log(`Synchronized ${snapshot.size} address locations from Firebase`);
-  };
-  const runAddressSync = async () => {
-    if (addressSyncInProgress) return;
-    addressSyncInProgress = true;
-    try {
-      await syncLocations();
-    } catch (error) {
-      console.error('Address sync from Firebase failed:', error);
-      throw error;
-    } finally {
-      addressSyncInProgress = false;
-    }
-  };
+  const addressSync = createAddressSync({
+    addressConnection,
+    readLocations: async () => {
+      const snapshot = await getDocs(collection(firestore, 'locations'));
+      return snapshot.docs.map((document) => ({ id: document.id, data: document.data() }));
+    },
+  });
 
   app.locals.addressConnection = addressConnection;
+  app.locals.addressSync = addressSync;
   const agenda = await startBackgroundJobs({
     mongoDb: appConnection.db,
-    syncLocations: runAddressSync,
     reconcileAdministrator: ensureProtectedAdministrator,
     runTelegramAlerts: runScheduledTelegramAlerts,
-    addressSyncMs: addressSyncIntervalMs,
     administratorReconcileMs: administratorReconcileIntervalMs,
   });
   app.locals.agenda = agenda;

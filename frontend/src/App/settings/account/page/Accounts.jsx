@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FaEllipsisV, FaPlus, FaSearch, FaUserShield } from 'react-icons/fa';
-import { MdKeyboardArrowLeft, MdKeyboardArrowRight } from 'react-icons/md';
+import { MdKeyboardArrowDown, MdKeyboardArrowLeft, MdKeyboardArrowRight } from 'react-icons/md';
 import Route from '../../../../routes/Routes.json';
 import HorizontalTabPanel from '../../../components/HorizontalTabPanel';
 import CustomSelect from '../../../contract/applicent/components/create_contract/CustomSelect';
@@ -27,6 +27,7 @@ import {
     useSubpageTabs,
 } from '../../../../utils/pageTabPermissions';
 import { filterCurrentBrandRecords, getCurrentBrandId, isCurrentBrandRecord } from '../../../../utils/currentBrand';
+import { canReadRoute, hasConfiguredPermissions } from '../../../../utils/routePermissions';
 
 const ACCOUNT_TABS = [
     { id: 'accounts', label: 'Account' },
@@ -61,6 +62,9 @@ const PERMISSION_ACTIONS = [
     { id: 'show_history', label: 'Show History' },
     { id: 'repayment', label: 'Repayment Schedule' },
     { id: 'penalty', label: 'Penalty for Non-Compliance' },
+    { id: 'view_facebook_uid', label: 'View UID / Link Facebook' },
+    { id: 'view_telegram_uid', label: 'View UID / Telegram' },
+    { id: 'view_url_file', label: 'View URL File' },
 ];
 
 function flattenRoutes(routes, parent = '') {
@@ -72,12 +76,141 @@ function flattenRoutes(routes, parent = '') {
     });
 }
 
-const ROUTE_PAGES = flattenRoutes(Route).filter((route) => route.path !== Route.profile);
+const PERMISSION_GROUPS = [
+    { id: 'dashboard', label: 'Dashboard', paths: [Route.dashboard], defaultPaths: [Route.dashboard] },
+    { id: 'customer', label: 'Customer', paths: [Route.customer], defaultPaths: [Route.customer] },
+    {
+        id: 'contract',
+        label: 'Contract',
+        paths: [
+            Route.contract.applicant,
+            Route.contract.applicant_create,
+            Route.contract.approval,
+            Route.contract.activate,
+            Route.contract.payment_schedule,
+            Route.contract.redeem,
+            Route.contract.reject,
+            Route.contract.terminate,
+            Route.contract.comment,
+            Route.contract.comment_create,
+        ],
+        defaultPaths: [
+            Route.contract.applicant,
+            Route.contract.approval,
+            Route.contract.activate,
+            Route.contract.redeem,
+            Route.contract.reject,
+            Route.contract.terminate,
+            Route.contract.comment,
+        ],
+    },
+    { id: 'calculate', label: 'Calculate Schedule', paths: [Route.calculateSchedule], defaultPaths: [Route.calculateSchedule] },
+    { id: 'recalculate', label: 'ReCalculate Schedule', paths: [Route.reCalculateSchedule], defaultPaths: [Route.reCalculateSchedule] },
+    {
+        id: 'print',
+        label: 'Print',
+        paths: [Route.print.printID, Route.print.printDocument],
+        defaultPaths: [Route.print.printID, Route.print.printDocument],
+    },
+    {
+        id: 'installment',
+        label: 'Installment',
+        paths: Object.values(Route.installment),
+        defaultPaths: Object.values(Route.installment),
+    },
+    { id: 'deviceCustomer', label: 'Device Customer', paths: [Route.deviceCustomer.lostMode], defaultPaths: [Route.deviceCustomer.lostMode] },
+    {
+        id: 'report',
+        label: 'Report',
+        paths: Object.values(Route.report),
+        defaultPaths: Object.values(Route.report),
+    },
+    { id: 'team', label: 'Team', paths: Object.values(Route.team), defaultPaths: Object.values(Route.team) },
+    {
+        id: 'settings',
+        label: 'Settings',
+        paths: [
+            Route.settings.brandSubbrand,
+            Route.settings.createBrand,
+            Route.settings.editBrand,
+            Route.settings.createSubBrand,
+            Route.settings.editSubBrand,
+            Route.settings.role,
+            Route.settings.createRole,
+            Route.settings.editRole,
+            Route.settings.account,
+            Route.settings.productDevice,
+            Route.settings.printDocument,
+            Route.settings.lostMode,
+            Route.settings.name,
+        ],
+        defaultPaths: [
+            Route.settings.brandSubbrand,
+            Route.settings.role,
+            Route.settings.account,
+            Route.settings.productDevice,
+            Route.settings.printDocument,
+            Route.settings.lostMode,
+            Route.settings.name,
+        ],
+    },
+];
+const PERMISSION_ROUTE_LABELS = {
+    [Route.dashboard]: 'Dashboard',
+    [Route.customer]: 'Customer',
+    [Route.contract.applicant]: 'Applicant List',
+    [Route.contract.applicant_create]: 'Create Contract',
+    [Route.contract.approval]: 'Approve',
+    [Route.contract.activate]: 'Activated',
+    [Route.contract.payment_schedule]: 'Payment Schedule',
+    [Route.contract.redeem]: 'Redeem',
+    [Route.contract.reject]: 'Rejected / Cancelled / Failed',
+    [Route.contract.terminate]: 'Terminate',
+    [Route.contract.comment]: 'Comment',
+    [Route.contract.comment_create]: 'Create Comment',
+    [Route.calculateSchedule]: 'Calculate Schedule',
+    [Route.reCalculateSchedule]: 'ReCalculate Schedule',
+    [Route.print.printID]: 'Print ID',
+    [Route.print.printDocument]: 'Print Documents',
+    [Route.installment.installment]: 'Installment',
+    [Route.installment.check]: 'Check Paid / Redeem',
+    [Route.installment.historyPayment]: 'Payment / Received History',
+    [Route.installment.recipt]: 'Receipt',
+    [Route.installment.calender]: 'Calendar',
+    [Route.deviceCustomer.lostMode]: 'LostMode',
+    [Route.team.member]: 'Member',
+    [Route.team.dayoff]: 'Day Off',
+    [Route.settings.brandSubbrand]: 'Brand / Sub Brand',
+    [Route.settings.createBrand]: 'Create Brand',
+    [Route.settings.editBrand]: 'Edit Brand',
+    [Route.settings.createSubBrand]: 'Create Subbrand',
+    [Route.settings.editSubBrand]: 'Edit Subbrand',
+    [Route.settings.role]: 'Role',
+    [Route.settings.createRole]: 'Create Role',
+    [Route.settings.editRole]: 'Edit Role',
+    [Route.settings.account]: 'Account / Permission',
+    [Route.settings.productDevice]: 'Product / Device',
+    [Route.settings.printDocument]: 'Print Document',
+    [Route.settings.lostMode]: 'Code Alert / Send Settings',
+    [Route.settings.name]: 'Name',
+    [Route.report.reportActivated]: 'Report Activated',
+    [Route.report.reportCustomer]: 'Report Customer',
+    [Route.report.reportInstallment]: 'Report Installment',
+};
+const DEFAULT_PAGE_OPTIONS = PERMISSION_GROUPS.flatMap((group) => group.defaultPaths.map((path) => ({
+    path,
+    label: `${group.label} / ${PERMISSION_ROUTE_LABELS[path] || path}`,
+})));
+const ROUTE_PAGES = flattenRoutes(Route).filter((route) => (
+    ![Route.start, Route.profile, Route.settings.address].includes(route.path)
+));
 const ROUTES = [
     ...ROUTE_PAGES.map((route) => ({
         ...route,
         permissionKey: route.path,
         isSubpage: false,
+        groupId: PERMISSION_GROUPS.find((group) => group.paths.includes(route.path))?.id,
+        label: PERMISSION_ROUTE_LABELS[route.path] || route.label,
         actions: getPagePermissionActions(route.path),
     })),
     ...Object.entries(PAGE_SUBPAGE_PERMISSIONS).flatMap(([path, tabs]) => {
@@ -86,8 +219,9 @@ const ROUTES = [
         return tabs.map((tab) => ({
             path,
             permissionKey: getSubpagePermissionKey(path, tab.id),
-            label: `${page.label} / ${tab.label}`,
+            label: `${PERMISSION_ROUTE_LABELS[path] || page.label} / ${tab.label}`,
             isSubpage: true,
+            groupId: PERMISSION_GROUPS.find((group) => group.paths.includes(path))?.id,
             actions: getPagePermissionActions(path, tab.id),
         }));
     }),
@@ -150,6 +284,8 @@ const Accounts = () => {
     const [search, setSearch] = useState('');
     const [permissionSearch, setPermissionSearch] = useState('');
     const [permissions, setPermissions] = useState({});
+    const [defaultPage, setDefaultPage] = useState('');
+    const [expandedPermissionGroups, setExpandedPermissionGroups] = useState({});
     const [loadingPermissions, setLoadingPermissions] = useState(false);
     const [savingPermissions, setSavingPermissions] = useState(false);
     const [loading, setLoading] = useState(true);
@@ -210,11 +346,22 @@ const Accounts = () => {
 
     const filteredRoutes = useMemo(() => {
         const query = permissionSearch.trim().toLocaleLowerCase();
-        return ROUTES.filter((route) => !query
-            || route.path.toLocaleLowerCase().includes(query)
-            || route.permissionKey.toLocaleLowerCase().includes(query)
-            || route.label.toLocaleLowerCase().includes(query));
+        return ROUTES.filter((route) => {
+            const groupLabel = PERMISSION_GROUPS.find((group) => group.id === route.groupId)?.label || '';
+            return !query
+                || groupLabel.toLocaleLowerCase().includes(query)
+                || route.path.toLocaleLowerCase().includes(query)
+                || route.permissionKey.toLocaleLowerCase().includes(query)
+                || route.label.toLocaleLowerCase().includes(query);
+        });
     }, [permissionSearch]);
+    const filteredPermissionGroups = useMemo(() => PERMISSION_GROUPS.map((group) => ({
+        ...group,
+        routes: filteredRoutes.filter((route) => route.groupId === group.id),
+    })).filter((group) => group.routes.length), [filteredRoutes]);
+    const availableDefaultPageOptions = useMemo(() => DEFAULT_PAGE_OPTIONS.filter(({ path }) => (
+        !hasConfiguredPermissions(permissions) || canReadRoute(path, permissions)
+    )), [permissions]);
 
     const pageSize = 10;
     const pageCount = Math.max(1, Math.ceil(filteredAccounts.length / pageSize));
@@ -365,8 +512,15 @@ const Accounts = () => {
         setActionMenuId('');
         setLoadingPermissions(true);
         setError('');
+        setDefaultPage('');
+        setExpandedPermissionGroups({});
         try {
-            setPermissions(await getAccountPermissions(account._id));
+            const settings = await getAccountPermissions(account._id);
+            const loadedPermissions = settings.permissions || {};
+            setPermissions(loadedPermissions);
+            setDefaultPage(settings.defaultPage && canReadRoute(settings.defaultPage, loadedPermissions)
+                ? settings.defaultPage
+                : '');
         } catch (requestError) {
             setError(requestError.message || 'Could not load Account permissions');
         } finally {
@@ -375,25 +529,31 @@ const Accounts = () => {
     };
 
     const togglePermission = (path, action) => {
-        setPermissions((current) => ({
-            ...current,
-            [path]: {
-                ...(action === 'read' && current[path]?.read
-                    ? Object.fromEntries(PERMISSION_ACTIONS.map((item) => [item.id, false]))
-                    : current[path]),
-                [action]: !current[path]?.[action],
-            },
-        }));
+        const current = permissions;
+        const nextPermissions = { ...current };
+        nextPermissions[path] = {
+            ...(action === 'read' && current[path]?.read
+                ? Object.fromEntries(PERMISSION_ACTIONS.map((item) => [item.id, false]))
+                : current[path]),
+            [action]: !current[path]?.[action],
+        };
+        if (defaultPage && !canReadRoute(defaultPage, nextPermissions)) setDefaultPage('');
+        setPermissions(nextPermissions);
     };
 
     const handleSavePermissions = async () => {
         if (!selectedAccount) return;
+        if (defaultPage && !canReadRoute(defaultPage, permissions)) {
+            setError('The selected default page must have Read access.');
+            return;
+        }
         setSavingPermissions(true);
         setError('');
         setMessage('');
         try {
-            const saved = await updateAccountPermissions(selectedAccount._id, permissions);
-            setPermissions(saved);
+            const saved = await updateAccountPermissions(selectedAccount._id, permissions, defaultPage);
+            setPermissions(saved.permissions);
+            setDefaultPage(saved.defaultPage || '');
             setMessage(`Permissions saved for ${selectedAccount.accountId}. The Account must sign in again for changes to take effect.`);
         } catch (requestError) {
             setError(requestError.message || 'Could not save permissions');
@@ -530,14 +690,12 @@ const Accounts = () => {
                                             <th className="px-3 py-3">Role</th>
                                             <th className="px-3 py-3">Brand</th>
                                             <th className="px-3 py-3">Subbrand</th>
-                                            <th className="px-3 py-3 text-center">ភ្ញៀវជោគជ័យ</th>
-                                            <th className="px-3 py-3 text-right">ទឹកប្រាក់ចេញ ($)</th>
                                             <th className="px-3 py-3">Status</th>
                                             <th className="px-3 py-3 text-right">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                                        {loading && <tr><td colSpan="12" className="p-6 text-center text-gray-500">Loading…</td></tr>}
+                                        {loading && <tr><td colSpan="10" className="p-6 text-center text-gray-500">Loading…</td></tr>}
                                         {!loading && pageRows.map((account) => (
                                             <tr key={account._id} className="hover:bg-gray-50">
                                                 <td className="px-3 py-2 font-mono">{account.accountId}</td>
@@ -548,16 +706,6 @@ const Accounts = () => {
                                                 <td className="px-3 py-2">{account.roleId?.name || '—'}</td>
                                                 <td className="px-3 py-2">{account.brandId?.name || '—'}</td>
                                                 <td className="px-3 py-2">{getAccountSubBrands(account).map((subBrand) => subBrand?.name).filter(Boolean).join(', ') || '—'}</td>
-                                                <td className="px-3 py-2 text-center">
-                                                    <span className="inline-block min-w-[2rem] rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
-                                                        {account.contractStats?.customerCount ?? 0}
-                                                    </span>
-                                                </td>
-                                                <td className="px-3 py-2 text-right font-mono text-emerald-700">
-                                                    {account.contractStats?.totalAmount
-                                                        ? `$${Number(account.contractStats.totalAmount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                                                        : '—'}
-                                                </td>
                                                 <td className="px-3 py-2">
                                                     <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${account.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'}`}>
                                                         {account.isActive ? 'Active' : 'Disabled'}
@@ -607,7 +755,7 @@ const Accounts = () => {
                                                 </td>
                                             </tr>
                                         ))}
-                                        {!loading && !error && !filteredAccounts.length && <tr><td colSpan="12" className="p-6 text-center text-gray-500">No Accounts found</td></tr>}
+                                        {!loading && !error && !filteredAccounts.length && <tr><td colSpan="10" className="p-6 text-center text-gray-500">No Accounts found</td></tr>}
                                     </tbody>
                                 </table>
                             </section>
@@ -636,8 +784,31 @@ const Accounts = () => {
                                     <p className="mt-1 text-xs text-gray-500">
                                         Tabs are listed under their page. Grant Read on the page and tab; a tab group stays unrestricted until one of its tab permissions is configured.
                                     </p>
+                                    <p className="mt-1 text-xs text-gray-500">
+                                        Create and edit forms inherit their parent page action unless you configure the form route directly.
+                                    </p>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-3">
+                                    <label className="text-xs font-semibold text-gray-700">
+                                        Default start page
+                                        <CustomSelect
+                                            value={defaultPage}
+                                            onChange={setDefaultPage}
+                                            options={[
+                                                {
+                                                    value: '',
+                                                    label: hasConfiguredPermissions(permissions)
+                                                        ? 'First permitted page'
+                                                        : 'System Home',
+                                                },
+                                                ...availableDefaultPageOptions.map(({ path, label }) => ({ value: path, label })),
+                                            ]}
+                                            placeholder="Select start page"
+                                            className="mt-1 min-w-56"
+                                            showArrow
+                                            disabled={!selectedAccount || loadingPermissions}
+                                        />
+                                    </label>
                                     <form onSubmit={(event) => event.preventDefault()} className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 focus-within:border-blue-500">
                                         <FaSearch className="text-gray-400" />
                                         <input value={permissionSearch} onChange={(event) => setPermissionSearch(event.target.value)} placeholder="Search page or route..." className="w-48 bg-transparent text-sm outline-none" />
@@ -658,63 +829,78 @@ const Accounts = () => {
                                     {loadingPermissions ? (
                                         <p className="p-6 text-center text-sm text-gray-500">Loading permissions…</p>
                                     ) : (
-                                        <table className="min-w-full whitespace-nowrap text-left text-xs">
-                                            <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-700">
-                                                <tr>
-                                                    <th className="sticky left-0 z-20 min-w-72 bg-slate-50 px-3 py-3">Page / Route</th>
-                                                    <th className="px-3 py-3 text-center">Read</th>
-                                                    <th className="px-3 py-3">Available actions</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-slate-100 text-slate-800">
-                                                {filteredRoutes.map((route) => (
-                                                    <tr key={route.permissionKey} className="hover:bg-gray-50">
-                                                        <td className="sticky left-0 bg-white px-3 py-2 z-1">
-                                                            <p className="font-semibold">{route.label}</p>
-                                                            <p className="mt-0.5 font-mono text-[10px] text-gray-500">
-                                                                {route.path}{route.isSubpage ? ` · ${route.permissionKey.split('::tab:')[1]}` : ''}
-                                                            </p>
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            <div className="flex items-center justify-center gap-2">
-                                                                <Switch
-                                                                    checked={Boolean(permissions[route.permissionKey]?.read)}
-                                                                    onChange={() => togglePermission(route.permissionKey, 'read')}
-                                                                    label={`Read ${route.label}`}
-                                                                />
-                                                                <span className="text-[10px] font-semibold text-gray-600">Read</span>
+                                        <div className="space-y-2 p-4">
+                                            {filteredPermissionGroups.map((group) => {
+                                                const expanded = Boolean(permissionSearch.trim()) || Boolean(expandedPermissionGroups[group.id]);
+                                                return (
+                                                    <section key={group.id} className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setExpandedPermissionGroups((current) => ({
+                                                                ...current,
+                                                                [group.id]: !current[group.id],
+                                                            }))}
+                                                            aria-expanded={expanded}
+                                                            className="flex w-full items-center justify-between gap-3 bg-gray-50 px-4 py-3 text-left transition hover:bg-blue-50"
+                                                        >
+                                                            <span className="font-semibold text-gray-800">{group.label}</span>
+                                                            <span className="flex items-center gap-2 text-xs text-gray-500">
+                                                                {group.routes.length} permissions
+                                                                <MdKeyboardArrowDown className={`text-lg transition-transform ${expanded ? 'rotate-180' : ''}`} />
+                                                            </span>
+                                                        </button>
+                                                        {expanded && (
+                                                            <div className="divide-y divide-gray-100 border-t border-gray-200">
+                                                                {group.routes.map((route) => (
+                                                                    <div key={route.permissionKey} className={`grid gap-3 px-4 py-3 lg:grid-cols-[minmax(12rem,0.8fr)_9rem_minmax(16rem,1.8fr)] ${route.isSubpage ? 'bg-slate-50/70' : ''}`}>
+                                                                        <div className={route.isSubpage ? 'pl-4' : ''}>
+                                                                            <p className="font-semibold text-gray-800">{route.label}</p>
+                                                                            <p className="mt-0.5 break-all font-mono text-[10px] text-gray-500">
+                                                                                {route.path}{route.isSubpage ? ` · ${route.permissionKey.split('::tab:')[1]}` : ''}
+                                                                            </p>
+                                                                        </div>
+                                                                        <div className="flex items-center gap-2">
+                                                                            <Switch
+                                                                                checked={Boolean(permissions[route.permissionKey]?.read)}
+                                                                                onChange={() => togglePermission(route.permissionKey, 'read')}
+                                                                                label={`Read ${route.label}`}
+                                                                            />
+                                                                            <span className="text-[10px] font-semibold text-gray-600">Read</span>
+                                                                        </div>
+                                                                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                                                                            {route.actions.length ? route.actions.map((actionId) => {
+                                                                                const action = PERMISSION_ACTIONS.find((item) => item.id === actionId);
+                                                                                if (!action) return null;
+                                                                                const actionLabel = route.permissionKey === getSubpagePermissionKey(Route.contract.approval, 'schedule')
+                                                                                    && action.id === 'edit'
+                                                                                    ? 'Set Schedule'
+                                                                                    : action.label;
+                                                                                return (
+                                                                                    <label key={action.id} className="inline-flex items-center gap-1.5 text-xs">
+                                                                                        <input
+                                                                                            type="checkbox"
+                                                                                            checked={Boolean(permissions[route.permissionKey]?.[action.id])}
+                                                                                            onChange={() => togglePermission(route.permissionKey, action.id)}
+                                                                                            aria-label={`${actionLabel} ${route.label}`}
+                                                                                            disabled={!permissions[route.permissionKey]?.read}
+                                                                                            className="h-4 w-4 accent-blue-900"
+                                                                                        />
+                                                                                        <span>{actionLabel}</span>
+                                                                                    </label>
+                                                                                );
+                                                                            }) : <span className="text-xs text-gray-400">No additional actions</span>}
+                                                                        </div>
+                                                                    </div>
+                                                                ))}
                                                             </div>
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            {route.actions.length ? (
-                                                                <div className="flex flex-wrap gap-x-4 gap-y-2">
-                                                                    {route.actions.map((actionId) => {
-                                                                        const action = PERMISSION_ACTIONS.find((item) => item.id === actionId);
-                                                                        if (!action) return null;
-                                                                        return (
-                                                                            <label key={action.id} className="inline-flex items-center gap-1.5">
-                                                                                <input
-                                                                                    type="checkbox"
-                                                                                    checked={Boolean(permissions[route.permissionKey]?.[action.id])}
-                                                                                    onChange={() => togglePermission(route.permissionKey, action.id)}
-                                                                                    aria-label={`${action.label} ${route.label}`}
-                                                                                    disabled={!permissions[route.permissionKey]?.read}
-                                                                                    className="h-4 w-4 accent-blue-900"
-                                                                                />
-                                                                                <span>{action.label}</span>
-                                                                            </label>
-                                                                        );
-                                                                    })}
-                                                                </div>
-                                                            ) : (
-                                                                <span className="text-gray-400">—</span>
-                                                            )}
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                                {!filteredRoutes.length && <tr><td colSpan={3} className="p-6 text-center text-gray-500">No routes found</td></tr>}
-                                            </tbody>
-                                        </table>
+                                                        )}
+                                                    </section>
+                                                );
+                                            })}
+                                            {!filteredPermissionGroups.length && (
+                                                <p className="p-6 text-center text-sm text-gray-500">No pages match this search.</p>
+                                            )}
+                                        </div>
                                     )}
                                 </div>
                             )}
@@ -747,6 +933,7 @@ const Accounts = () => {
                                             placeholder="Select Name"
                                             excludeNames={usedStaffNames}
                                             className="mt-1.5"
+                                            autoSelectAccountName={false}
                                         />
                                     ) : (
                                         <input value={form.name} onChange={(event) => setForm((value) => ({ ...value, name: event.target.value }))} maxLength="120" required className="mt-1.5 w-full rounded-[5px] border border-gray-200 px-3 py-2 text-sm font-normal outline-none focus:border-blue-500" />

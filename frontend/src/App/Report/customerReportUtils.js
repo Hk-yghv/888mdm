@@ -87,6 +87,15 @@ export function getCustomerSubBrandKey(contract) {
 
 export function groupCustomerContracts(contracts) {
     const groups = new Map();
+    const contractsByCustomerId = new Map();
+    contracts.forEach((contract) => {
+        const customerId = getCustomerId(contract).toLocaleLowerCase();
+        if (!customerId) return;
+        const history = contractsByCustomerId.get(customerId) || [];
+        history.push(contract);
+        contractsByCustomerId.set(customerId, history);
+    });
+
     contracts.filter((contract) => contract.status !== 'terminated').forEach((contract) => {
         const customerId = getCustomerId(contract);
         const key = customerId
@@ -108,6 +117,8 @@ export function groupCustomerContracts(contracts) {
             ...group,
             contracts: orderedContracts,
             cycle: cycleContracts.length,
+            isOldCustomer: (contractsByCustomerId.get(getCustomerId(orderedContracts[0]).toLocaleLowerCase())
+                || orderedContracts).length > 1,
             customerDate: getContractDate(firstContract),
             latestContract: getLatestContract(orderedContracts),
         };
@@ -129,8 +140,8 @@ export function filterCustomerGroupsBySubBrand(groups, subBrand) {
 
 export function filterCustomerGroups(groups, { type = 'all', fromDate = '', toDate = '' } = {}) {
     return groups.filter((group) => {
-        if (type === 'new' && group.cycle > 1) return false;
-        if (type === 'old' && group.cycle <= 1) return false;
+        if (type === 'new' && group.isOldCustomer) return false;
+        if (type === 'old' && !group.isOldCustomer) return false;
         if (fromDate && (!group.customerDate || group.customerDate < fromDate)) return false;
         if (toDate && (!group.customerDate || group.customerDate > toDate)) return false;
         return true;
@@ -155,7 +166,7 @@ export function filterCustomerGroupsBySearch(groups, search) {
 export function summarizeCustomerGroups(groups) {
     return groups.reduce((summary, group) => {
         const customerContracts = group.contracts;
-        if (group.cycle > 1) summary.oldCustomers += 1;
+        if (group.isOldCustomer) summary.oldCustomers += 1;
         else summary.newCustomers += 1;
         if (hasStatus(customerContracts, ACTIVE_CONTRACT_STATUSES)) summary.activeCustomers += 1;
         if (hasStatus(customerContracts, REDEEM_CONTRACT_STATUSES)) summary.redeemCustomers += 1;

@@ -1,10 +1,15 @@
+import { useContext, useState } from 'react';
 import useContractList from '../../hooks/useContractList';
 import useContractActions from '../../hooks/useContractActions';
 import ContractActionsMenu from '../../components/ContractActionsMenu';
+import ModalEditActivatedSchedule from './ModalEditActivatedSchedule';
 import StatusBadge from '../../components/StatusBadge';
 import formatDateTime from '../../utils/formatDateTime';
 import formatContractNumber from '../../utils/formatContractNumber';
 import ContractNumberLink from '../../components/ContractNumberLink';
+import { applyContractAction } from '../../../../services/contracts';
+import { PagePermissionsContext, usePageActionPermissions } from '../../../../utils/pageTabPermissions';
+import CustomerIdLink from '../../../customer/CustomerIdLink';
 
 const getHttpUrl = (value) => {
     if (typeof value !== 'string' || !value.trim()) return '';
@@ -22,6 +27,30 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
     const pageContracts = query ? contracts : contracts.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
     const rowCount = query ? totalCount : contracts.length;
     const actions = useContractActions(refresh);
+    const { isSuperAdmin } = useContext(PagePermissionsContext);
+    const canPerform = usePageActionPermissions('/contract/activate/activate_list');
+    const canViewFacebookUid = canPerform('view_facebook_uid');
+    const canViewTelegramUid = canPerform('view_telegram_uid');
+    const canViewUrlFile = canPerform('view_url_file');
+    const [scheduleContract, setScheduleContract] = useState(null);
+    const tableColumnCount = 24
+        + Number(canViewFacebookUid)
+        + Number(canViewTelegramUid)
+        + Number(canViewUrlFile);
+
+    const handleAction = (contract, action) => {
+        if (action === 'editSchedule') {
+            setScheduleContract(contract);
+            return;
+        }
+        actions.openAction(contract, action);
+    };
+
+    const saveSchedule = async (rows) => {
+        await applyContractAction(scheduleContract._id, { action: 'editActivatedSchedule', rows });
+        setScheduleContract(null);
+        refresh();
+    };
 
     return (
         <>
@@ -50,17 +79,17 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                         <th className='py-2 px-2 text-center'>Approval Date</th>
                         <th className='py-2 px-2 text-center'>Payment Date</th>
                         <th className='py-2 px-2 text-center'>Create Date</th>
-                        <th className='py-2 px-2 text-center'>UID/Link Facebook</th>
-                        <th className='py-2 px-2 text-center'>UID/Telegram</th>
-                        <th className='py-2 px-2 text-center'>URL File</th>
+                        {canViewFacebookUid && <th className='py-2 px-2 text-center'>UID/Link Facebook</th>}
+                        {canViewTelegramUid && <th className='py-2 px-2 text-center'>UID/Telegram</th>}
+                        {canViewUrlFile && <th className='py-2 px-2 text-center'>URL File</th>}
                         <th className='py-2 px-2'>Comment Status</th>
                         <th className='py-2 px-2'></th>
                     </tr>
                 </thead>
                 <tbody className='divide-y divide-slate-100 font-medium text-slate-800'>
-                    {loading && <tr><td colSpan={27} className='p-6 text-center text-gray-500'>Loading…</td></tr>}
-                    {!loading && error && <tr><td colSpan={27} role='alert' className='p-6 text-center text-red-600'>{error}</td></tr>}
-                    {!loading && !error && contracts.length === 0 && <tr><td colSpan={27} className='p-6 text-center text-gray-500'>No activated contracts found</td></tr>}
+                    {loading && <tr><td colSpan={tableColumnCount} className='p-6 text-center text-gray-500'>Loading…</td></tr>}
+                    {!loading && error && <tr><td colSpan={tableColumnCount} role='alert' className='p-6 text-center text-red-600'>{error}</td></tr>}
+                    {!loading && !error && contracts.length === 0 && <tr><td colSpan={tableColumnCount} className='p-6 text-center text-gray-500'>No activated contracts found</td></tr>}
                     {!loading && pageContracts.map((item, index) => {
                         const data = item.data || {};
                         const nameEn = data.nameEn || '—';
@@ -89,7 +118,7 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                                 <td className='py-2 px-2 text-center'>{item.registrations || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{registrationDisplay}</td>
                                 <td className='py-2 px-2 text-center'><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
-                                <td className='py-2 px-2 text-center'>{data.customerId || '—'}</td>
+                                <td className='py-2 px-2 text-center'><CustomerIdLink customerId={data.customerId} /></td>
                                 <td className='py-2 px-2 text-center'>{item.cycle || 1}</td>
                                 <td className='py-2 px-2'>{nameEn} - {nameKh}</td>
                                 <td className='py-2 px-2 text-center'>{data.idNumber || '—'}</td>
@@ -104,27 +133,34 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                                 <td className='py-2 px-2 text-center'>{approved}</td>
                                 <td className='py-2 px-2 text-center'>{formatDateTime(item.disbursement?.date, item.disbursement?.time)}</td>
                                 <td className='py-2 px-2 text-center'>{created}</td>
-                                <td className='py-2 px-2'>
+                                {canViewFacebookUid && <td className='py-2 px-2'>
                                     {facebookUid
                                         ? <a href={facebookUidUrl} target='_blank' rel='noopener noreferrer' className='text-blue-700 underline hover:text-blue-900'>{facebookUid}</a>
                                         : (!facebookUrl && !data.facebookLink ? '—' : '')}
                                     {facebookUid && facebookUrl && ' / '}
                                     {facebookUrl && <a href={facebookUrl} target='_blank' rel='noopener noreferrer' className='text-blue-700 underline hover:text-blue-900'>Facebook Url</a>}
-                                </td>
-                                <td className='py-2 px-2'>{telegramDisplay}</td>
-                                <td className='py-2 px-2 text-center'>
+                                </td>}
+                                {canViewTelegramUid && <td className='py-2 px-2'>{telegramDisplay}</td>}
+                                {canViewUrlFile && <td className='py-2 px-2 text-center'>
                                     {urlFile && urlFileLabel !== '—'
                                         ? <a href={urlFile} target='_blank' rel='noopener noreferrer' className='text-blue-700 underline hover:text-blue-900'>DT-{urlFileLabel}</a>
                                         : '—'}
-                                </td>
+                                </td>}
                                 <td className='py-2 px-2'>{item.comments?.[item.comments.length - 1]?.text || data.commentStatus || '—'}</td>
-                                <td className='py-2 px-2 text-right'><ContractActionsMenu contract={item} stage='activated' onAction={actions.openAction} /></td>
+                                <td className='py-2 px-2 text-right'><ContractActionsMenu contract={item} stage='activated' onAction={handleAction} /></td>
                             </tr>
                         );
                     })}
                 </tbody>
             </table>
             {actions.overlays}
+            {isSuperAdmin && scheduleContract && (
+                <ModalEditActivatedSchedule
+                    contract={scheduleContract}
+                    onClose={() => setScheduleContract(null)}
+                    onSave={saveSchedule}
+                />
+            )}
         </>
     );
 };

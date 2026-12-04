@@ -5,8 +5,9 @@ import "./index.css";
 import json from "./Routes.json";
 import Login from "../App/auth/Login.jsx";
 import { getCurrentSession, logoutAccount } from "../services/accounts";
-import { canReadRoute, firstReadableRoute, hasConfiguredPermissions } from "../utils/routePermissions";
+import { canReadRoute, hasConfiguredPermissions, resolveDefaultRoute } from "../utils/routePermissions";
 import { PagePermissionsContext } from "../utils/pageTabPermissions";
+import AccountNameContext from "../utils/accountNameContext";
 
 import Left from "../App/components/Left.jsx";
 
@@ -42,14 +43,19 @@ import Member from "../App/teams/page/Member.jsx";
 import DayOff from "../App/teams/page/DayOff.jsx";
 import PrintID from "../App/print/page/PrintID.jsx";
 import PrintDocument from "../App/print/page/PrintDocument.jsx";
+import PrintDocumentPresets from "../App/settings/PrintDocument/PrintDocumentPresets.jsx";
 import Account from "../App/settings/account/page/Accounts.jsx";
 import Profile from "../App/profile/Profile.jsx";
 import Recipt from "../App/installment/Recipt/page/Recipt.jsx";
 import ReportActivated from "../App/Report/ReportActivated.jsx";
 import ReportCustomer from "../App/Report/ReportCustomer.jsx";
+import ReportInstallMent from "../App/Report/ReportInstallMent.jsx";
+import KhmerCalender from "../App/calender/KhmerCalendarPage.jsx";
+import Customer from "../App/customer/Customer.jsx";
 
 const sidebarRouteOrder = [
   json.dashboard,
+  json.customer,
   json.calculateSchedule,
   json.contract.applicant,
   json.contract.approval,
@@ -65,15 +71,18 @@ const sidebarRouteOrder = [
   json.installment.check,
   json.installment.historyPayment,
   json.installment.recipt,
+  json.installment.calender,
   json.deviceCustomer.lostMode,
   json.report.reportActivated,
   json.report.reportCustomer,
+  json.report.reportInstallment,
   json.team.member,
   json.team.dayoff,
   json.settings.brandSubbrand,
   json.settings.role,
   json.settings.account,
   json.settings.productDevice,
+  json.settings.printDocument,
   json.settings.lostMode,
   json.settings.name
 ];
@@ -111,7 +120,7 @@ function getRouteTransition(previousPath, nextPath, navigationType) {
   };
 }
 
-function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands }) {
+function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }) {
   const location = useLocation();
   const navigationType = useNavigationType();
   const [slotLocations, setSlotLocations] = useState(() => [location, null]);
@@ -121,8 +130,14 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands }) {
   const activeSlotRef = useRef(0);
   const activeLocationRef = useRef(location);
   const isRestricted = !isSuperAdmin && hasConfiguredPermissions(permissions);
+  const defaultLandingRoute = resolveDefaultRoute(
+    session?.account?.defaultPage,
+    isSuperAdmin ? {} : permissions,
+    sidebarRouteOrder,
+  );
   const routeDenied = isRestricted
     && location.pathname !== json.profile
+    && location.pathname !== json.start
     && !canReadRoute(location.pathname, permissions);
 
   useEffect(() => {
@@ -174,8 +189,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands }) {
   }, []);
 
   if (routeDenied) {
-    const permissionPaths = Object.keys(permissions).filter((path) => !path.includes(":"));
-    const fallbackRoute = firstReadableRoute(permissions, [...sidebarRouteOrder, ...permissionPaths]);
+    const fallbackRoute = defaultLandingRoute;
     return fallbackRoute
       ? <Navigate to={fallbackRoute} replace />
       : <main className="flex min-h-[calc(100vh-52px)] flex-1 items-center justify-center p-8 text-center text-sm text-gray-600">No pages have been granted to this Account. Contact an administrator.</main>;
@@ -183,12 +197,20 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands }) {
 
   const renderLocation = (routeLocation) => (
     <Routes location={routeLocation}>
-      <Route path={json.start} element={<Container><Home /></Container>} />
+      <Route
+        path={json.start}
+        element={defaultLandingRoute
+          ? <Navigate to={defaultLandingRoute} replace />
+          : isRestricted
+            ? <main className="flex min-h-[calc(100vh-52px)] flex-1 items-center justify-center p-8 text-center text-sm text-gray-600">No pages have been granted to this Account. Contact an administrator.</main>
+            : <Container><Home /></Container>}
+      />
       <Route
         path={json.profile}
         element={isSuperAdmin ? <Navigate to={json.start} replace /> : <Container><Profile /></Container>}
       />
       <Route path={json.dashboard} element={<Container><Dashboard /></Container>} />
+      <Route path={json.customer} element={<Container><Customer /></Container>} />
       <Route path={json.contract.applicant} element={<Container><Applicant /></Container>} />
       <Route path={json.contract.applicant_create} element={<Container><CreateContract /></Container>} />
       <Route path={json.contract.approval} element={<Container><Approval /></Container>} />
@@ -205,6 +227,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands }) {
       <Route path={json.installment.check} element={<Container><Check /></Container>} />
       <Route path={json.installment.historyPayment} element={<Container><HistoryPayment /></Container>} />
       <Route path={json.installment.recipt} element={<Container><Recipt /></Container>} />
+      <Route path={json.installment.calender} element={<Container><KhmerCalender session={session} /></Container>} />
       <Route path={json.settings.brandSubbrand} element={<Container><BrandSubbrand isSuperAdmin={isSuperAdmin} /></Container>} />
       <Route path={json.settings.createBrand} element={<Container><CreateBrand /></Container>} />
       <Route path={json.settings.editBrand} element={<Container><CreateBrand /></Container>} />
@@ -214,6 +237,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands }) {
       <Route path={json.settings.createRole} element={<Container><CreateRole /></Container>} />
       <Route path={json.settings.editRole} element={<Container><CreateRole /></Container>} />
       <Route path={json.settings.productDevice} element={<Container><ProductDevice /></Container>} />
+      <Route path={json.settings.printDocument} element={<Container><PrintDocumentPresets /></Container>} />
       <Route path={json.settings.name} element={<Container><Name /></Container>} />
       <Route path={json.deviceCustomer.lostMode} element={<Container><LostMode /></Container>} />
       <Route path={json.settings.lostMode} element={<Container><LostModeSettings /></Container>} />
@@ -224,6 +248,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands }) {
       <Route path={json.settings.account} element={<Container><Account /></Container>} />
       <Route path={json.report.reportActivated} element={<Container><ReportActivated accountSubBrands={accountSubBrands} /></Container>} />
       <Route path={json.report.reportCustomer} element={<Container><ReportCustomer /></Container>} />
+      <Route path={json.report.reportInstallment} element={<Container><ReportInstallMent accountSubBrands={accountSubBrands} /></Container>} />
     </Routes>
   );
 
@@ -370,6 +395,7 @@ function AppShell() {
     }
     setSelectedBrandId(brandId);
     setSelectedSubBrandId(activeSubBrandId);
+    window.dispatchEvent(new Event("active-brand-changed"));
   };
 
   const signOut = async () => {
@@ -420,12 +446,15 @@ function AppShell() {
           permissions: session.account.permissions || {},
           isSuperAdmin: session.account.isSuperAdmin,
         }}>
-          <AnimatedRoutes
-            key={`${session.account._id}:${selectedBrandId}:${selectedSubBrandId}`}
-            isSuperAdmin={session.account.isSuperAdmin}
-            permissions={session.account.permissions}
-            accountSubBrands={getBrandSubBrands(session, selectedBrandId)}
-          />
+          <AccountNameContext.Provider value={session.account.name || ''}>
+            <AnimatedRoutes
+              key={`${session.account._id}:${selectedBrandId}:${selectedSubBrandId}`}
+              isSuperAdmin={session.account.isSuperAdmin}
+              permissions={session.account.permissions}
+              accountSubBrands={getBrandSubBrands(session, selectedBrandId)}
+              session={session}
+            />
+          </AccountNameContext.Provider>
         </PagePermissionsContext.Provider>
       </div>
     </>

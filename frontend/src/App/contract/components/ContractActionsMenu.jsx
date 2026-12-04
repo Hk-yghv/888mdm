@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CiMenuKebab } from 'react-icons/ci';
-import { MdCheckCircleOutline, MdEdit, MdHistory, MdInsertLink, MdOutlineCancel } from 'react-icons/md';
+import { MdCheckCircleOutline, MdDeleteForever, MdEdit, MdHistory, MdInsertLink, MdOutlineCancel } from 'react-icons/md';
 import { HiMiniCalendarDateRange } from 'react-icons/hi2';
-import { usePageActionPermissions } from '../../../utils/pageTabPermissions';
+import { PagePermissionsContext, usePageActionPermissions } from '../../../utils/pageTabPermissions';
+import { canReadRoute } from '../../../utils/routePermissions';
 
 const ACTION_PERMISSION_LOCATIONS = {
   applicant: { route: '/contract/applicant/applicant_list' },
@@ -23,8 +24,13 @@ const ACTION_PERMISSION_LOCATIONS = {
 
 export default function ContractActionsMenu({ contract, stage, onAction, commentCanEdit = true }) {
   const navigate = useNavigate();
+  const { isSuperAdmin, permissions = {} } = useContext(PagePermissionsContext);
   const actionLocation = ACTION_PERMISSION_LOCATIONS[stage] || ACTION_PERMISSION_LOCATIONS.applicant;
   const canPerform = usePageActionPermissions(actionLocation.route, actionLocation.tabId);
+  const canOpenPaymentSchedule = isSuperAdmin || canReadRoute(
+    `/contract/activate/payment_schedule/${encodeURIComponent(contract._id)}`,
+    permissions,
+  );
   const [open, setOpen] = useState(false);
   const [rendered, setRendered] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -78,6 +84,20 @@ export default function ContractActionsMenu({ contract, stage, onAction, comment
       },
     });
   };
+  const editActivatedContract = () => {
+    setOpen(false);
+    navigate('/contract/applicant/applicant_create', {
+      state: {
+        editMode: true,
+        customerDeviceOnly: true,
+        contractId: contract._id,
+        contractData: contract.data,
+        createBy: contract.createBy,
+        contractStatus: contract.status,
+        returnPath: '/contract/activate/activate_list',
+      },
+    });
+  };
   const noAction = () => setOpen(false);
   const action = (name) => {
     setOpen(false);
@@ -126,10 +146,16 @@ export default function ContractActionsMenu({ contract, stage, onAction, comment
   } else if (stage === 'activated') {
     if (contract.status === 'activated') {
       items = [
+        ...(isSuperAdmin && contract.termination?.status !== 'Pending Terminate'
+          ? [['Edit Customer / Device', <MdEdit className="text-sm text-blue-600" />, editActivatedContract]]
+          : []),
         ['Link', <MdInsertLink className="text-sm text-purple-600" />, () => action('link'), 'link'],
         ...(contract.paymentSchedule
           ? [['Payment Schedule', <HiMiniCalendarDateRange className="text-sm text-green-600" />, openPaymentSchedule, 'payment_schedule']]
           : [['Payment Schedule', <HiMiniCalendarDateRange className="text-sm text-green-600" />, noAction, 'payment_schedule']]),
+        ...(isSuperAdmin && contract.paymentSchedule && contract.termination?.status !== 'Pending Terminate'
+          ? [['Edit Payment Schedule', <HiMiniCalendarDateRange className="text-sm text-blue-600" />, () => action('editSchedule')]]
+          : []),
         ...(contract.termination?.status === 'Pending Terminate'
           ? []
           : [['Terminate', <MdOutlineCancel className="text-sm text-red-600" />, () => action('requestTerminate'), 'terminate']]),
@@ -156,6 +182,10 @@ export default function ContractActionsMenu({ contract, stage, onAction, comment
         ? [['Confirm Unenrole', <MdCheckCircleOutline className="text-sm text-green-600" />, () => action('confirmRedeemUnenrole'), 'confirm_unenrole']]
         : []),
     ];
+  } else if (stage === 'unenroled') {
+    items = contract.status === 'terminated' && contract.deviceStatus === 'Unenrole'
+      ? [['Kill Contract', <MdDeleteForever className="text-sm text-red-600" />, () => action('killContract'), 'kill_contract']]
+      : [];
   } else if (stage === 'comments') {
     items = [
       ...(commentCanEdit ? [['Edit', <MdEdit className="text-sm text-blue-600" />, () => action('editComment'), 'edit']] : []),
@@ -167,7 +197,10 @@ export default function ContractActionsMenu({ contract, stage, onAction, comment
     ];
   }
 
-  items = items.filter(([, , , permission]) => !permission || canPerform(permission));
+  items = items.filter(([label, , , permission]) => (
+    (!permission || canPerform(permission))
+    && (label !== 'Payment Schedule' || canOpenPaymentSchedule)
+  ));
   if (!items.length) return null;
 
   return (

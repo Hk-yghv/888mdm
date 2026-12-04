@@ -2,6 +2,7 @@ import useContractList from '../../hooks/useContractList';
 import useContractActions from '../../hooks/useContractActions';
 import ContractActionsMenu from '../../components/ContractActionsMenu';
 import StatusBadge from '../../components/StatusBadge';
+import CustomerIdLink from '../../../customer/CustomerIdLink';
 
 const formatDateTime = (dateVal, timeVal) => {
     if (!dateVal) return '—';
@@ -74,7 +75,8 @@ const TableApproveCEO = ({ onCountChange, currentPage = 1, itemsPerPage = 10, qu
                     {!loading && !error && contracts.length === 0 && <tr><td colSpan={21} className='p-6 text-center text-gray-500'>No CEO approval records found</td></tr>}
                     {!loading && pageContracts.map((item, index) => {
                         const data = item.data || {};
-                        const name = data.nameEn || data.nameKh || '—';
+                        const nameEn = data.nameEn || '—';
+                        const nameKh = data.nameKh || '—';
                         const amount = data.pawnPrice ? `${data.term || ''} / ${data.pawnPrice}`.trim() : '—';
                         const comment = item.comments?.[item.comments.length - 1]?.text || data.commentStatus || '—';
                         const registration = item.registrationDate;
@@ -92,8 +94,8 @@ const TableApproveCEO = ({ onCountChange, currentPage = 1, itemsPerPage = 10, qu
                                 <td className='py-2 px-2 text-center'>{item.approval?.officerName || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{item.registrations || '—'}</td>
                                 <td className='py-2 px-2'>{item.createBy || '—'}</td>
-                                <td className='py-2 px-2 text-center'>{data.customerId || '—'}</td>
-                                <td className='py-2 px-2'>{name}</td>
+                                <td className='py-2 px-2 text-center'><CustomerIdLink customerId={data.customerId} /></td>
+                                <td className='py-2 px-2'>{nameEn} - {nameKh}</td>
                                 <td className='py-2 px-2 text-center'>{data.idNumber || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{amount}</td>
                                 <td className='py-2 px-2 text-center'>{data.product || '—'}</td>

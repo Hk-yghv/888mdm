@@ -1,7 +1,7 @@
 import { FaSearch } from 'react-icons/fa';
 import DateFilterDropdown from '../../components/DateFilterDropdown';
 
-export default function ContractListFilterBar({ search, onSearchChange, onDateFilter }) {
+export default function ContractListFilterBar({ search, onSearchChange, onDateFilter, initialRange }) {
     return (
         <div className="flex flex-wrap items-center gap-3">
             <form
@@ -18,7 +18,7 @@ export default function ContractListFilterBar({ search, onSearchChange, onDateFi
                     className="w-56 bg-transparent text-sm outline-none placeholder:text-gray-400"
                 />
             </form>
-            <DateFilterDropdown onFilter={onDateFilter} />
+            <DateFilterDropdown onFilter={onDateFilter} initialRange={initialRange} />
         </div>
     );
 }

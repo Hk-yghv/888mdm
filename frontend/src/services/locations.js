@@ -20,3 +20,16 @@ export async function getLocations() {
     if (locationsPromise === request) locationsPromise = null;
   }
 }
+
+export async function startLocationSync() {
+  return apiRequest('/locations/sync', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function getLocationSyncStatus() {
+  return apiRequest('/locations/sync/status', {
+    headers: { 'Cache-Control': 'no-cache' },
+  });
+}

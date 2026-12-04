@@ -14,6 +14,7 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
   const search = query?.search;
   const fromDate = query?.fromDate;
   const toDate = query?.toDate;
+  const dateField = query?.dateField;
   const isPaginated = Boolean(query);
 
   const refresh = useCallback(async () => {
@@ -30,6 +31,7 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
           search,
           fromDate,
           toDate,
+          dateField,
         });
         if (requestId !== requestIdRef.current) return;
         setContracts(result.contracts);
@@ -48,7 +50,7 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [stage, includeAllSubBrands, isPaginated, page, limit, search, fromDate, toDate]);
+  }, [stage, includeAllSubBrands, isPaginated, page, limit, search, fromDate, toDate, dateField]);
 
   useEffect(() => { refresh(); }, [refresh]);
 

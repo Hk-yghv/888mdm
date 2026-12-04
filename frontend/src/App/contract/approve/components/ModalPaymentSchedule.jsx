@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MdClose } from 'react-icons/md';
 import formatDateTime from '../../utils/formatDateTime';
 import CustomDatePicker from '../../applicent/components/create_contract/CustomDatePicker';
@@ -43,18 +44,24 @@ const deriveRows = (rows, amount, dailyPenaltyAmount) => {
     });
 };
 
-export default function ModalPaymentSchedule({ contract, onClose, onSetSchedule, readOnly = false }) {
+export default function ModalPaymentSchedule({ contract, onClose, onSetSchedule, readOnly = false, isSuperAdmin = false }) {
     const [isRendered, setIsRendered] = useState(Boolean(contract));
     const [isClosing, setIsClosing] = useState(false);
     const [firstDueDate, setFirstDueDate] = useState('');
     const [rows, setRows] = useState([]);
+    const [amountInput, setAmountInput] = useState('');
+    const [interestRateInput, setInterestRateInput] = useState('');
+    const [principalInstallmentInput, setPrincipalInstallmentInput] = useState('');
     const [error, setError] = useState('');
     const [isSaving, setIsSaving] = useState(false);
 
     const savedSchedule = contract?.paymentSchedule;
+    const canEditFinancialFields = isSuperAdmin && !readOnly;
     const amount = readOnly && savedSchedule
         ? Number(savedSchedule.amount)
-        : parseScheduleAmount(contract?.disbursement?.amount);
+        : canEditFinancialFields
+            ? parseScheduleAmount(amountInput)
+            : parseScheduleAmount(contract?.disbursement?.amount);
     const periods = readOnly && savedSchedule
         ? Number(savedSchedule.termPeriods ?? savedSchedule.termMonths)
         : Number(contract?.data?.termPeriods) || parseTermPeriods(contract?.data?.term);
@@ -65,10 +72,14 @@ export default function ModalPaymentSchedule({ contract, onClose, onSetSchedule,
     const isFixedInstallment = String(paymentMethod).toLowerCase().replace(/[\s_-]/g, '') === 'fixedinstallment';
     const interestRate = readOnly && savedSchedule
         ? Number(savedSchedule.interestRate)
-        : parseScheduleRate(contract?.data?.interestRate);
+        : canEditFinancialFields
+            ? parseScheduleRate(interestRateInput)
+            : parseScheduleRate(contract?.data?.interestRate);
     const principalInstallmentRate = readOnly && savedSchedule
         ? Number(savedSchedule.principalInstallmentRate)
-        : parseScheduleRate(contract?.data?.principal);
+        : canEditFinancialFields
+            ? parseScheduleRate(principalInstallmentInput)
+            : parseScheduleRate(contract?.data?.principal);
     const configuredPenaltyAmount = Number(contract?.dailyPenaltyAmount ?? 1);
     const dailyPenaltyAmount = Number.isFinite(configuredPenaltyAmount) && configuredPenaltyAmount >= 0
         ? configuredPenaltyAmount
@@ -91,6 +102,12 @@ export default function ModalPaymentSchedule({ contract, onClose, onSetSchedule,
             setIsClosing(false);
             setError('');
             setIsSaving(false);
+            const initialAmount = parseScheduleAmount(contract.disbursement?.amount);
+            const initialInterestRate = parseScheduleRate(contract.data?.interestRate);
+            const initialPrincipalInstallment = parseScheduleRate(contract.data?.principal);
+            setAmountInput(Number.isFinite(initialAmount) ? String(initialAmount) : '');
+            setInterestRateInput(Number.isFinite(initialInterestRate) ? String(initialInterestRate) : '');
+            setPrincipalInstallmentInput(Number.isFinite(initialPrincipalInstallment) ? String(initialPrincipalInstallment) : '');
             const suggestedDate = readOnly && contract.paymentSchedule?.firstDueDate
                 ? contract.paymentSchedule.firstDueDate
                 : getSuggestedFirstDueDate(contract.disbursement?.date, frequencyCode);
@@ -131,6 +148,33 @@ export default function ModalPaymentSchedule({ contract, onClose, onSetSchedule,
     }, [contract, isSaving, onClose]);
 
     if (!isRendered || !contract) return null;
+
+    const updateFinancialValue = (field, value) => {
+        let nextAmount = amount;
+        let nextInterestRate = interestRate;
+        let nextPrincipalInstallmentRate = principalInstallmentRate;
+
+        if (field === 'amount') {
+            setAmountInput(value);
+            nextAmount = parseScheduleAmount(value);
+        } else if (field === 'interestRate') {
+            setInterestRateInput(value);
+            nextInterestRate = parseScheduleRate(value);
+        } else {
+            setPrincipalInstallmentInput(value);
+            nextPrincipalInstallmentRate = parseScheduleRate(value);
+        }
+
+        setRows(createPaymentScheduleRows({
+            amount: nextAmount,
+            periods,
+            frequencyCode,
+            interestRate: nextInterestRate,
+            principalInstallmentRate: nextPrincipalInstallmentRate,
+            firstDueDate,
+        }));
+        setError('');
+    };
 
     const updateDueDates = (date) => {
         setFirstDueDate(date);
@@ -186,7 +230,11 @@ export default function ModalPaymentSchedule({ contract, onClose, onSetSchedule,
                 interest: roundMoney(Number(row.interest)),
                 penaltyDays: Number(row.penaltyDays),
                 customerPaid: roundMoney(Number(row.customerPaid)),
-            })));
+            })), {
+                amount: roundMoney(amount),
+                interestRate,
+                principalInstallmentRate,
+            });
             onClose();
         } catch (requestError) {
             setError(requestError.message || 'Could not save payment schedule');
@@ -195,7 +243,7 @@ export default function ModalPaymentSchedule({ contract, onClose, onSetSchedule,
         }
     };
 
-    return (
+    return createPortal(
         <div
             className={`fixed inset-0 z-[70] flex items-center justify-center bg-black/40 backdrop-blur-xs p-3 sm:p-5 ${isClosing ? 'animate-backdrop-out' : 'animate-backdrop'}`}
             onClick={() => !isSaving && onClose()}
@@ -222,10 +270,16 @@ export default function ModalPaymentSchedule({ contract, onClose, onSetSchedule,
                     {!isFixedInstallment && <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">Payment schedule is currently supported only for Fixed Installment.</div>}
                     <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
                         <Summary label="Customer" value={customerName} />
-                        <Summary label="Interest Rate" value={`${Number.isFinite(interestRate) ? interestRate : '—'}%`} />
-                        <Summary label="Principal Installment" value={`${Number.isFinite(principalInstallmentRate) ? principalInstallmentRate : '—'}%`} />
+                        {canEditFinancialFields
+                            ? <EditableSummary label="Interest Rate (%)" value={interestRateInput} onChange={(value) => updateFinancialValue('interestRate', value)} disabled={isSaving} />
+                            : <Summary label="Interest Rate" value={`${Number.isFinite(interestRate) ? interestRate : '—'}%`} />}
+                        {canEditFinancialFields
+                            ? <EditableSummary label="Principal Installment (%)" value={principalInstallmentInput} onChange={(value) => updateFinancialValue('principalInstallmentRate', value)} disabled={isSaving} />
+                            : <Summary label="Principal Installment" value={`${Number.isFinite(principalInstallmentRate) ? principalInstallmentRate : '—'}%`} />}
                         <Summary label="Late Penalty / Day" value={formatMoney(dailyPenaltyAmount)} />
-                        <Summary label="Amount" value={Number.isFinite(amount) ? formatMoney(amount) : '—'} />
+                        {canEditFinancialFields
+                            ? <EditableSummary label="Amount" value={amountInput} onChange={(value) => updateFinancialValue('amount', value)} min="0.01" disabled={isSaving} />
+                            : <Summary label="Amount" value={Number.isFinite(amount) ? formatMoney(amount) : '—'} />}
                         <Summary label="Submitted Term" value={periods ? `${periods} ${frequencyCode}${periods === 1 ? '' : 's'}` : '—'} />
                     </div>
 
@@ -318,7 +372,8 @@ export default function ModalPaymentSchedule({ contract, onClose, onSetSchedule,
                     )}
                 </footer>
             </section>
-        </div>
+        </div>,
+        document.body,
     );
 }
 
@@ -327,6 +382,26 @@ function Summary({ label, value }) {
         <div className="min-w-0 rounded-md border border-gray-100 bg-white p-2.5">
             <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">{label}</p>
             <p className="mt-1 truncate text-xs font-bold text-gray-800" title={String(value)}>{value}</p>
+        </div>
+    );
+}
+
+function EditableSummary({ label, value, onChange, min = '0', disabled }) {
+    return (
+        <div className="min-w-0 rounded-md border border-blue-200 bg-white p-2.5">
+            <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-500">
+                {label}
+                <input
+                    aria-label={label}
+                    type="number"
+                    min={min}
+                    step="0.01"
+                    value={value}
+                    onChange={(event) => onChange(event.target.value)}
+                    disabled={disabled}
+                    className="mt-1 w-full rounded border border-gray-200 bg-white px-2 py-1.5 text-xs font-bold text-gray-800 disabled:opacity-60"
+                />
+            </label>
         </div>
     );
 }

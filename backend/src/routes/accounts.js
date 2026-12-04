@@ -21,7 +21,8 @@ const permissionActions = new Set([
   'history', 'permissions', 'print', 'export', 'calculate', 'comment',
   'submit', 'cancel', 'enrole', 'failed', 'payment', 'terminate', 'link',
   'payment_schedule', 'confirm_redeem', 'reject_redeem', 'confirm_unenrole',
-  'show_history', 'repayment', 'penalty',
+  'show_history', 'repayment', 'penalty', 'view_facebook_uid',
+  'view_telegram_uid', 'view_url_file',
 ]);
 
 function requestError(message, status = 400) {
@@ -85,6 +86,17 @@ export function validatePermissions(value) {
     }
     return [route, normalized];
   }));
+}
+
+export function normalizeDefaultPage(value) {
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value !== 'string') throw requestError('Default page must be a route path');
+  const path = value.trim();
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')
+    || path.length > 200 || path.includes('?') || path.includes('#')) {
+    throw requestError('Default page must be a valid route path');
+  }
+  return path;
 }
 
 function publicAccount(account) {
@@ -463,9 +475,11 @@ router.get('/:id/permissions', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid Account ID');
     if (await rejectProtectedAdministrator(req.params.id, res)) return undefined;
-    const account = await Account.findOne({ _id: req.params.id, brandId: req.brandId }).select('permissions accountId name').lean();
+    const account = await Account.findOne({ _id: req.params.id, brandId: req.brandId })
+      .select('permissions defaultPage accountId name')
+      .lean();
     if (!account) return res.status(404).json({ message: 'Account was not found' });
-    return res.json({ permissions: account.permissions || {} });
+    return res.json({ permissions: account.permissions || {}, defaultPage: account.defaultPage || '' });
   } catch (error) {
     return next(error);
   }
@@ -476,14 +490,18 @@ router.put('/:id/permissions', async (req, res, next) => {
     if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid Account ID');
     if (await rejectProtectedAdministrator(req.params.id, res)) return undefined;
     const permissions = validatePermissions(req.body?.permissions);
+    const defaultPage = normalizeDefaultPage(req.body?.defaultPage);
+    if (defaultPage && Object.keys(permissions).length && permissions[defaultPage]?.read !== true) {
+      throw requestError('Default page requires Read permission');
+    }
     const account = await Account.findOneAndUpdate(
       { _id: req.params.id, brandId: req.brandId },
-      { $set: { permissions }, $inc: { authVersion: 1 } },
+      { $set: { permissions, defaultPage }, $inc: { authVersion: 1 } },
       { new: true },
     );
     if (!account) return res.status(404).json({ message: 'Account was not found' });
-    await addHistory(account, 'permissions_updated', 'Page permissions updated');
-    return res.json({ permissions: account.permissions || {} });
+    await addHistory(account, 'permissions_updated', 'Page permissions and default page updated');
+    return res.json({ permissions: account.permissions || {}, defaultPage: account.defaultPage || '' });
   } catch (error) {
     return next(error);
   }

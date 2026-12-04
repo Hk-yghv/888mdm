@@ -474,14 +474,16 @@ export default function Installment() {
                             {!loading && !error && pageRows.map((item, index) => {
                                 const { contract, row } = item;
                                 const data = contract.data || {};
-                                const latestPayment = Array.isArray(row.payments) ? row.payments[row.payments.length - 1] : null;
+                                const latestPayment = Array.isArray(row.payments)
+                                    ? row.payments.filter((payment) => payment.status !== 'Rejected').pop()
+                                    : null;
                                 const paidDate = row.paidDate || row.customerPaidDate || row.paymentDate || row.paidAt;
                                 const paidTime = latestPayment?.time || row.paidTime;
                                 return (
                                     <tr key={item.id} className="hover:bg-gray-50">
                                         <td className="px-2 py-2 text-center">{visibleRows.length - ((currentPage - 1) * itemsPerPage + index)}</td>
                                         <td className="px-2 py-2 text-center">{formatDateTime(contract.disbursement?.date)}</td>
-                                        <td className="px-2 py-2">{data.nameEn || data.nameKh || '—'}</td>
+                                        <td className="px-2 py-2">{data.nameEn || '—'} - {data.nameKh || '—'}</td>
                                         <td className="px-2 py-2 text-center">
                                             <button
                                                 type="button"

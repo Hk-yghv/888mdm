@@ -2,6 +2,7 @@ import useContractList from '../../hooks/useContractList';
 import useContractActions from '../../hooks/useContractActions';
 import ContractActionsMenu from '../../components/ContractActionsMenu';
 import StatusBadge from '../../components/StatusBadge';
+import CustomerIdLink from '../../../customer/CustomerIdLink';
 
 const TableApplicent = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) => {
     const { contracts, totalCount, loading, error, refresh } = useContractList('applicant', onCountChange, false, query);
@@ -40,7 +41,8 @@ const TableApplicent = ({ onCountChange, currentPage = 1, itemsPerPage = 10, que
                     {!loading && !error && contracts.length === 0 && <tr><td colSpan={16} className='p-6 text-center text-gray-500'>No applicant records found</td></tr>}
                     {!loading && pageContracts.map((item, index) => {
                         const data = item.data || {};
-                        const name = data.nameEn || data.nameKh || '—';
+                        const nameEn = data.nameEn || '—';
+                        const nameKh = data.nameKh || '—';
                         const amount = data.pawnPrice ? `${data.term || ''} / ${data.pawnPrice}`.trim() : '—';
                         return (
                             <tr key={item._id} className='hover:bg-gray-100'>
@@ -49,8 +51,8 @@ const TableApplicent = ({ onCountChange, currentPage = 1, itemsPerPage = 10, que
                                 <td className='py-2 px-2 text-center'>{data.brand || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{data.subBrand || '—'}</td>
                                 <td className='py-2 px-2'>{item.createBy || '—'}</td>
-                                <td className='py-2 px-2 text-center'>{data.customerId || '—'}</td>
-                                <td className='py-2 px-2'>{name}</td>
+                                <td className='py-2 px-2 text-center'><CustomerIdLink customerId={data.customerId} /></td>
+                                <td className='py-2 px-2'>{nameEn} - {nameKh}</td>
                                 <td className='py-2 px-2 text-center'>{data.idNumber || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{amount}</td>
                                 <td className='py-2 px-2 text-center'>{data.product || '—'}</td>

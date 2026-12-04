@@ -23,6 +23,7 @@ const CreateContract = () => {
     const location = useLocation();
     const canPerform = usePageActionPermissions('/contract/applicant/applicant_create');
     const isEditMode = Boolean(location.state?.editMode && location.state?.contractId);
+    const isCustomerDeviceOnlyEdit = isEditMode && Boolean(location.state?.customerDeviceOnly);
     const contractId = location.state?.contractId;
     const returnPath = location.state?.returnPath || '/contract/applicant/applicant_list';
     const selectedCustomer = !isEditMode && typeof location.state?.customer === 'object' && location.state.customer !== null
@@ -308,7 +309,7 @@ const CreateContract = () => {
                     </button>
 
                     {/* Tab 2: Contract Info */}
-                    <button
+                    {!isCustomerDeviceOnlyEdit && <button
                         type="button"
                         onClick={() => changeMainTab('contract')}
                         className={`flex items-center gap-2 px-4 py-2 rounded-t-[5px] text-xs font-bold transition cursor-pointer border-b-2 ${mainTab === 'contract'
@@ -317,7 +318,7 @@ const CreateContract = () => {
                             }`}
                     >
                         <span className='text-[11pt]'>Contract Info</span>
-                    </button>
+                    </button>}
 
                     {/* Tab 3: Device Info */}
                     <button
@@ -372,6 +373,7 @@ const CreateContract = () => {
                                 formData={formData}
                                 updateFormData={updateFormData}
                                 customerIdLoading={isCustomerIdLoading}
+                                readOnlyBrand={isCustomerDeviceOnlyEdit}
                             />
                         )}
 

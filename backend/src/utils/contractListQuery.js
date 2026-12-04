@@ -49,7 +49,47 @@ function parseDate(value, field) {
   return new Date(utcDate.getTime() - CAMBODIA_OFFSET_MS);
 }
 
-export function parseContractListQuery(query) {
+function getRegistrationDateExpression() {
+  const dateValue = { $ifNull: ['$registrationDate.date', '$registrationDate'] };
+  const dateString = { $convert: { input: dateValue, to: 'string', onError: '', onNull: '' } };
+  const dayFirstPattern = '^\\d{2}-\\d{2}-\\d{4}$';
+  const yearFirstPattern = '^\\d{4}-\\d{2}-\\d{2}$';
+
+  return {
+    $switch: {
+      branches: [
+        { case: { $eq: [{ $type: dateValue }, 'date'] }, then: dateValue },
+        {
+          case: { $regexMatch: { input: dateString, regex: dayFirstPattern } },
+          then: {
+            $dateFromString: {
+              dateString,
+              format: '%d-%m-%Y',
+              timezone: 'Asia/Phnom_Penh',
+              onError: null,
+              onNull: null,
+            },
+          },
+        },
+        {
+          case: { $regexMatch: { input: dateString, regex: yearFirstPattern } },
+          then: {
+            $dateFromString: {
+              dateString,
+              format: '%Y-%m-%d',
+              timezone: 'Asia/Phnom_Penh',
+              onError: null,
+              onNull: null,
+            },
+          },
+        },
+      ],
+      default: { $convert: { input: dateValue, to: 'date', onError: null, onNull: null } },
+    },
+  };
+}
+
+export function parseContractListQuery(query, { allowedDateFields = ['createdAt'] } = {}) {
   if (query.paginate !== 'true') return null;
 
   const page = parsePositiveInteger(query.page, 1, 1000000, 'page');
@@ -62,6 +102,10 @@ export function parseContractListQuery(query) {
   const search = rawSearch.trim().toLocaleUpperCase();
   const fromDate = parseDate(query.fromDate, 'fromDate');
   const toDate = parseDate(query.toDate, 'toDate');
+  const dateField = query.dateField === undefined ? 'createdAt' : query.dateField;
+  if (typeof dateField !== 'string' || !allowedDateFields.includes(dateField)) {
+    throw requestError('dateField is not supported');
+  }
   if (fromDate && toDate && fromDate > toDate) {
     throw requestError('fromDate must be on or before toDate');
   }
@@ -75,13 +119,21 @@ export function parseContractListQuery(query) {
   }
 
   if (fromDate || toDate) {
-    const createdAt = {};
-    if (fromDate) createdAt.$gte = fromDate;
-    if (toDate) {
-      const endExclusive = new Date(toDate.getTime() + 24 * 60 * 60 * 1000);
-      createdAt.$lt = endExclusive;
+    const endExclusive = toDate
+      ? new Date(toDate.getTime() + 24 * 60 * 60 * 1000)
+      : null;
+    if (dateField === 'createdAt') {
+      const createdAt = {};
+      if (fromDate) createdAt.$gte = fromDate;
+      if (endExclusive) createdAt.$lt = endExclusive;
+      filters.push({ createdAt });
+    } else {
+      const registrationDate = getRegistrationDateExpression();
+      const range = [];
+      if (fromDate) range.push({ $gte: [registrationDate, fromDate] });
+      if (endExclusive) range.push({ $lt: [registrationDate, endExclusive] });
+      filters.push({ $expr: { $and: range } });
     }
-    filters.push({ createdAt });
   }
 
   return {

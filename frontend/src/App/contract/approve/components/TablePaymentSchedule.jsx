@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { applyContractAction } from '../../../../services/contracts';
+import { PagePermissionsContext, usePageActionPermissions } from '../../../../utils/pageTabPermissions';
 import useContractList from '../../hooks/useContractList';
 import StatusBadge from '../../components/StatusBadge';
 import formatDateTime from '../../utils/formatDateTime';
@@ -14,21 +15,29 @@ import {
     roundMoney,
 } from '../../utils/paymentSchedule';
 import ModalPaymentSchedule from './ModalPaymentSchedule';
+import CustomerIdLink from '../../../customer/CustomerIdLink';
 
 const formatMoney = (value) => Number.isFinite(value) ? `$${value.toFixed(2)}` : '—';
 
 export default function TablePaymentSchedule({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) {
     const { contracts, totalCount, loading, error, refresh } = useContractList('pending_schedule', onCountChange, false, query);
+    const { isSuperAdmin = false } = useContext(PagePermissionsContext);
+    const canPerform = usePageActionPermissions('/contract/approve/approval_list', 'schedule');
+    const canSetSchedule = canPerform('edit');
     const pageContracts = query ? contracts : contracts.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
     const rowCount = query ? totalCount : contracts.length;
     const [selectedContract, setSelectedContract] = useState(null);
     const [readOnlySchedule, setReadOnlySchedule] = useState(false);
     const [saveError, setSaveError] = useState('');
 
-    const saveSchedule = async (rows) => {
+    const saveSchedule = async (rows, overrides) => {
         setSaveError('');
         try {
-            await applyContractAction(selectedContract._id, { action: 'setSchedule', rows });
+            await applyContractAction(selectedContract._id, {
+                action: 'setSchedule',
+                rows,
+                ...(isSuperAdmin ? overrides : {}),
+            });
             await refresh();
         } catch (requestError) {
             setSaveError(requestError.message);
@@ -67,7 +76,10 @@ export default function TablePaymentSchedule({ onCountChange, currentPage = 1, i
                     {!loading && !error && pageContracts.map((item, index) => {
                         const data = item.data || {};
                         const schedule = item.paymentSchedule;
-                        const amount = parseScheduleAmount(item.disbursement?.amount);
+                        const isScheduled = Boolean(schedule?.finalizedAt);
+                        const amount = isScheduled && schedule.amount != null
+                            ? Number(schedule.amount)
+                            : parseScheduleAmount(item.disbursement?.amount);
                         const periods = Number(data.termPeriods) || parseTermPeriods(data.term);
                         const frequencyCode = schedule?.frequencyCode || data.frequencyCode || 'Month';
                         const paymentMethod = String(data.paymentMethod1 || data.paymentMethod || '')
@@ -76,7 +88,6 @@ export default function TablePaymentSchedule({ onCountChange, currentPage = 1, i
                         const isFixedInstallment = paymentMethod === 'fixedinstallment';
                         const interestRate = parseScheduleRate(data.interestRate);
                         const principalRate = parseScheduleRate(data.principal);
-                        const isScheduled = Boolean(schedule?.finalizedAt);
                         const firstDueDate = schedule?.firstDueDate || getSuggestedFirstDueDate(item.disbursement?.date, frequencyCode);
                         const dueDates = getDueDates(firstDueDate, periods, frequencyCode);
                         const lastDueDate = schedule?.lastDueDate || dueDates[dueDates.length - 1];
@@ -109,9 +120,9 @@ export default function TablePaymentSchedule({ onCountChange, currentPage = 1, i
                                 <td className="px-2 py-2 text-center">{lastDueDate ? formatDateTime(lastDueDate) : '—'}</td>
                                 <td className="px-2 py-2 text-center">{data.brand || '—'}</td>
                                 <td className="px-2 py-2 text-center">{data.subBrand || '—'}</td>
-                                <td className="px-2 py-2 text-center">{data.customerId || '—'}</td>
+                                <td className="px-2 py-2 text-center"><CustomerIdLink customerId={data.customerId} /></td>
                                 <td className="px-2 py-2 text-center"><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
-                                <td className="px-2 py-2">{data.nameEn || data.nameKh || '—'}</td>
+                                <td className="px-2 py-2">{data.nameEn || '—'} - {data.nameKh || '—'}</td>
                                 <td className="px-2 py-2 text-center">{data.idNumber || '—'}</td>
                                 <td className="px-2 py-2 text-center">{data.term || '—'} / {formatMoney(amount)}</td>
                                 <td className="px-2 py-2 text-center">{formatMoney(totalPayment)}</td>
@@ -120,16 +131,18 @@ export default function TablePaymentSchedule({ onCountChange, currentPage = 1, i
                                 <td className="px-2 py-2 text-center">{formatMoney(amount)}</td>
                                 <td className="px-2 py-2 text-center">{formatMoney(periodPrincipal)}</td>
                                 <td className="px-2 py-2 text-center">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setSaveError('');
-                                            setReadOnlySchedule(isScheduled);
-                                            setSelectedContract(item);
-                                        }}
-                                        className={`${isScheduled ? 'bg-blue-600 hover:bg-blue-800' : 'bg-yellow-600 hover:bg-yellow-700'} rounded-md px-3 py-1.5 text-[11px] font-semibold text-white`}>
-                                        {isScheduled ? 'View Schedule' : 'Set Schedule'}
-                                    </button>
+                                    {isScheduled || canSetSchedule ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setSaveError('');
+                                                setReadOnlySchedule(isScheduled);
+                                                setSelectedContract(item);
+                                            }}
+                                            className={`${isScheduled ? 'bg-blue-600 hover:bg-blue-800' : 'bg-yellow-600 hover:bg-yellow-700'} rounded-md px-3 py-1.5 text-[11px] font-semibold text-white`}>
+                                            {isScheduled ? 'View Schedule' : 'Set Schedule'}
+                                        </button>
+                                    ) : <span className="text-gray-400">—</span>}
                                 </td>
                             </tr>
                         );
@@ -140,6 +153,7 @@ export default function TablePaymentSchedule({ onCountChange, currentPage = 1, i
             <ModalPaymentSchedule
                 contract={selectedContract}
                 readOnly={readOnlySchedule}
+                isSuperAdmin={isSuperAdmin}
                 onClose={() => {
                     setSelectedContract(null);
                     setReadOnlySchedule(false);

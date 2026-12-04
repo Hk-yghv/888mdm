@@ -16,6 +16,7 @@ const accountSchema = new mongoose.Schema({
   isActive: { type: Boolean, default: false, index: true },
   isSuperAdmin: { type: Boolean, default: false, index: true },
   permissions: { type: mongoose.Schema.Types.Mixed, default: {} },
+  defaultPage: { type: String, default: '', trim: true },
   authVersion: { type: Number, default: 0, select: false },
   loginAttempts: { type: Number, default: 0, select: false },
   loginLockedUntil: { type: Date, default: null, select: false },

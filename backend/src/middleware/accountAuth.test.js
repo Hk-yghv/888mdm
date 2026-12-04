@@ -65,9 +65,11 @@ test('includes the Account page permissions in its session shape', () => {
     name: 'Restricted Account',
     username: '@restricted',
     permissions,
+    defaultPage: '/customer',
   });
 
   assert.deepEqual(session.account.permissions, permissions);
+  assert.equal(session.account.defaultPage, '/customer');
 });
 
 test('requires the configured frontend Origin for authenticated API requests', async () => {

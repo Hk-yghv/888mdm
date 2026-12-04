@@ -12,9 +12,26 @@ const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, i) => {
     return { value: val, label: `${val} នាទី` };
 });
 
-const CustomTimePicker = ({ value, onChange }) => {
+const parseTime = (timeStr) => {
+    const match = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    if (!match) return null;
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+    if (hour < 1 || hour > 12 || minute > 59) return null;
+    return {
+        hour: String(hour).padStart(2, '0'),
+        minute: String(minute).padStart(2, '0'),
+        period: match[3].toUpperCase()
+    };
+};
+
+const toMinutes = (hour, minute, period) => (
+    (Number(hour) % 12 + (period === 'PM' ? 12 : 0)) * 60 + Number(minute)
+);
+
+const CustomTimePicker = ({ value, onChange, minTime = '' }) => {
     // Value format: "hh:mm AM" or "hh:mm PM"
-    const parseTime = (timeStr) => {
+    const parseTimeValue = (timeStr) => {
         if (!timeStr) {
             const now = new Date();
             let h = now.getHours();
@@ -28,23 +45,19 @@ const CustomTimePicker = ({ value, onChange }) => {
                 period: p
             };
         }
-        const [timePart, periodPart] = timeStr.trim().split(' ');
-        const [h, m] = (timePart || '12:00').split(':');
-        return {
-            hour: (h || '12').padStart(2, '0'),
-            minute: (m || '00').padStart(2, '0'),
-            period: periodPart === 'PM' ? 'PM' : 'AM'
-        };
+        return parseTime(timeStr) || { hour: '12', minute: '00', period: 'AM' };
     };
 
-    const initial = parseTime(value);
+    const initial = parseTimeValue(value);
     const [hour, setHour] = useState(initial.hour);
     const [minute, setMinute] = useState(initial.minute);
     const [period, setPeriod] = useState(initial.period);
+    const minimum = parseTime(minTime);
+    const minimumMinutes = minimum ? toMinutes(minimum.hour, minimum.minute, minimum.period) : null;
 
     useEffect(() => {
         if (value) {
-            const parsed = parseTime(value);
+            const parsed = parseTimeValue(value);
             setHour(parsed.hour);
             setMinute(parsed.minute);
             setPeriod(parsed.period);
@@ -52,7 +65,18 @@ const CustomTimePicker = ({ value, onChange }) => {
     }, [value]);
 
     const updateTime = (newHour, newMinute, newPeriod) => {
-        const formatted = `${newHour}:${newMinute} ${newPeriod}`;
+        let nextHour = newHour;
+        let nextMinute = newMinute;
+        let nextPeriod = newPeriod;
+        if (minimumMinutes !== null && toMinutes(nextHour, nextMinute, nextPeriod) < minimumMinutes) {
+            nextHour = minimum.hour;
+            nextMinute = minimum.minute;
+            nextPeriod = minimum.period;
+        }
+        setHour(nextHour);
+        setMinute(nextMinute);
+        setPeriod(nextPeriod);
+        const formatted = `${nextHour}:${nextMinute} ${nextPeriod}`;
         onChange(formatted);
     };
 
@@ -80,11 +104,21 @@ const CustomTimePicker = ({ value, onChange }) => {
         h = h ? h : 12;
         const formattedHour = String(h).padStart(2, '0');
 
-        setHour(formattedHour);
-        setMinute(m);
-        setPeriod(p);
         updateTime(formattedHour, m, p);
     };
+
+    const availablePeriods = ['AM', 'PM'].filter((candidatePeriod) => (
+        minimumMinutes === null
+        || toMinutes('11', '59', candidatePeriod) >= minimumMinutes
+    ));
+    const availableHours = HOUR_OPTIONS.filter((option) => (
+        minimumMinutes === null
+        || toMinutes(option.value, '59', period) >= minimumMinutes
+    ));
+    const availableMinutes = MINUTE_OPTIONS.filter((option) => (
+        minimumMinutes === null
+        || toMinutes(hour, option.value, period) >= minimumMinutes
+    ));
 
     return (
         <div className="space-y-1.5 select-none">
@@ -95,7 +129,7 @@ const CustomTimePicker = ({ value, onChange }) => {
                     <CustomSelect
                         value={hour}
                         onChange={handleHourChange}
-                        options={HOUR_OPTIONS}
+                        options={availableHours}
                         placeholder="Hour"
                     />
                 </div>
@@ -109,7 +143,7 @@ const CustomTimePicker = ({ value, onChange }) => {
                     <CustomSelect
                         value={minute}
                         onChange={handleMinuteChange}
-                        options={MINUTE_OPTIONS}
+                        options={availableMinutes}
                         placeholder="Min"
                     />
                 </div>
@@ -118,8 +152,9 @@ const CustomTimePicker = ({ value, onChange }) => {
                 <div className="col-span-2 flex rounded-[5px] border border-gray-200 overflow-hidden bg-gray-100 p-0.5 h-[38px]">
                     <button
                         type="button"
+                        disabled={!availablePeriods.includes('AM')}
                         onClick={() => handlePeriodChange('AM')}
-                        className={`flex-1 text-[11px] font-bold rounded transition cursor-pointer flex items-center justify-center ${
+                        className={`flex-1 text-[11px] font-bold rounded transition cursor-pointer flex items-center justify-center disabled:cursor-not-allowed disabled:opacity-40 ${
                             period === 'AM'
                                 ? 'bg-blue-950 text-white shadow-xs'
                                 : 'text-gray-600 hover:text-gray-900'
@@ -129,8 +164,9 @@ const CustomTimePicker = ({ value, onChange }) => {
                     </button>
                     <button
                         type="button"
+                        disabled={!availablePeriods.includes('PM')}
                         onClick={() => handlePeriodChange('PM')}
-                        className={`flex-1 text-[11px] font-bold rounded transition cursor-pointer flex items-center justify-center ${
+                        className={`flex-1 text-[11px] font-bold rounded transition cursor-pointer flex items-center justify-center disabled:cursor-not-allowed disabled:opacity-40 ${
                             period === 'PM'
                                 ? 'bg-blue-950 text-white shadow-xs'
                                 : 'text-gray-600 hover:text-gray-900'

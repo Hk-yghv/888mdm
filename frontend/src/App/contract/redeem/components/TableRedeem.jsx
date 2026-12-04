@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import useContractList from '../../hooks/useContractList';
 import ContractActionsMenu from '../../components/ContractActionsMenu';
 import StatusBadge from '../../components/StatusBadge';
@@ -6,6 +7,7 @@ import formatContractNumber from '../../utils/formatContractNumber';
 import ContractNumberLink from '../../components/ContractNumberLink';
 import { applyContractAction } from '../../../../services/contracts';
 import NameSelect from '../../../settings/Name/components/NameSelect';
+import CustomerIdLink from '../../../customer/CustomerIdLink';
 
 const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) => {
     const { contracts, totalCount, loading, error, refresh } = useContractList('redeemed', onCountChange, false, query);
@@ -85,7 +87,8 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                     {!loading && !error && contracts.length === 0 && <tr><td colSpan={23} className='p-6 text-center text-gray-500'>No redeem records found</td></tr>}
                     {!loading && pageContracts.map((item, index) => {
                         const data = item.data || {};
-                        const name = data.nameEn || data.nameKh || '—';
+                        const nameEn = data.nameEn || '—';
+                        const nameKh = data.nameKh || '—';
                         const amount = data.pawnPrice ? `${data.term || ''} / ${data.pawnPrice}`.trim() : '—';
                         return (
                             <tr key={item._id} className='hover:bg-gray-100'>
@@ -97,8 +100,8 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                                 <td className='py-2 px-2'>{item.redemption?.redeemedBy || item.redeemedBy || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{item.redemption?.redeemedAt || item.redemption?.requestedAt || item.redeemedAt ? new Date(item.redemption?.redeemedAt || item.redemption?.requestedAt || item.redeemedAt).toLocaleString() : '—'}</td>
                                 <td className='py-2 px-2 text-center'><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
-                                <td className='py-2 px-2 text-center'>{data.customerId || '—'}</td>
-                                <td className='py-2 px-2'>{name}</td>
+                                <td className='py-2 px-2 text-center'><CustomerIdLink customerId={data.customerId} /></td>
+                                <td className='py-2 px-2'>{nameEn} - {nameKh}</td>
                                 <td className='py-2 px-2 text-center'>{data.idNumber || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{amount}</td>
                                 <td className='py-2 px-2 text-center'>{data.product || '—'}</td>
@@ -120,7 +123,7 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                 </tbody>
             </table>
             {selectedAction && (
-                <div className='fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4'>
+                createPortal(<div className='fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4'>
                     <form
                         onSubmit={submitRedeemAction}
                         role='dialog'
@@ -171,7 +174,7 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                             </button>
                         </div>
                     </form>
-                </div>
+                </div>, document.body)
             )}
         </>
     );

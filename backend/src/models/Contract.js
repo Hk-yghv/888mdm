@@ -12,7 +12,7 @@ function isOutsideTenant(value, context) {
 const contractSchema = new mongoose.Schema({
   status: {
     type: String,
-    enum: ['applicant', 'ceo_pending', 'ceo_approved', 'device_enroled', 'pending_schedule', 'activated', 'pending_redeem', 'pending_unenrole', 'rejected', 'redeemed', 'terminated', 'failed_enrole', 'cancelled'],
+    enum: ['applicant', 'ceo_pending', 'ceo_approved', 'device_enroled', 'pending_schedule', 'activated', 'pending_redeem', 'pending_unenrole', 'rejected', 'redeemed', 'terminated', 'killed', 'failed_enrole', 'cancelled'],
     required: true,
     index: true,
   },
@@ -36,6 +36,7 @@ const contractSchema = new mongoose.Schema({
   paymentSchedule: { type: mongoose.Schema.Types.Mixed },
   redemption: { type: mongoose.Schema.Types.Mixed },
   termination: { type: mongoose.Schema.Types.Mixed },
+  killContract: { type: mongoose.Schema.Types.Mixed },
   lostModeHistory: { type: [mongoose.Schema.Types.Mixed], default: [] },
   unlostModeHistory: { type: [mongoose.Schema.Types.Mixed], default: [] },
   contractNumber: { type: String },

@@ -23,6 +23,7 @@ export async function listContractsPage(stage, {
   search = '',
   fromDate = '',
   toDate = '',
+  dateField = '',
 } = {}) {
   const params = new URLSearchParams({
     stage,
@@ -34,6 +35,7 @@ export async function listContractsPage(stage, {
   if (search) params.set('search', search);
   if (fromDate) params.set('fromDate', fromDate);
   if (toDate) params.set('toDate', toDate);
+  if (dateField) params.set('dateField', dateField);
 
   const [payload, names] = await Promise.all([
     request(`/contracts?${params}`),
@@ -58,6 +60,15 @@ export async function searchCustomers(search = '') {
   const params = new URLSearchParams({ search });
   const payload = await request(`/contracts/customers?${params}`);
   return payload.customers;
+}
+
+export async function getCustomerDetails(customerId) {
+  if (!customerId) throw new Error('A Customer ID is required');
+  const payload = await request(`/contracts/customer/${encodeURIComponent(customerId)}`);
+  if (!Array.isArray(payload.contracts) || !payload.contracts.length) {
+    throw new Error("The server did not return this customer's contract history");
+  }
+  return payload;
 }
 
 export async function getLastCustomerIdNumber() {
@@ -111,6 +122,13 @@ export async function submitInstallmentPayoff(contractId, details) {
 
 export async function checkInstallmentPayment(contractId, month, details) {
   return request(`/contracts/${encodeURIComponent(contractId)}/installments/${encodeURIComponent(month)}/payment/check`, {
+    method: 'PATCH',
+    body: JSON.stringify(details),
+  });
+}
+
+export async function rejectInstallmentPayment(contractId, month, details) {
+  return request(`/contracts/${encodeURIComponent(contractId)}/installments/${encodeURIComponent(month)}/payment/reject`, {
     method: 'PATCH',
     body: JSON.stringify(details),
   });

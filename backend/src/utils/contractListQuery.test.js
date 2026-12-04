@@ -28,6 +28,22 @@ test('includes complete Cambodia-local calendar days in date filters', () => {
   assert.equal(result.filter.createdAt.$lt.toISOString(), '2026-03-21T17:00:00.000Z');
 });
 
+test('filters Registration Date from day-first and year-first stored dates', () => {
+  const result = parseContractListQuery({
+    paginate: 'true',
+    fromDate: '2026-03-20',
+    toDate: '2026-03-21',
+    dateField: 'registrationDate',
+  }, { allowedDateFields: ['createdAt', 'registrationDate'] });
+
+  const [startCondition, endCondition] = result.filter.$expr.$and;
+  const dateExpression = startCondition.$gte[0];
+  assert.equal(dateExpression.$switch.branches[1].then.$dateFromString.format, '%d-%m-%Y');
+  assert.equal(dateExpression.$switch.branches[2].then.$dateFromString.format, '%Y-%m-%d');
+  assert.equal(startCondition.$gte[1].toISOString(), '2026-03-19T17:00:00.000Z');
+  assert.equal(endCondition.$lt[1].toISOString(), '2026-03-21T17:00:00.000Z');
+});
+
 test('rejects invalid pagination and date ranges', () => {
   assert.throws(() => parseContractListQuery({ paginate: 'true', page: '0' }), /page must be between/);
   assert.throws(() => parseContractListQuery({ paginate: 'true', limit: '501' }), /limit must be between/);
@@ -36,6 +52,10 @@ test('rejects invalid pagination and date ranges', () => {
     fromDate: '2026-03-22',
     toDate: '2026-03-21',
   }), /fromDate must be on or before toDate/);
+  assert.throws(() => parseContractListQuery({
+    paginate: 'true',
+    dateField: 'registrationDate',
+  }), /dateField is not supported/);
 });
 
 test('keeps existing full-list callers unchanged unless pagination is requested', () => {

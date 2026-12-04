@@ -91,7 +91,7 @@ export async function requireAccountAuth(req, res, next) {
     if (!token) return res.status(401).json({ message: 'Please log in to continue' });
 
     const account = await Account.findById(token.sub)
-      .select('accountId name username brandId roleId subBrandId subBrandIds twoFactorEnabled isActive isSuperAdmin authVersion permissions')
+      .select('accountId name username brandId roleId subBrandId subBrandIds twoFactorEnabled isActive isSuperAdmin authVersion permissions defaultPage')
       .lean();
     if (!account?.isActive || (Number(account.authVersion) || 0) !== token.version) {
       clearSessionCookie(res);
@@ -166,6 +166,7 @@ export function publicAccountSession(account) {
       twoFactorEnabled: Boolean(account.twoFactorEnabled),
       isSuperAdmin: Boolean(account.isSuperAdmin),
       permissions: account.permissions || {},
+      defaultPage: account.defaultPage || '',
     },
     brand: account.brandId || brands[0] || null,
     brands,

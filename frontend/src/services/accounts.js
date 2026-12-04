@@ -73,15 +73,21 @@ export async function setAccountActive(id, isActive) {
 
 export async function getAccountPermissions(id) {
     const payload = await request(`/${encodeURIComponent(id)}/permissions`);
-    return payload.permissions;
+    return {
+        permissions: payload.permissions || {},
+        defaultPage: payload.defaultPage || '',
+    };
 }
 
-export async function updateAccountPermissions(id, permissions) {
+export async function updateAccountPermissions(id, permissions, defaultPage = '') {
     const payload = await request(`/${encodeURIComponent(id)}/permissions`, {
         method: 'PUT',
-        body: JSON.stringify({ permissions }),
+        body: JSON.stringify({ permissions, defaultPage }),
     });
-    return payload.permissions;
+    return {
+        permissions: payload.permissions || {},
+        defaultPage: payload.defaultPage || '',
+    };
 }
 
 export async function listAccountHistory(id) {

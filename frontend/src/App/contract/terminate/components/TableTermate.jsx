@@ -53,7 +53,7 @@ export default function TableTermate({ onCountChange, currentPage = 1, itemsPerP
                                 <td className='py-2 px-2 text-center'>{item.registrations || '—'}</td>
                                 <td className='py-2 px-2'>{item.createBy || '—'}</td>
                                 <td className='py-2 px-2 text-center'><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
-                                <td className='py-2 px-2'>{data.nameEn || data.nameKh || '—'}</td>
+                                <td className='py-2 px-2'>{data.nameEn || '—'} - {data.nameKh || '—'}</td>
                                 <td className='py-2 px-2'>{data.idNumber || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{data.product || '—'}</td>
                                 <td className='py-2 px-2'>{data.deviceModel || '—'}</td>

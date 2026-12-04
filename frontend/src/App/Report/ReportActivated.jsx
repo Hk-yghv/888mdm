@@ -7,11 +7,13 @@ import HorizontalTabPanel from '../components/HorizontalTabPanel';
 import CustomSelect from '../contract/applicent/components/create_contract/CustomSelect';
 import DateFilterDropdown from '../components/DateFilterDropdown';
 import PaginationFooter from '../components/PaginationFooter';
+import CustomerIdLink from '../customer/CustomerIdLink';
 import {
     filterActivatedContracts,
     getActivatedSubBrandKey,
     getLastSevenDaysRange,
     getLocalDateKey,
+    getRequestedTerms,
     isActivatedReportContract,
     summarizeActivatedContracts,
 } from './activatedReportUtils';
@@ -54,6 +56,7 @@ const ReportActivated = ({ accountSubBrands = [] }) => {
     const [initialDateRange] = useState(getLastSevenDaysRange);
     const [fromDate, setFromDate] = useState(initialDateRange.fromDate);
     const [toDate, setToDate] = useState(initialDateRange.toDate);
+    const [requestedTermFilter, setRequestedTermFilter] = useState('');
     const [statusFilter, setStatusFilter] = useState('activated');
     const [subBrandFilter, setSubBrandFilter] = useState(() => (
         accountSubBrands.length === 1 ? getAccountSubBrandKey(accountSubBrands[0]) : ''
@@ -82,12 +85,15 @@ const ReportActivated = ({ accountSubBrands = [] }) => {
         }
         return [...options.values()].sort((left, right) => left.label.localeCompare(right.label));
     }, [activatedContracts, accountSubBrands]);
+    const requestedTermOptions = useMemo(() => getRequestedTerms(activatedContracts)
+        .map((term) => ({ value: term, label: term })), [activatedContracts]);
     const filteredContracts = useMemo(() => filterActivatedContracts(activatedContracts, {
         fromDate,
         toDate,
+        requestedTerm: requestedTermFilter,
         status: statusFilter,
         subBrand: subBrandFilter,
-    }), [activatedContracts, fromDate, toDate, statusFilter, subBrandFilter]);
+    }), [activatedContracts, fromDate, toDate, requestedTermFilter, statusFilter, subBrandFilter]);
     const summary = useMemo(() => summarizeActivatedContracts(filteredContracts), [filteredContracts]);
     const isDateRangeValid = !fromDate || !toDate || fromDate <= toDate;
     const pageCount = Math.max(1, Math.ceil(filteredContracts.length / itemsPerPage));
@@ -116,7 +122,7 @@ const ReportActivated = ({ accountSubBrands = [] }) => {
 
     useEffect(() => {
         setCurrentPage(1);
-    }, [fromDate, toDate, statusFilter, subBrandFilter, activeTab]);
+    }, [fromDate, toDate, requestedTermFilter, statusFilter, subBrandFilter, activeTab]);
 
     useEffect(() => {
         setCurrentPage((page) => Math.min(page, pageCount));
@@ -151,6 +157,20 @@ const ReportActivated = ({ accountSubBrands = [] }) => {
 
                 <section aria-label="Report filters" className="mt-4 flex shrink-0 flex-wrap items-end gap-3 rounded-lg border border-gray-200 bg-white p-3">
                     <DateFilterDropdown align="left" initialRange={initialDateRange} onFilter={handleDateFilter} />
+                    <label className="text-xs font-semibold text-gray-700">
+                        Requested Term
+                        <CustomSelect
+                            value={requestedTermFilter}
+                            onChange={setRequestedTermFilter}
+                            options={[
+                                { value: '', label: 'All Terms' },
+                                ...requestedTermOptions,
+                            ]}
+                            placeholder="All Terms"
+                            className="mt-1 min-w-40"
+                            showArrow
+                        />
+                    </label>
                     <label className="text-xs font-semibold text-gray-700">
                         Status
                         <CustomSelect
@@ -334,7 +354,7 @@ const ReportActivated = ({ accountSubBrands = [] }) => {
                                                 <td className="px-2 py-2">{registrationDisplay}</td>
                                                 <td className="px-2 py-2 text-center">{formatDateTime(item.paymentSchedule?.finalizedAt)}</td>
                                                 <td className="px-2 py-2 text-center"><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
-                                                <td className="px-2 py-2 text-center">{data.customerId || '—'}</td>
+                                                <td className="px-2 py-2 text-center"><CustomerIdLink customerId={data.customerId} /></td>
                                                 <td className="px-2 py-2 text-center">{cycleByContractId.get(String(item._id)) || 1}</td>
                                                 <td className="px-2 py-2">{data.nameEn || '—'} - {data.nameKh || '—'}</td>
                                                 <td className="px-2 py-2 text-center">{data.idNumber || '—'}</td>

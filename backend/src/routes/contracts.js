@@ -11,7 +11,10 @@ import {
   runWithTenantContext,
 } from '../middleware/tenantContext.js';
 import { parseContractListQuery } from '../utils/contractListQuery.js';
-import { nextSequenceValue } from '../utils/sequence.js';
+import { nextSequenceValue, releaseSequenceValue } from '../utils/sequence.js';
+import { prepareActivatedScheduleEdit } from '../utils/activatedScheduleEdit.js';
+import { validateContractActionDates } from '../utils/contractActionDates.js';
+import { validatePaymentCheckDateTime } from '../utils/paymentCheckDates.js';
 
 const router = Router();
 
@@ -19,13 +22,13 @@ const stageFilters = {
   applicant: { status: 'applicant' },
   ceo: {
     $or: [
-      { status: { $in: ['ceo_pending', 'ceo_approved', 'device_enroled', 'failed_enrole', 'pending_schedule', 'activated', 'pending_redeem', 'pending_unenrole', 'rejected', 'redeemed', 'terminated'] } },
+      { status: { $in: ['ceo_pending', 'ceo_approved', 'device_enroled', 'failed_enrole', 'pending_schedule', 'activated', 'pending_redeem', 'pending_unenrole', 'rejected', 'redeemed', 'terminated', 'killed'] } },
       { status: 'cancelled', 'cancellation.sourceStage': 'accounting' },
     ],
   },
   enrole: {
     $or: [
-      { ceoStatus: 'Approved', status: { $in: ['ceo_approved', 'device_enroled', 'failed_enrole', 'pending_schedule', 'activated', 'pending_redeem', 'pending_unenrole', 'redeemed', 'terminated'] } },
+      { ceoStatus: 'Approved', status: { $in: ['ceo_approved', 'device_enroled', 'failed_enrole', 'pending_schedule', 'activated', 'pending_redeem', 'pending_unenrole', 'redeemed', 'terminated', 'killed'] } },
       { status: 'cancelled', 'cancellation.sourceStage': 'accounting' },
     ],
   },
@@ -52,6 +55,7 @@ const stageFilters = {
   rejected: { status: 'rejected' },
   redeemed: { status: { $in: ['pending_redeem', 'redeemed'] } },
   terminated: { status: 'terminated' },
+  killed_contract: { status: 'killed' },
   unenroled: {
     status: { $in: ['activated', 'redeemed', 'terminated'] },
     deviceStatus: 'Unenrole',
@@ -68,6 +72,42 @@ const stageFilters = {
   comments: { 'comments.0': { $exists: true } },
   all: {},
 };
+
+const ACTIVATED_EDITABLE_DATA_FIELDS = [
+  'nameEn',
+  'nameKh',
+  'gender',
+  'dob',
+  'phones',
+  'idType',
+  'idTypeId',
+  'idNumber',
+  'relativePhones',
+  'currentProvince',
+  'currentDistrict',
+  'currentCommune',
+  'currentVillage',
+  'currentStreet',
+  'currentHouse',
+  'birthProvince',
+  'birthDistrict',
+  'birthCommune',
+  'birthVillage',
+  'birthStreet',
+  'birthHouse',
+  'deviceModel',
+  'modelId',
+  'color',
+  'colorId',
+  'version',
+  'capacity',
+  'modelNumber',
+  'modelNumberId',
+  'capacityId',
+  'serialNumber',
+  'imei',
+  'historyService',
+];
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -288,6 +328,51 @@ async function getHighestCustomerIdNumber() {
   ), 0);
 }
 
+router.get('/customer/:customerId', async (req, res, next) => {
+  try {
+    const customerId = typeof req.params.customerId === 'string' ? req.params.customerId.trim() : '';
+    if (!customerId || customerId.length > 100) {
+      return res.status(400).json({ message: 'A valid Customer ID is required' });
+    }
+
+    const availableSubBrandIds = (req.availableSubBrandIds || []).map(String);
+    if (!req.brandId || !availableSubBrandIds.length) {
+      return res.status(409).json({ message: 'This Account has no available Subbrands for customer details' });
+    }
+
+    const fields = [
+      '_id', 'status', 'contractNumber', 'createBy', 'executedBy', 'registrations', 'enroleBy',
+      'deviceStatus', 'accountingStatus', 'registrationDate', 'approval', 'enrollment',
+      'disbursement', 'paymentSchedule', 'redemption', 'termination', 'killContract',
+      'createdAt', 'updatedAt',
+      'data.customerId', 'data.nameEn', 'data.nameKh', 'data.gender', 'data.dob', 'data.phones',
+      'data.idType', 'data.idNumber', 'data.relativePhones',
+      'data.brand', 'data.brandId', 'data.subBrand', 'data.subBrandId',
+      'data.currentProvince', 'data.currentDistrict', 'data.currentCommune', 'data.currentVillage',
+      'data.currentStreet', 'data.currentHouse', 'data.birthProvince', 'data.birthDistrict',
+      'data.birthCommune', 'data.birthVillage', 'data.birthStreet', 'data.birthHouse',
+      'data.product', 'data.frequency', 'data.frequencyCode', 'data.term', 'data.termPeriods',
+      'data.pawnPrice', 'data.interestRate', 'data.principal', 'data.paymentMethod1',
+      'data.deviceModel', 'data.color', 'data.version', 'data.capacity', 'data.modelNumber',
+      'data.serialNumber', 'data.imei', 'data.historyService',
+    ].join(' ');
+    const contracts = await runWithTenantContext({
+      ...getTenantContext(),
+      allSubBrands: true,
+      availableSubBrandIds,
+    }, () => Contract.find({ 'data.customerId': customerId })
+      .select(fields)
+      .sort({ createdAt: 1, _id: 1 })
+      .lean()
+      .exec());
+
+    if (!contracts.length) return res.status(404).json({ message: 'Customer was not found' });
+    return res.json({ customerId, contracts });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.get('/customers', async (req, res, next) => {
   try {
     const query = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
@@ -360,7 +445,9 @@ router.get('/customers', async (req, res, next) => {
           idNumber: '$data.idNumber',
           relativePhones: '$data.relativePhones',
           brand: '$data.brand',
+          brandId: '$data.brandId',
           subBrand: '$data.subBrand',
+          subBrandId: '$data.subBrandId',
           currentProvince: '$data.currentProvince',
           currentDistrict: '$data.currentDistrict',
           currentCommune: '$data.currentCommune',
@@ -428,7 +515,9 @@ router.get('/', async (req, res, next) => {
       Brand.find({ _id: req.brandId }).select('name dailyPenaltyAmount').lean(),
       SubBrand.find(subBrandFilter).select('name brandId').lean(),
     ]);
-    const pagination = parseContractListQuery(req.query);
+    const pagination = parseContractListQuery(req.query, {
+      allowedDateFields: ['createdAt', 'registrationDate'],
+    });
     const contractQuery = async () => {
       if (!pagination) {
         return {
@@ -568,6 +657,50 @@ router.patch('/:id', async (req, res, next) => {
     const { data, createBy } = req.body;
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
       return res.status(400).json({ message: 'Contract data is required' });
+    }
+
+    const currentContract = await Contract.findById(req.params.id).select('status termination.status').lean();
+    if (currentContract?.status === 'activated') {
+      if (!req.isSuperAdmin) {
+        return res.status(403).json({ message: 'Only the SuperAdmin can edit an activated contract' });
+      }
+      if (currentContract.termination?.status === 'Pending Terminate') {
+        return res.status(409).json({ message: 'A contract pending termination cannot be edited' });
+      }
+      const editableFields = ACTIVATED_EDITABLE_DATA_FIELDS
+        .filter((field) => Object.prototype.hasOwnProperty.call(data, field));
+      if (!editableFields.length) {
+        return res.status(400).json({ message: 'No editable customer or device information was provided' });
+      }
+      for (const field of editableFields) {
+        const value = data[field];
+        const isPhoneList = field === 'phones' || field === 'relativePhones';
+        const isValidValue = isPhoneList
+          ? Array.isArray(value) && value.every((phone) => typeof phone === 'string')
+          : typeof value === 'string';
+        if (!isValidValue) {
+          return res.status(400).json({ message: `${field} has an invalid value` });
+        }
+      }
+      const activatedFields = Object.fromEntries(
+        editableFields.map((field) => [
+          `data.${field}`,
+          Array.isArray(data[field]) ? data[field].map((value) => value.trim()) : data[field].trim(),
+        ]),
+      );
+      const updatedActivated = await Contract.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          status: 'activated',
+          'termination.status': { $ne: 'Pending Terminate' },
+        },
+        { $set: activatedFields },
+        { new: true, runValidators: true },
+      );
+      if (!updatedActivated) {
+        return res.status(409).json({ message: 'The activated contract changed while saving; refresh and try again' });
+      }
+      return res.json({ contract: updatedActivated });
     }
 
     const fields = { data };
@@ -983,6 +1116,12 @@ router.patch('/:id/installments/:month/payment/check', async (req, res, next) =>
     if (paymentIndex < 0) {
       return res.status(409).json({ message: 'No pending payment was found for this installment' });
     }
+    const dateTimeError = validatePaymentCheckDateTime({
+      payment: payments[paymentIndex],
+      checkedDate,
+      checkedTime,
+    });
+    if (dateTimeError) return res.status(400).json({ message: dateTimeError });
 
     const reference = typeof req.body.reference === 'string' && req.body.reference.trim()
       ? req.body.reference.trim()
@@ -1077,6 +1216,79 @@ router.patch('/:id/installments/:month/payment/check', async (req, res, next) =>
     );
     if (!updated) {
       return res.status(409).json({ message: 'The contract changed while checking; refresh and try again' });
+    }
+
+    return res.json({ contract: updated, payment });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch('/:id/installments/:month/payment/reject', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const month = Number(req.params.month);
+    if (!Number.isInteger(month) || month < 1) {
+      return res.status(400).json({ message: 'Installment month must be a positive whole number' });
+    }
+
+    const rejectedBy = requiredText(req.body.rejectedBy, 'Rejected by');
+    const rejectionComment = requiredText(req.body.comment, 'Comment');
+    const paymentId = typeof req.body.paymentId === 'string' ? req.body.paymentId.trim() : '';
+    const orReceipt = typeof req.body.orReceipt === 'string' ? req.body.orReceipt.trim() : '';
+    if (rejectionComment.length > 1000) {
+      return res.status(400).json({ message: 'Comment must be 1000 characters or fewer' });
+    }
+
+    const contract = await Contract.findOne({ _id: req.params.id, status: 'activated' }).lean();
+    if (!contract?.paymentSchedule?.finalizedAt || !Array.isArray(contract.paymentSchedule.rows)) {
+      return res.status(409).json({ message: 'An activated payment schedule is required' });
+    }
+    const rowIndex = contract.paymentSchedule.rows.findIndex((row, index) => Number(row.month || index + 1) === month);
+    if (rowIndex < 0) {
+      return res.status(404).json({ message: 'Installment month was not found' });
+    }
+
+    const row = contract.paymentSchedule.rows[rowIndex];
+    const payments = row.payments || [];
+    const pendingPaymentIndexes = payments.reduce((indexes, payment, index) => {
+      if (payment.status !== 'Pending Paid') return indexes;
+      if (paymentId && payment.paymentId !== paymentId) return indexes;
+      if (!paymentId && orReceipt && payment.orReceipt !== orReceipt) return indexes;
+      indexes.push(index);
+      return indexes;
+    }, []);
+    if (pendingPaymentIndexes.length !== 1) {
+      return res.status(409).json({
+        message: pendingPaymentIndexes.length
+          ? 'The pending payment could not be uniquely identified'
+          : 'No pending payment was found for this installment',
+      });
+    }
+    const [paymentIndex] = pendingPaymentIndexes;
+
+    const payment = {
+      ...payments[paymentIndex],
+      status: 'Rejected',
+      orReceipt: '',
+      rejectedBy,
+      rejectionComment,
+      rejectedAt: new Date(),
+    };
+    const updatedPayments = payments.map((item, index) => (index === paymentIndex ? payment : item));
+    const rows = contract.paymentSchedule.rows.map((scheduleRow, index) => (
+      index === rowIndex ? { ...scheduleRow, payments: updatedPayments } : scheduleRow
+    ));
+    const updated = await Contract.findOneAndUpdate(
+      { _id: contract._id, status: 'activated', updatedAt: contract.updatedAt },
+      { $set: { 'paymentSchedule.rows': rows } },
+      { new: true, runValidators: true },
+    );
+    if (!updated) {
+      return res.status(409).json({ message: 'The contract changed while rejecting the payment; refresh and try again' });
     }
 
     return res.json({ contract: updated, payment });
@@ -1261,6 +1473,22 @@ router.patch('/:id/actions', async (req, res, next) => {
     } else if (action === 'approve' || action === 'reject') {
       const officerName = requiredText(details.officerName, 'Officer name');
       if (action === 'reject') requiredText(details.comment, 'Rejection reason');
+      if (action === 'approve') {
+        const currentContract = await Contract.findOne({
+          _id: req.params.id,
+          status: 'ceo_pending',
+        }).select('createdAt').lean();
+        if (!currentContract) {
+          return res.status(409).json({ message: 'This contract is no longer waiting for CEO approval' });
+        }
+        const dateError = validateContractActionDates({
+          action,
+          date: details.date,
+          time: details.time,
+          contract: currentContract,
+        });
+        if (dateError) return res.status(400).json({ message: dateError });
+      }
       updated = await Contract.findOneAndUpdate(
         { _id: req.params.id, status: 'ceo_pending' },
         {
@@ -1280,7 +1508,25 @@ router.patch('/:id/actions', async (req, res, next) => {
       );
     } else if (action === 'enrole') {
       const officerName = requiredText(details.officerName, 'Officer name');
-      const imei = requiredText(details.imei, 'IMEI');
+      const imeiInput = requiredText(details.imei, 'IMEI');
+      const imeiDigits = imeiInput.replace(/\s/g, '');
+      if (!/^[\d\s]+$/.test(imeiInput) || !/^\d{15}$/.test(imeiDigits)) {
+        return res.status(400).json({ message: 'IMEI must contain exactly 15 digits' });
+      }
+      const currentContract = await Contract.findOne({
+        _id: req.params.id,
+        status: 'ceo_approved',
+      }).select('approval').lean();
+      if (!currentContract) {
+        return res.status(409).json({ message: 'This contract is no longer waiting for device enrolment' });
+      }
+      const dateError = validateContractActionDates({
+        action,
+        date: details.date,
+        contract: currentContract,
+      });
+      if (dateError) return res.status(400).json({ message: dateError });
+      const imei = `${imeiDigits.slice(0, 2)} ${imeiDigits.slice(2, 8)} ${imeiDigits.slice(8, 14)} ${imeiDigits.slice(14)}`;
       updated = await Contract.findOneAndUpdate(
         { _id: req.params.id, status: 'ceo_approved' },
         {
@@ -1327,6 +1573,13 @@ router.patch('/:id/actions', async (req, res, next) => {
       if (!currentContract) {
         return res.status(409).json({ message: 'A device-enrolled contract is required before disbursement' });
       }
+      const dateError = validateContractActionDates({
+        action,
+        date: details.date,
+        time: details.time,
+        contract: currentContract,
+      });
+      if (dateError) return res.status(400).json({ message: dateError });
       const subBrand = await getSubBrandForContract(currentContract);
       const receiptSettings = getIdentifierSettings(subBrand, 'dvReceipt');
       if (!isConfiguredIdentifier(dvReceipt, receiptSettings)) {
@@ -1369,6 +1622,12 @@ router.patch('/:id/actions', async (req, res, next) => {
         { new: true, runValidators: true },
       );
     } else if (action === 'setSchedule') {
+      const overrideFields = ['amount', 'interestRate', 'principalInstallmentRate'];
+      const hasScheduleOverrides = overrideFields.some((field) => Object.prototype.hasOwnProperty.call(details, field));
+      if (hasScheduleOverrides && !req.isSuperAdmin) {
+        return res.status(403).json({ message: 'Only the SuperAdmin can override payment schedule amounts and rates' });
+      }
+
       const contract = await Contract.findOne({
         _id: req.params.id,
         status: 'pending_schedule',
@@ -1378,7 +1637,9 @@ router.patch('/:id/actions', async (req, res, next) => {
       }
 
       const amountText = String(contract.disbursement?.amount ?? '').replace(/[^0-9.-]/g, '');
-      const amount = parseScheduleNumber(amountText, 'Amount');
+      const amount = hasScheduleOverrides
+        ? parseScheduleNumber(details.amount, 'Amount')
+        : parseScheduleNumber(amountText, 'Amount');
       if (amount <= 0) {
         return res.status(400).json({ message: 'Amount must be greater than zero' });
       }
@@ -1397,8 +1658,12 @@ router.patch('/:id/actions', async (req, res, next) => {
       if (!['Day', 'Week', 'Month', 'Year'].includes(frequencyCode)) {
         return res.status(400).json({ message: 'Contract frequency must be Day, Week, Month, or Year' });
       }
-      const interestRate = parseScheduleNumber(contract.data?.interestRate, 'Interest Rate');
-      const principalInstallmentRate = parseScheduleNumber(contract.data?.principal, 'Principal Installment');
+      const interestRate = hasScheduleOverrides
+        ? parseScheduleNumber(details.interestRate, 'Interest Rate')
+        : parseScheduleNumber(contract.data?.interestRate, 'Interest Rate');
+      const principalInstallmentRate = hasScheduleOverrides
+        ? parseScheduleNumber(details.principalInstallmentRate, 'Principal Installment')
+        : parseScheduleNumber(contract.data?.principal, 'Principal Installment');
       if (!Array.isArray(details.rows) || details.rows.length !== termPeriods) {
         return res.status(400).json({ message: `Schedule must contain exactly ${termPeriods} ${frequencyCode} periods` });
       }
@@ -1479,6 +1744,52 @@ router.patch('/:id/actions', async (req, res, next) => {
         },
         { new: true, runValidators: true },
       );
+    } else if (action === 'editActivatedSchedule') {
+      if (!req.isSuperAdmin) {
+        return res.status(403).json({ message: 'Only the SuperAdmin can edit an activated payment schedule' });
+      }
+      const contract = await Contract.findOne({
+        _id: req.params.id,
+        status: 'activated',
+        'termination.status': { $ne: 'Pending Terminate' },
+      }).lean();
+      if (!contract?.paymentSchedule?.finalizedAt || !Array.isArray(contract.paymentSchedule.rows)) {
+        return res.status(409).json({ message: 'An activated payment schedule is required' });
+      }
+      const dailyPenaltyAmount = await getDailyPenaltyAmountForContract(contract);
+      const paymentSchedule = prepareActivatedScheduleEdit({
+        schedule: contract.paymentSchedule,
+        requestedRows: details.rows,
+        dailyPenaltyAmount,
+        getPenaltyDays: getInstallmentPenaltyDays,
+        isValidScheduleDate,
+      });
+      updated = await Contract.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          status: 'activated',
+          'termination.status': { $ne: 'Pending Terminate' },
+          updatedAt: contract.updatedAt,
+        },
+        {
+          $set: {
+            'paymentSchedule.amount': paymentSchedule.amount,
+            'paymentSchedule.totalPrincipal': paymentSchedule.totalPrincipal,
+            'paymentSchedule.totalInterest': paymentSchedule.totalInterest,
+            'paymentSchedule.totalPenalty': paymentSchedule.totalPenalty,
+            'paymentSchedule.totalPayment': paymentSchedule.totalPayment,
+            'paymentSchedule.totalDue': paymentSchedule.totalDue,
+            'paymentSchedule.totalPaid': paymentSchedule.totalPaid,
+            'paymentSchedule.firstDueDate': paymentSchedule.firstDueDate,
+            'paymentSchedule.lastDueDate': paymentSchedule.lastDueDate,
+            'paymentSchedule.rows': paymentSchedule.rows,
+          },
+        },
+        { new: true, runValidators: true },
+      );
+      if (!updated) {
+        return res.status(409).json({ message: 'The contract changed while saving; refresh and try again' });
+      }
     } else if (action === 'requestRedeem') {
       const redeemedBy = requiredText(details.redeemedBy, 'Redeem By');
       const contract = await Contract.findOne({ _id: req.params.id, status: 'activated' }).lean();
@@ -1594,18 +1905,101 @@ router.patch('/:id/actions', async (req, res, next) => {
         { new: true, runValidators: true },
       );
     } else if (action === 'finalizeTerminate') {
+      const currentContract = await Contract.findOne({
+        _id: req.params.id,
+        status: 'activated',
+        'termination.status': 'Pending Terminate',
+      }).select('contractNumber').lean();
+      if (!currentContract) {
+        return res.status(409).json({ message: 'Contract is not in the required stage for this action' });
+      }
+
+      const contractNumber = String(currentContract.contractNumber || '').trim().replace(/^TM-/i, '');
+      if (!contractNumber) {
+        return res.status(409).json({ message: 'A contract number is required to finalize termination' });
+      }
+
       updated = await Contract.findOneAndUpdate(
-        { _id: req.params.id, status: 'activated', 'termination.status': 'Pending Terminate' },
+        {
+          _id: req.params.id,
+          status: 'activated',
+          'termination.status': 'Pending Terminate',
+          contractNumber: currentContract.contractNumber,
+        },
         {
           $set: {
             status: 'terminated',
             deviceStatus: 'Unenrole',
+            contractNumber: `TM-${contractNumber}`,
             'termination.status': 'Terminated',
             'termination.unenroledAt': new Date(),
           },
         },
         { new: true, runValidators: true },
       );
+    } else if (action === 'killContract') {
+      const killedBy = requiredText(details.killedBy, 'Kill Contract By');
+      const comment = requiredText(details.comment, 'Comment');
+      const currentContract = await Contract.findOne({
+        _id: req.params.id,
+        status: 'terminated',
+        deviceStatus: 'Unenrole',
+      }).select('contractNumber data').lean();
+      if (!currentContract) {
+        return res.status(409).json({ message: 'Only terminated contracts with an unenroled device can be killed' });
+      }
+
+      const terminatedContractNumber = String(currentContract.contractNumber || '').trim();
+      const reusableContractNumber = terminatedContractNumber.replace(/^TM-/i, '');
+      const subBrand = await getSubBrandForContract(currentContract);
+      if (!subBrand) {
+        return res.status(409).json({ message: 'A configured Subbrand is required to release this Contract Number' });
+      }
+      getIdentifierSettings(subBrand, 'contract');
+      const match = reusableContractNumber.match(/(?:^|-)(\d+)$/);
+      const sequenceValue = match ? Number(match[1]) : NaN;
+      if (!Number.isSafeInteger(sequenceValue) || sequenceValue < 1) {
+        return res.status(409).json({ message: 'This Contract Number does not contain a valid sequence number and cannot be released' });
+      }
+
+      const duplicateNumber = await Contract.exists({
+        _id: { $ne: currentContract._id },
+        contractNumber: reusableContractNumber,
+        $or: [
+          { 'data.subBrandId': subBrand._id },
+          { 'data.subBrandId': String(subBrand._id) },
+          { 'data.subBrand': subBrand.name },
+        ],
+      });
+      if (duplicateNumber) {
+        return res.status(409).json({ message: 'This Contract Number is already assigned to another contract and cannot be released' });
+      }
+
+      updated = await Contract.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          status: 'terminated',
+          deviceStatus: 'Unenrole',
+          contractNumber: terminatedContractNumber,
+        },
+        {
+          $set: {
+            status: 'killed',
+            contractNumber: `KC-${reusableContractNumber}`,
+            killContract: {
+              killedBy,
+              comment,
+              killedAt: new Date(),
+              originalContractNumber: reusableContractNumber,
+              terminatedContractNumber,
+            },
+          },
+        },
+        { new: true, runValidators: true },
+      );
+      if (updated) {
+        await releaseSequenceValue(`contractNumber:${subBrand._id}`, sequenceValue, appConnection);
+      }
     } else if (action === 'comment') {
       const text = requiredText(details.comment, 'Comment');
       const validExpirationTypes = ['oneDay', 'custom', 'untilNext'];

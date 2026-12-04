@@ -10,21 +10,16 @@ test('registers Mongo-backed jobs with singleton schedules and bounded concurren
     every: async (...args) => schedules.push(args),
   };
   const handlers = {
-    syncLocations: async () => {},
     reconcileAdministrator: async () => {},
     runTelegramAlerts: async () => {},
   };
 
   await configureBackgroundJobs(agenda, handlers, {
-    addressSyncMs: 300_000,
     administratorReconcileMs: 30_000,
   });
 
-  assert.equal(definitions.get(JOBS.addressSync).handler, handlers.syncLocations);
-  assert.equal(definitions.get(JOBS.addressSync).options.concurrency, 1);
-  assert.equal(definitions.get(JOBS.addressSync).options.lockLimit, 1);
+  assert.equal(definitions.has(JOBS.addressSync), false);
   assert.deepEqual(schedules, [
-    [300_000, JOBS.addressSync],
     [30_000, JOBS.administratorReconcile, undefined, { skipImmediate: true }],
     ['*/1 * * * *', JOBS.telegramAlerts, undefined, { skipImmediate: true }],
   ]);

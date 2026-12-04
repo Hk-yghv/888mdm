@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { FaMobileAlt, FaHandHoldingUsd } from 'react-icons/fa';
+import { MdDeleteForever } from 'react-icons/md';
 
 import HorizontalTabPanel from '../../../components/HorizontalTabPanel';
 import TableUnenroleDevice from '../components/TableUnenroleDevice';
 import TableTermate from '../components/TableTermate';
+import TableKillContract from '../components/TableKillContract';
 import PaginationFooter from '../../../components/PaginationFooter';
 import { SubpageAccessDenied, useSubpageTabs } from '../../../../utils/pageTabPermissions';
 import ContractListFilterBar from '../../components/ContractListFilterBar';
@@ -12,7 +14,7 @@ import useContractListFilters from '../../hooks/useContractListFilters';
 const Terminate = () => {
     const { activeTab, setActiveTab, visibleTabs, canReadTab } = useSubpageTabs(
         '/contract/terminate/terminate_list',
-        ['terminate', 'unenrole'],
+        ['terminate', 'unenrole', 'kill'],
         'terminate',
     );
     const [currentPage, setCurrentPage] = useState(1);
@@ -27,11 +29,16 @@ const Terminate = () => {
         setCurrentPage(1);
     }, [activeTab]);
 
-    const [counts, setCounts] = useState({ pendingTerminate: 0, unenrole: 0 });
+    const [counts, setCounts] = useState({ pendingTerminate: 0, unenrole: 0, kill: 0 });
     const pendingTerminateCount = counts.pendingTerminate;
     const unenroleCount = counts.unenrole;
-    const currentTotal = activeTab === 'terminate' ? pendingTerminateCount : unenroleCount;
-    const currentTabLabel = activeTab === 'terminate' ? 'Pending Terminate' : 'Unenrole Device';
+    const killContractCount = counts.kill;
+    const currentTotal = activeTab === 'terminate'
+        ? pendingTerminateCount
+        : activeTab === 'unenrole' ? unenroleCount : killContractCount;
+    const currentTabLabel = activeTab === 'terminate'
+        ? 'Pending Terminate'
+        : activeTab === 'unenrole' ? 'Unenrole Device' : 'Kill Contract';
 
     useEffect(() => {
         const pageCount = Math.max(1, Math.ceil(currentTotal / itemsPerPage));
@@ -55,7 +62,7 @@ const Terminate = () => {
                     </div>
                 </header>
 
-                {/* ============ Sub Tabs: Pending Terminate & Unenrole Device ============ */}
+                {/* ============ Sub Tabs: Pending Terminate, Unenrole Device & Kill Contract ============ */}
                 <div className='flex items-center gap-2 mt-4 border-b border-gray-200 select-none shrink-0'>
                     {/* Tab 1: Pending Terminate */}
                     <button
@@ -86,6 +93,18 @@ const Terminate = () => {
                         <span className='text-[11pt]'>Unenrole Device</span>
 
                     </button>
+                    <button
+                        hidden={!canReadTab('kill')}
+                        type='button'
+                        onClick={() => setActiveTab('kill')}
+                        className={`flex items-center gap-2 px-5 py-2.5 font-semibold text-xs tracking-wide transition border-b-2 cursor-pointer ${activeTab === 'kill'
+                            ? 'border-blue-950 text-blue-950 font-bold bg-white rounded-t-[5px]'
+                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                            }`}
+                    >
+                        <MdDeleteForever className={`text-base ${activeTab === 'kill' ? 'text-blue-950' : 'text-gray-400'}`} />
+                        <span className='text-[11pt]'>Kill Contract</span>
+                    </button>
                 </div>
 
                 {/* ============ Table Content Area ============ */}
@@ -96,8 +115,10 @@ const Terminate = () => {
                 >
                     {activeTab === 'terminate' ? (
                         <TableTermate onCountChange={(count) => setCounts((current) => ({ ...current, pendingTerminate: count }))} currentPage={currentPage} itemsPerPage={itemsPerPage} query={query} />
-                    ) : (
+                    ) : activeTab === 'unenrole' ? (
                         <TableUnenroleDevice onCountChange={(count) => setCounts((current) => ({ ...current, unenrole: count }))} currentPage={currentPage} itemsPerPage={itemsPerPage} query={query} />
+                    ) : (
+                        <TableKillContract onCountChange={(count) => setCounts((current) => ({ ...current, kill: count }))} currentPage={currentPage} itemsPerPage={itemsPerPage} query={query} />
                     )}
                 </HorizontalTabPanel>
 

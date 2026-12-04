@@ -5,6 +5,7 @@ import {
     getActivatedSubBrandKey,
     getLastSevenDaysRange,
     getLocalDateKey,
+    getRequestedTerms,
     isActivatedReportContract,
     summarizeActivatedContracts,
 } from './activatedReportUtils.js';
@@ -80,7 +81,14 @@ test('filters by activation date and Subbrand', () => {
     }).map(({ _id }) => _id), ['cambodia-midnight']);
 });
 
-test('builds a seven-calendar-day default date range including today', () => {
+test('filters activation contracts by Requested Term and lists available terms', () => {
+    assert.deepEqual(filterActivatedContracts(contracts, {
+        requestedTerm: '6 Months',
+    }).map(({ _id }) => _id), ['active', 'redeemed']);
+    assert.deepEqual(getRequestedTerms(contracts), ['6 Months', '12 Months']);
+});
+
+test('keeps the existing seven-calendar-day default date range', () => {
     const range = getLastSevenDaysRange(new Date('2026-01-03T12:00:00.000Z'));
 
     assert.equal(range.fromDate, '2025-12-28');

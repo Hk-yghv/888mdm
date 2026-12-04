@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import useContractList from '../../hooks/useContractList';
 import ContractActionsMenu from '../../components/ContractActionsMenu';
 import StatusBadge from '../../components/StatusBadge';
@@ -86,7 +87,7 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                                 <td className='py-2 px-2 text-center'>{rowCount - ((currentPage - 1) * itemsPerPage + index)}</td>
                                 <td className='py-2 px-2 text-center'><StatusBadge value={item.status === 'pending_unenrole' ? 'Pending' : 'Redeem'} /></td>
                                 <td className='py-2 px-2 text-center'><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
-                                <td className='py-2 px-2'>{data.nameEn || data.nameKh || '—'}</td>
+                                <td className='py-2 px-2'>{data.nameEn || '—'} - {data.nameKh || '—'}</td>
                                 <td className='py-2 px-2'>{item.createBy || '—'}</td>
                                 <td className='py-2 px-2'>{item.redemption?.redeemedBy || '—'}</td>
                                 <td className='py-2 px-2'>{item.redemption?.unenroledBy || '—'}</td>
@@ -105,7 +106,7 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                 </tbody>
             </table>
             {selectedContract && (
-                <div className='fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4'>
+                createPortal(<div className='fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4'>
                     <section
                         role='dialog'
                         aria-modal='true'
@@ -171,7 +172,7 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                             </div>
                         </form>
                     </section>
-                </div>
+                </div>, document.body)
             )}
         </>
     );

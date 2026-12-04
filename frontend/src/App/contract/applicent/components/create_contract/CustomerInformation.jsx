@@ -37,7 +37,7 @@ const filterKhmerName = (value) => Array.from(value)
     .filter((character) => /\s/.test(character) || isKhmerNameCharacter(character))
     .join('');
 
-const CustomerInformation = ({ formData, updateFormData, customerIdLoading }) => {
+const CustomerInformation = ({ formData, updateFormData, customerIdLoading, readOnlyBrand = false }) => {
     const isKhmerNameComposing = useRef(false);
     const [brands, setBrands] = useState([]);
     const [subBrands, setSubBrands] = useState([]);
@@ -95,6 +95,13 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading }) =>
             : []),
         ...idTypes.map((idType) => ({ value: idType._id, label: idType.name })),
     ];
+
+    useEffect(() => {
+        const fields = {};
+        if (!formData.brandId && matchedBrand?._id) fields.brandId = matchedBrand._id;
+        if (!formData.subBrandId && matchedSubBrand?._id) fields.subBrandId = matchedSubBrand._id;
+        if (Object.keys(fields).length) updateFormData(fields);
+    }, [formData.brandId, formData.subBrandId, matchedBrand?._id, matchedSubBrand?._id, updateFormData]);
 
     const handlePhoneChange = (index, value) => {
         const updated = [...formData.phones];
@@ -183,7 +190,7 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading }) =>
                                 })),
                             ]}
                             placeholder="Select Brand"
-                            disabled={Boolean(brandLoadError)}
+                            disabled={readOnlyBrand || Boolean(brandLoadError)}
                         />
                     </div>
 
@@ -215,7 +222,7 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading }) =>
                                 })),
                             ]}
                             placeholder="Select Subbrand"
-                            disabled={Boolean(brandLoadError) || !selectedBrandValue}
+                            disabled={readOnlyBrand || Boolean(brandLoadError) || !selectedBrandValue}
                         />
                     </div>
                 </div>

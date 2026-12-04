@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { applyContractAction } from '../../../../services/contracts';
 import useContractList from '../../hooks/useContractList';
 import ContractActionsMenu from '../../components/ContractActionsMenu';
@@ -204,7 +205,7 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
             </table>
 
             {editing && (
-                <div className='fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4'>
+                createPortal(<div className='fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4'>
                     <form onSubmit={saveEdit} role='dialog' aria-modal='true' aria-labelledby='edit-comment-title' className='w-full max-w-lg rounded-lg bg-white p-5 shadow-xl'>
                         <h2 id='edit-comment-title' className='text-lg font-bold text-gray-800'>Edit Comment</h2>
                         <p className='mt-1 text-sm text-gray-600'>
@@ -225,11 +226,11 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
                             </button>
                         </div>
                     </form>
-                </div>
+                </div>, document.body)
             )}
 
             {historyContract && (
-                <div className='fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4' onMouseDown={(event) => {
+                createPortal(<div className='fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4' onMouseDown={(event) => {
                     if (event.target === event.currentTarget) setHistoryContract(null);
                 }}>
                     <section role='dialog' aria-modal='true' aria-labelledby='comment-history-title' className='flex max-h-[85vh] w-full max-w-4xl flex-col rounded-lg bg-white shadow-xl'>
@@ -278,7 +279,7 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
                             </table>
                         </div>
                     </section>
-                </div>
+                </div>, document.body)
             )}
         </>
     );

@@ -55,11 +55,11 @@ const toIsoDate = (value) => {
 
 const getLatestPayment = (row) => {
     const payments = Array.isArray(row.payments) ? row.payments : [];
-    return payments.filter((payment) => payment.kind !== 'penalty').pop() || null;
+    return payments.filter((payment) => payment.status !== 'Rejected' && payment.kind !== 'penalty').pop() || null;
 };
 
 function InstallmentStatus({ value }) {
-    const color = value === 'Paid'
+    const color = value === 'Paid' || value === 'Paid off'
         ? 'bg-green-500'
         : value === 'Overdue'
             ? 'bg-red-500'
@@ -124,7 +124,7 @@ export default function RepaymentSchedule({
     const customerName = data.nameEn || data.nameKh || '—';
     const selectedInstallment = installments.find((item) => item.installment === activeForm?.month);
     const penaltyHistory = installments.flatMap((item) => (item.row.payments || [])
-        .filter((payment) => payment.kind === 'penalty')
+        .filter((payment) => payment.kind === 'penalty' && payment.status !== 'Rejected')
         .map((payment) => ({ ...payment, installment: item.installment })))
         .sort((left, right) => new Date(right.recordedAt || right.date) - new Date(left.recordedAt || left.date));
     const periodInterest = Number(schedule.rows?.[0]?.interest);
@@ -143,23 +143,46 @@ export default function RepaymentSchedule({
         ? Math.max(0, selectedInstallment.penaltyDays - (Number.isInteger(waivedDaysNumber) ? waivedDaysNumber : 0))
         : 0;
 
+    const paidOffMonth = useMemo(() => {
+        const months = installments.flatMap((item) => (item.row.payments || [])
+            .filter((payment) => (
+                payment.kind === 'payoff'
+                && (payment.status === 'Paid' || payment.status === 'Paid off')
+            ))
+            .flatMap((payment) => {
+                const allocatedMonths = Array.isArray(payment.allocations)
+                    ? payment.allocations.map((allocation) => Number(allocation.month)).filter(Number.isFinite)
+                    : [];
+                return allocatedMonths.length ? allocatedMonths : [Number(item.installment)];
+            }));
+        return months.length ? Math.min(...months) : null;
+    }, [installments]);
+
     const tableRows = useMemo(() => installments.map((item) => {
         const latestPayment = getLatestPayment(item.row);
         const pending = (item.row.payments || []).some((payment) => payment.status === 'Pending Paid');
-        const status = pending
-            ? 'Pending Paid'
-            : item.remainingDue <= 0.005
-                ? 'Paid'
-                : item.lateDays > 0
-                    ? 'Overdue'
-                    : item.daysFromDue === 0
-                        ? 'Due Today'
-                        : 'Upcoming';
+        let status;
+        if (paidOffMonth !== null && item.installment > paidOffMonth) {
+            status = '';
+        } else if (latestPayment?.kind === 'payoff' && (latestPayment.status === 'Paid' || latestPayment.status === 'Paid off')) {
+            status = 'Paid off';
+        } else if (pending) {
+            status = 'Pending Paid';
+        } else if (item.remainingDue <= 0.005) {
+            status = 'Paid';
+        } else if (item.lateDays > 0) {
+            status = 'Overdue';
+        } else if (item.daysFromDue === 0) {
+            status = 'Due Today';
+        } else {
+            status = 'Upcoming';
+        }
         return { ...item, latestPayment, pending, status };
-    }), [installments]);
+    }), [installments, paidOffMonth]);
     const nextUnpaidInstallment = tableRows.find((item) => item.remainingDue > 0.005);
     const payoffAmount = tableRows.reduce((total, item) => total + item.remainingDue, 0);
-    const canRequestRedeem = tableRows.length > 0
+    const canRequestRedeem = contract.status === 'activated'
+        && tableRows.length > 0
         && !tableRows.some((item) => item.pending)
         && tableRows.every((item) => item.remainingDue <= 0.005);
 
@@ -506,7 +529,7 @@ export default function RepaymentSchedule({
                                             <td className="px-2 py-2">{payment?.submittedBy || '—'}</td>
                                             <td className="px-2 py-2">{payment?.checkedBy || '—'}</td>
                                             <td className="px-2 py-2">{formatDateTime(payment?.checkedDate || payment?.checkedAt, payment?.checkedTime)}</td>
-                                            <td className="px-2 py-2"><InstallmentStatus value={item.status} /></td>
+                                            <td className="px-2 py-2">{item.status && <InstallmentStatus value={item.status} />}</td>
                                             <td className="px-2 py-2">
                                                 <div className="flex items-center justify-center gap-1">
                                                     {canPay && (

@@ -3,7 +3,7 @@
 1. Copy `.env.example` to `.env` with `Copy-Item .env.example .env`.
 2. Configure three MongoDB databases: `MONGODB_URI` for Brand, Subbrand, Role, Name, Product, Lost Mode, and Telegram Bot settings; `MONGODB_APP_URI` for Contracts, Calculate Schedules, Team Members, Day Offs, installments/payments, and alert deliveries; and `MONGODB_ADDRESS_URI` for locations. They may share one MongoDB server or Atlas cluster, but each URI must name a different database. URL-encode special characters in passwords.
 3. Before starting the updated backend, stop the old backend and run `npm run migrate:split` from this directory. The script reads existing records from `MONGODB_URI`, leaves settings collections in place, and copies application collections into `MONGODB_APP_URI`, retaining ObjectIds and sequence counters. It is safe to rerun: existing destination records are not overwritten, and the source database is never modified or deleted. Keep a database backup before migration.
-4. The backend uses the Firebase Web App configuration in `src/server.js` to read the existing Firestore `locations` collection, matching the current web app (no service-account key is needed). Firestore security rules must allow that read. A MongoDB-backed Agenda worker upserts locations when scheduled and every `ADDRESS_SYNC_INTERVAL_MS` milliseconds (5 minutes by default). Existing MongoDB location documents are retained if a document is later removed from Firebase.
+4. The backend uses the Firebase Web App configuration in `src/server.js` to read the existing Firestore `locations` collection, matching the current web app (no service-account key is needed). Firestore security rules must allow that read. Only the SuperAdmin can start a manual address sync from the button in the application header. The sync reports progress, upserts new or changed locations, and leaves unchanged records and MongoDB locations removed from Firebase untouched.
 5. From this directory, run `npm install`, then `npm start` (or `npm run dev`).
 6. Configure `frontend/.env` with `VITE_API_URL=http://localhost:5000/api`.
 7. Start the frontend with `npm run dev` from `frontend`.
@@ -26,7 +26,7 @@ Templates are read from Code Alert/Send Description and support `{name_km}`, `{n
 
 The API persists contract drafts and workflow updates in MongoDB. Save creates an Applicant record. Submit moves it to pending CEO approval; approval makes it available in the CEO and device-enrolment lists. Enrolment makes it available to accounting, and disbursement moves it to Activated.
 
-The SuperAdmin Account form can create Accounts in any Brand and edit non-SuperAdmin Accounts across Brands, including changing their Brand. Its Role, Subbrand, and Telegram Bot choices are loaded across Brands, while the selected options must all belong to the chosen Brand. Changing an Account's Brand or access settings invalidates existing sessions for that Account.
+The SuperAdmin Account form can create Accounts in any Brand and edit non-SuperAdmin Accounts across Brands, including changing their Brand. Its Role, Subbrand, and Telegram Bot choices are loaded across Brands, while the selected options must all belong to the chosen Brand. Changing an Account's Brand or access settings invalidates existing sessions for that Account. The SuperAdmin can also assign one Name setting to multiple Brands; normal Accounts see that Name only when their Brand is assigned to it.
 
 ## Database performance and workers
 

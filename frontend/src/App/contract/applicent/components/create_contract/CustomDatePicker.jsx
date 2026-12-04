@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { FaCalendarAlt, FaChevronLeft, FaChevronRight, FaTimes } from 'react-icons/fa';
 
 const MONTH_NAMES = [
@@ -8,11 +9,24 @@ const MONTH_NAMES = [
 
 const DAYS_OF_WEEK = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
+const parseMinDateParts = (value) => {
+    if (value instanceof Date && !Number.isNaN(value.getTime())) {
+        return { year: value.getFullYear(), month: value.getMonth(), day: value.getDate() };
+    }
+    const text = String(value || '').trim();
+    const dmy = text.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+    const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (dmy) return { year: Number(dmy[3]), month: Number(dmy[2]) - 1, day: Number(dmy[1]) };
+    if (iso) return { year: Number(iso[1]), month: Number(iso[2]) - 1, day: Number(iso[3]) };
+    return null;
+};
+
 const CustomDatePicker = ({
     value,
     onChange,
     placeholder = "DD-MM-YYYY",
     valueFormat = 'dmy',
+    minDate = '',
     disabled = false,
     className = '',
     ariaLabel = 'Choose date',
@@ -39,6 +53,7 @@ const CustomDatePicker = ({
     };
 
     const parsed = parseDateValue();
+    const minimumDate = parseMinDateParts(minDate);
     const displayValue = parsed
         ? `${String(parsed.day).padStart(2, '0')}-${String(parsed.month + 1).padStart(2, '0')}-${parsed.year}`
         : value;
@@ -50,6 +65,30 @@ const CustomDatePicker = ({
     const [yearBase, setYearBase] = useState(Math.floor((parsed ? parsed.year : today.getFullYear()) / 12) * 12);
 
     const dropdownRef = useRef(null);
+    const calendarRef = useRef(null);
+    const [popupStyle, setPopupStyle] = useState({});
+
+    const updatePopupPosition = () => {
+        const trigger = dropdownRef.current;
+        if (!trigger) return;
+        const rect = trigger.getBoundingClientRect();
+        const popupWidth = 304;
+        const popupHeight = 360;
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const spaceAbove = rect.top;
+        const shouldOpenUpwards = spaceBelow < popupHeight && spaceAbove > spaceBelow;
+        const viewportWidth = document.documentElement.clientWidth;
+        const preferredTop = shouldOpenUpwards
+            ? rect.top - popupHeight - 6
+            : rect.bottom + 6;
+        setOpenUpwards(shouldOpenUpwards);
+        setPopupStyle({
+            position: 'fixed',
+            left: Math.max(8, Math.min(rect.left, viewportWidth - popupWidth - 8)),
+            top: Math.max(8, Math.min(preferredTop, window.innerHeight - popupHeight - 8)),
+            zIndex: 140,
+        });
+    };
 
     // Sync state when open
     useEffect(() => {
@@ -58,24 +97,20 @@ const CustomDatePicker = ({
             return undefined;
         }
         if (isOpen) {
-            if (dropdownRef.current) {
-                const rect = dropdownRef.current.getBoundingClientRect();
-                const spaceBelow = window.innerHeight - rect.bottom;
-                const spaceAbove = rect.top;
-                setOpenUpwards(spaceBelow < 320 && spaceAbove > spaceBelow);
-            }
             setIsRendered(true);
             setIsClosing(false);
             const p = parseDateValue();
-            if (p) {
-                setCurrentMonth(p.month);
-                setCurrentYear(p.year);
-                setYearBase(Math.floor(p.year / 12) * 12);
-            } else {
-                setCurrentMonth(today.getMonth());
-                setCurrentYear(today.getFullYear());
-                setYearBase(Math.floor(today.getFullYear() / 12) * 12);
-            }
+            const selectedParts = p || { day: today.getDate(), month: today.getMonth(), year: today.getFullYear() };
+            const selectedIsBeforeMinimum = minimumDate
+                && (selectedParts.year < minimumDate.year
+                    || (selectedParts.year === minimumDate.year && selectedParts.month < minimumDate.month)
+                    || (selectedParts.year === minimumDate.year && selectedParts.month === minimumDate.month
+                        && selectedParts.day < minimumDate.day));
+            const initialMonth = selectedIsBeforeMinimum ? minimumDate.month : selectedParts.month;
+            const initialYear = selectedIsBeforeMinimum ? minimumDate.year : selectedParts.year;
+            setCurrentMonth(initialMonth);
+            setCurrentYear(initialYear);
+            setYearBase(Math.floor(initialYear / 12) * 12);
         } else if (isRendered) {
             setIsClosing(true);
             const timer = setTimeout(() => {
@@ -85,12 +120,26 @@ const CustomDatePicker = ({
             }, 160);
             return () => clearTimeout(timer);
         }
-    }, [isOpen, isRendered, disabled, value, valueFormat]);
+    }, [isOpen, isRendered, disabled, value, valueFormat, minDate]);
+
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        const reposition = () => updatePopupPosition();
+        reposition();
+        window.addEventListener('resize', reposition);
+        window.addEventListener('scroll', reposition, true);
+        return () => {
+            window.removeEventListener('resize', reposition);
+            window.removeEventListener('scroll', reposition, true);
+        };
+    }, [isOpen]);
 
     // Close on click outside
     useEffect(() => {
         const handleClickOutside = (event) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+            const isTrigger = dropdownRef.current?.contains(event.target);
+            const isCalendar = calendarRef.current?.contains(event.target);
+            if (!isTrigger && !isCalendar) {
                 setIsOpen(false);
             }
         };
@@ -175,12 +224,13 @@ const CustomDatePicker = ({
             </div>
 
             {/* Custom Calendar Dropdown Popup */}
-            {isRendered && (
+            {isRendered && createPortal(
                 <div
-                    className={`absolute left-0 z-50 w-76 bg-white rounded-xl shadow-xl border border-gray-200 p-4 ${
-                        openUpwards ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-                    } ${isClosing ? 'animate-popup-out' : 'animate-popup'}`}
-                    style={{ transformOrigin: openUpwards ? 'bottom left' : 'top left' }}
+                    ref={calendarRef}
+                    className={`w-76 rounded-xl border border-gray-200 bg-white p-4 shadow-xl ${
+                        isClosing ? 'animate-popup-out' : 'animate-popup'
+                    }`}
+                    style={{ ...popupStyle, transformOrigin: openUpwards ? 'bottom left' : 'top left' }}
                 >
                     {/* Header Navigation */}
                     {viewMode === 'days' && (
@@ -384,16 +434,22 @@ const CustomDatePicker = ({
                                         parsed.day === day &&
                                         parsed.month === currentMonth &&
                                         parsed.year === currentYear;
+                                    const isBeforeMinimum = minimumDate
+                                        && (currentYear < minimumDate.year
+                                            || (currentYear === minimumDate.year && currentMonth < minimumDate.month)
+                                            || (currentYear === minimumDate.year && currentMonth === minimumDate.month
+                                                && day < minimumDate.day));
 
                                     return (
                                         <button
                                             key={`cur-${day}`}
                                             type="button"
                                             onClick={() => handleDateClick(day)}
-                                            className={`h-7.5 flex items-center justify-center text-xs rounded-lg transition-colors cursor-pointer select-none ${
+                                            disabled={Boolean(isBeforeMinimum)}
+                                            className={`h-7.5 flex items-center justify-center text-xs rounded-lg transition-colors select-none disabled:cursor-not-allowed disabled:text-gray-300 ${
                                                 isSelected
                                                     ? 'bg-blue-600 text-white font-bold shadow-sm'
-                                                    : 'hover:bg-blue-50 text-gray-700'
+                                                    : isBeforeMinimum ? 'text-gray-300' : 'cursor-pointer hover:bg-blue-50 text-gray-700'
                                             }`}
                                         >
                                             {day}
@@ -417,13 +473,19 @@ const CustomDatePicker = ({
                     <div className="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between">
                         <button
                             type="button"
+                            disabled={Boolean(minimumDate && (
+                                today.getFullYear() < minimumDate.year
+                                || (today.getFullYear() === minimumDate.year && today.getMonth() < minimumDate.month)
+                                || (today.getFullYear() === minimumDate.year && today.getMonth() === minimumDate.month
+                                    && today.getDate() < minimumDate.day)
+                            ))}
                             onClick={() => {
                                 const now = new Date();
                                 const dateStr = formatDateValue(now.getDate(), now.getMonth(), now.getFullYear());
                                 onChange(dateStr);
                                 setIsOpen(false);
                             }}
-                            className="text-xs text-blue-600 hover:text-blue-800 font-semibold px-2 py-0.5 rounded cursor-pointer transition hover:bg-blue-50"
+                            className="text-xs text-blue-600 hover:text-blue-800 font-semibold px-2 py-0.5 rounded cursor-pointer transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                             Today
                         </button>
@@ -435,7 +497,8 @@ const CustomDatePicker = ({
                             Close
                         </button>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
     );

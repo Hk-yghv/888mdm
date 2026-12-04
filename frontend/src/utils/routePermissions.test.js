@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { canReadRoute, firstReadableRoute, hasConfiguredPermissions } from './routePermissions.js';
+import {
+    canReadRoute,
+    firstReadableRoute,
+    hasConfiguredPermissions,
+    resolveDefaultRoute,
+} from './routePermissions.js';
 import {
     canPerformPageAction,
     getPagePermissionActions,
@@ -35,6 +40,51 @@ test('matches dynamic route patterns and finds the first readable fallback', () 
 
     assert.equal(canReadRoute('/contract/activate/payment_schedule/123', permissions), true);
     assert.equal(firstReadableRoute(permissions, ['/dashboard', '/team/member/list']), '/team/member/list');
+});
+
+test('inherits create-form access and actions from its configured parent page', () => {
+    const applicantRoute = '/contract/applicant/applicant_list';
+    const createRoute = '/contract/applicant/applicant_create';
+    const permissions = {
+        [applicantRoute]: { read: true, create: true, submit: true },
+    };
+
+    assert.equal(canReadRoute(createRoute, permissions), true);
+    assert.equal(canPerformPageAction(createRoute, 'create', permissions), true);
+    assert.equal(canPerformPageAction(createRoute, 'submit', permissions), true);
+    assert.equal(canReadRoute(createRoute, { [applicantRoute]: { read: true } }), false);
+});
+
+test('inherits Payment Schedule route access only from its Activated action', () => {
+    const activateRoute = '/contract/activate/activate_list';
+    const paymentScheduleRoute = '/contract/activate/payment_schedule/123';
+    const installmentRoute = '/installment/installment/installment_list';
+
+    assert.equal(canReadRoute(paymentScheduleRoute, {
+        [activateRoute]: { read: true, payment_schedule: true },
+    }), true);
+    assert.equal(canReadRoute(paymentScheduleRoute, {
+        [activateRoute]: { read: true, payment_schedule: false },
+    }), false);
+    assert.equal(canReadRoute(paymentScheduleRoute, {
+        [installmentRoute]: { read: true },
+        [getSubpagePermissionKey(installmentRoute, 'all')]: {
+            read: true,
+            payment_schedule: true,
+        },
+    }), true);
+});
+
+test('uses a permitted configured default page and falls back when it is unavailable', () => {
+    const routes = ['/dashboard', '/customer'];
+    const permissions = {
+        '/dashboard': { read: true },
+        '/customer': { read: true },
+    };
+
+    assert.equal(resolveDefaultRoute('/customer', permissions, routes), '/customer');
+    assert.equal(resolveDefaultRoute('/restricted', permissions, routes), '/dashboard');
+    assert.equal(resolveDefaultRoute('', {}, routes), '');
 });
 
 test('preserves all tabs until a tab permission is explicitly configured', () => {

@@ -300,7 +300,6 @@
 
     .route-page--incoming {
         z-index: 2;
-        pointer-events: none;
     }
 
     .horizontal-tab-panel-viewport {

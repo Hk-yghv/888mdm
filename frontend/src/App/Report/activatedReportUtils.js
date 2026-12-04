@@ -49,12 +49,19 @@ export function getLastSevenDaysRange(now = new Date()) {
     };
 }
 
-export function filterActivatedContracts(contracts, { fromDate, toDate, status, subBrand }) {
+export function filterActivatedContracts(contracts, {
+    fromDate,
+    toDate,
+    status,
+    subBrand,
+    requestedTerm,
+} = {}) {
     return contracts.filter((contract) => {
         if (!isActivatedReportContract(contract)) return false;
         if (status === 'activated' && !ACTIVATED_STATUSES.has(contract.status)) return false;
         if (status === 'redeemed' && !REDEEM_STATUSES.has(contract.status)) return false;
         if (subBrand && getActivatedSubBrandKey(contract) !== subBrand) return false;
+        if (requestedTerm && getRequestedTerm(contract) !== requestedTerm) return false;
 
         if (fromDate || toDate) {
             const activationDate = getLocalDateKey(contract.paymentSchedule.finalizedAt);
@@ -72,9 +79,20 @@ function getRequestedLoanAmount(contract) {
     return Number.isFinite(amount) ? amount : 0;
 }
 
-function getRequestedTerm(contract) {
+export function getRequestedTerm(contract) {
     const data = contract?.data || {};
     return String(data.term || data.termPeriods || contract?.paymentSchedule?.termMonths || '—');
+}
+
+export function getRequestedTerms(contracts) {
+    return [...new Set(contracts
+        .filter(isActivatedReportContract)
+        .map(getRequestedTerm))]
+        .sort((left, right) => {
+            if (left === '—') return right === '—' ? 0 : 1;
+            if (right === '—') return -1;
+            return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' });
+        });
 }
 
 function getActivatedMonth(contract) {

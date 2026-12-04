@@ -19,10 +19,11 @@ const Approval_list = () => {
     );
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage, setItemsPerPage] = useState(10);
-    const { query, search, setSearch, handleDateFilter } = useContractListFilters(
+    const { query, search, setSearch, handleDateFilter, initialRange } = useContractListFilters(
         currentPage,
         itemsPerPage,
         setCurrentPage,
+        { defaultToday: true, dateField: 'registrationDate' },
     );
 
     useEffect(() => {
@@ -68,7 +69,7 @@ const Approval_list = () => {
                     </div>
 
                     <div className='flex items-center gap-4'>
-                        <ContractListFilterBar search={search} onSearchChange={setSearch} onDateFilter={handleDateFilter} />
+                        <ContractListFilterBar search={search} onSearchChange={setSearch} onDateFilter={handleDateFilter} initialRange={initialRange} />
                     </div>
                 </header>
 

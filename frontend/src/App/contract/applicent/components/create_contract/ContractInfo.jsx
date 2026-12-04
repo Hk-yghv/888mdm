@@ -29,7 +29,9 @@ const ContractInfo = ({ formData, updateFormData }) => {
 
     useEffect(() => {
         let current = true;
-        listProductSettings()
+        setSettingsLoading(true);
+        setSettingsError('');
+        listProductSettings('', { brandId: formData.brandId })
             .then((rows) => {
                 if (current) setSettings(rows);
             })
@@ -40,7 +42,7 @@ const ContractInfo = ({ formData, updateFormData }) => {
                 if (current) setSettingsLoading(false);
             });
         return () => { current = false; };
-    }, []);
+    }, [formData.brandId]);
 
     const products = settings.filter((setting) => setting.settingType === 'Product');
     const selectedProduct = products.find((product) => (
@@ -318,7 +320,7 @@ const ContractInfo = ({ formData, updateFormData }) => {
                             onChange={handleTermChange}
                             options={termOptions}
                             placeholder="Select Term"
-                            disabled={!termOptions.length}
+                            disabled={settingsLoading || Boolean(settingsError) || !termOptions.length}
                         />
                     </div>
                 )}

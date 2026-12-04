@@ -1,11 +1,45 @@
 import formatContractNumber from '../../../contract/utils/formatContractNumber.js';
 
+function getPayoffAmounts(contract, payment) {
+    const rows = contract?.paymentSchedule?.rows;
+    if (!Array.isArray(rows) || !Array.isArray(payment.allocations) || !payment.allocations.length) return null;
+
+    const allocatedRows = payment.allocations.map((allocation) => {
+        const rowIndex = rows.findIndex((scheduleRow, index) => (
+            Number(scheduleRow.month || index + 1) === Number(allocation.month)
+        ));
+        return rowIndex < 0 ? null : { row: rows[rowIndex], allocation };
+    }).filter(Boolean);
+    if (!allocatedRows.length) return null;
+
+    return allocatedRows.reduce((totals, { row, allocation }) => {
+        const principal = Number(row.principal) || 0;
+        const interest = Number(row.interest) || 0;
+        const scheduledBase = principal + interest;
+        const customerPaid = Number(row.customerPaid) || 0;
+        const allocatedAmount = Number(allocation.amount) || 0;
+        const customerPaidBeforePayoff = payment.status === 'Paid' || payment.status === 'Paid off'
+            ? Math.max(0, customerPaid - allocatedAmount)
+            : customerPaid;
+        const outstandingBase = Math.max(0, scheduledBase - customerPaidBeforePayoff);
+        const allocatedBase = Math.min(outstandingBase, allocatedAmount);
+        const baseRatio = scheduledBase > 0 ? allocatedBase / scheduledBase : 0;
+
+        totals.principal += principal * baseRatio;
+        totals.interest += interest * baseRatio;
+        totals.penalty += Math.max(0, allocatedAmount - allocatedBase);
+        return totals;
+    }, { principal: 0, interest: 0, penalty: 0 });
+}
+
 export function getReceiptAmounts(receipt) {
-    const { row = {}, payment = {} } = receipt || {};
+    const { contract = {}, row = {}, payment = {} } = receipt || {};
     const isPenalty = payment.kind === 'penalty';
-    const principal = isPenalty ? 0 : Number(row.principal) || 0;
-    const interest = isPenalty ? 0 : Number(row.interest) || 0;
-    const penalty = Number(payment.penaltyAmount) || (isPenalty ? Number(payment.paymentAmount) || 0 : 0);
+    const payoffAmounts = payment.kind === 'payoff' ? getPayoffAmounts(contract, payment) : null;
+    const principal = isPenalty ? 0 : (payoffAmounts?.principal ?? (Number(row.principal) || 0));
+    const interest = isPenalty ? 0 : (payoffAmounts?.interest ?? (Number(row.interest) || 0));
+    const penalty = Number(payment.penaltyAmount)
+        || (isPenalty ? Number(payment.paymentAmount) || 0 : payoffAmounts?.penalty || 0);
     const other = Number(payment.otherAmount ?? payment.other) || 0;
     return { principal, interest, penalty, other, total: Number(payment.paymentAmount) || 0 };
 }

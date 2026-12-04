@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { FaEdit, FaPlus, FaSearch, FaTrash, FaSave, FaTimes } from 'react-icons/fa';
 import { MdKeyboardArrowLeft, MdKeyboardArrowRight } from 'react-icons/md';
 import { listBrands } from '../../../../services/brands';
 import { createName, deleteName, listNames, updateName } from '../../../../services/names';
 import CustomSelect from '../../../contract/applicent/components/create_contract/CustomSelect';
-import { usePageActionPermissions } from '../../../../utils/pageTabPermissions';
-import { filterCurrentBrandRecords, getCurrentBrandId, isCurrentBrandRecord } from '../../../../utils/currentBrand';
+import { PagePermissionsContext, usePageActionPermissions } from '../../../../utils/pageTabPermissions';
+import { filterCurrentBrandRecords, getCurrentBrandId } from '../../../../utils/currentBrand';
 
 const EMPTY_FORM = {
-    brandId: '',
+    brandIds: [],
     name: '',
     secureName: '',
     position: '',
@@ -16,8 +16,37 @@ const EMPTY_FORM = {
     displayMode: 'normal',
 };
 
+function getId(value) {
+    return String(value?._id || value || '');
+}
+
+function getNameBrandIds(item) {
+    const assignedBrands = [item.brandId, ...(Array.isArray(item.brandIds) ? item.brandIds : [])];
+    return [...new Set(assignedBrands.filter(Boolean).map(getId))];
+}
+
+function isNameAssignedToBrand(item, brandId) {
+    return getNameBrandIds(item).includes(String(brandId || ''));
+}
+
+function getNameBrandLabel(item, brands) {
+    const seenBrandIds = new Set();
+    const assignedBrands = [item.brandId, ...(Array.isArray(item.brandIds) ? item.brandIds : [])]
+        .filter((brand) => {
+            if (!brand) return false;
+            const brandId = getId(brand);
+            if (seenBrandIds.has(brandId)) return false;
+            seenBrandIds.add(brandId);
+            return true;
+        });
+    return assignedBrands.map((brand) => (
+        brand?.name || brands.find((option) => getId(option) === getId(brand))?.name
+    )).filter(Boolean).join(', ');
+}
+
 const Name = () => {
     const canPerform = usePageActionPermissions('/settings/name/list');
+    const { isSuperAdmin } = useContext(PagePermissionsContext);
     const currentBrandId = getCurrentBrandId();
     const [names, setNames] = useState([]);
     const [brands, setBrands] = useState([]);
@@ -39,7 +68,7 @@ const Name = () => {
         try {
             const [nameRows, brandRows] = await Promise.all([
                 listNames({ includeAllBrands: true }),
-                listBrands(),
+                listBrands({ includeAllBrands: isSuperAdmin }),
             ]);
             setNames(nameRows);
             setBrands(brandRows);
@@ -48,7 +77,7 @@ const Name = () => {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [isSuperAdmin]);
 
     useEffect(() => { refresh(); }, [refresh]);
     useEffect(() => setCurrentPage(1), [search]);
@@ -56,10 +85,11 @@ const Name = () => {
     const filteredNames = useMemo(() => {
         const query = search.trim().toLocaleLowerCase();
         return names.filter((item) => !query || [
-            item.nameId, item.brandId?.name, item.name, item.secureName,
+            item.nameId, ...getNameBrandIds(item).map((id) => brands.find((brand) => getId(brand) === id)?.name),
+            item.name, item.secureName,
             item.position, item.description,
         ].some((value) => String(value ?? '').toLocaleLowerCase().includes(query)));
-    }, [names, search]);
+    }, [brands, names, search]);
 
     const pageSize = 10;
     const pageCount = Math.max(1, Math.ceil(filteredNames.length / pageSize));
@@ -69,9 +99,25 @@ const Name = () => {
 
     useEffect(() => setCurrentPage((page) => Math.min(page, pageCount)), [pageCount]);
 
+    const selectableBrands = isSuperAdmin ? brands : filterCurrentBrandRecords(brands, currentBrandId);
+    const canEditName = (item) => canPerform('edit')
+        && (isSuperAdmin || (
+            isNameAssignedToBrand(item, currentBrandId)
+            && getNameBrandIds(item).length === 1
+        ));
+    const canDeleteName = (item) => canPerform('delete')
+        && (isSuperAdmin || (
+            isNameAssignedToBrand(item, currentBrandId)
+            && getNameBrandIds(item).length === 1
+        ));
+
     const openCreate = () => {
+        const selectableBrands = isSuperAdmin ? brands : filterCurrentBrandRecords(brands, currentBrandId);
+        const defaultBrandId = selectableBrands.some((brand) => getId(brand) === currentBrandId)
+            ? currentBrandId
+            : getId(selectableBrands[0]);
         setEditing(null);
-        setForm(EMPTY_FORM);
+        setForm({ ...EMPTY_FORM, brandIds: defaultBrandId ? [defaultBrandId] : [] });
         setError('');
         setFormOpen(true);
     };
@@ -79,7 +125,7 @@ const Name = () => {
     const openEdit = (item) => {
         setEditing(item);
         setForm({
-            brandId: item.brandId?._id || item.brandId || '',
+            brandIds: getNameBrandIds(item),
             name: item.name || '',
             secureName: item.secureName || '',
             position: item.position || '',
@@ -97,8 +143,8 @@ const Name = () => {
 
     const saveName = async (event) => {
         event.preventDefault();
-        if (!form.brandId || !form.name.trim()) {
-            setError('សូមបំពេញ Brand និង Name។');
+        if (!form.brandIds.length || !form.name.trim()) {
+            setError('សូមជ្រើស Brand មួយ ឬច្រើន និងបំពេញ Name។');
             return;
         }
         setSaving(true);
@@ -171,15 +217,15 @@ const Name = () => {
                             {!loading && pageRows.map((item) => (
                                 <tr key={item._id} className="hover:bg-gray-100">
                                     <td className="px-3 py-2 font-mono">{item.nameId}</td>
-                                    <td className="px-3 py-2">{item.brandId?.name || '—'}</td>
+                                    <td className="px-3 py-2">{getNameBrandLabel(item, brands) || '—'}</td>
                                     <td className="px-3 py-2 font-semibold">{item.name}</td>
                                     <td className="px-3 py-2">{item.secureName || '—'}</td>
                                     <td className="px-3 py-2">{item.position || '—'}</td>
                                     <td className="max-w-xs truncate px-3 py-2" title={item.description}>{item.description || '—'}</td>
                                     <td className="px-3 py-2">
                                         <div className="flex justify-end gap-2">
-                                            {canPerform('edit') && isCurrentBrandRecord(item, currentBrandId) && <button type="button" onClick={() => openEdit(item)} className="rounded border border-blue-200 bg-blue-50 p-2 text-blue-700 hover:bg-blue-100" aria-label={`Edit ${item.name}`}><FaEdit /></button>}
-                                            {canPerform('delete') && isCurrentBrandRecord(item, currentBrandId) && <button type="button" onClick={() => setDeleteTarget(item)} className="rounded border border-rose-200 bg-rose-50 p-2 text-rose-700 hover:bg-rose-100" aria-label={`Delete ${item.name}`}><FaTrash /></button>}
+                                            {canEditName(item) && <button type="button" onClick={() => openEdit(item)} className="rounded border border-blue-200 bg-blue-50 p-2 text-blue-700 hover:bg-blue-100" aria-label={`Edit ${item.name}`}><FaEdit /></button>}
+                                            {canDeleteName(item) && <button type="button" onClick={() => setDeleteTarget(item)} className="rounded border border-rose-200 bg-rose-50 p-2 text-rose-700 hover:bg-rose-100" aria-label={`Delete ${item.name}`}><FaTrash /></button>}
                                         </div>
                                     </td>
                                 </tr>
@@ -217,7 +263,19 @@ const Name = () => {
                                 </div>
                                 <div>
                                     <label className="mb-1.5 block text-xs font-semibold text-gray-700">Brand <span className="text-red-500">*</span></label>
-                                    <CustomSelect value={form.brandId} onChange={(value) => setForm((current) => ({ ...current, brandId: value }))} options={filterCurrentBrandRecords(brands, currentBrandId).map((brand) => ({ value: brand._id, label: brand.name }))} placeholder="-- ជ្រើសរើស Brand --" disabled={!filterCurrentBrandRecords(brands, currentBrandId).length} />
+                                    <CustomSelect
+                                        value={isSuperAdmin ? form.brandIds : form.brandIds[0] || ''}
+                                        onChange={(value) => setForm((current) => ({
+                                            ...current,
+                                            brandIds: isSuperAdmin ? value : value ? [value] : [],
+                                        }))}
+                                        options={selectableBrands.map((brand) => ({ value: brand._id, label: brand.name }))}
+                                        placeholder="-- ជ្រើសរើស Brand --"
+                                        disabled={!selectableBrands.length}
+                                        ariaRequired
+                                        multiple={isSuperAdmin}
+                                        clearable={isSuperAdmin}
+                                    />
                                 </div>
                                 <div>
                                     <label className="mb-1.5 block text-xs font-semibold text-gray-700">Name <span className="text-red-500">*</span></label>
