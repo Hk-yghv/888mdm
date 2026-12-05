@@ -23,23 +23,45 @@ test('CEO approval is constrained by the request date and time', () => {
 
 test('CEO approval is constrained by the submitted registration date and time', () => {
     const itemData = {
-          createdAt: '2026-12-03T07:20:00.000Z',
-          registrationDate: { date: '04-12-2026', time: '02:30 PM' },
+        createdAt: '2026-12-03T07:20:00.000Z',
+        registrationDate: { date: '04-12-2026', time: '02:30 PM' },
     };
 
     assert.equal(getActionMinimumDate('approve', itemData), '04-12-2026');
     assert.equal(getActionMinimumTime('approve', '04-12-2026', itemData), '02:30 PM');
     assert.match(validateActionDateTime({
-          actionType: 'approve',
-          date: '04-12-2026',
-          time: '02:29 PM',
-          itemData,
+        actionType: 'approve',
+        date: '04-12-2026',
+        time: '02:29 PM',
+        itemData,
     }), /មិនអាចមុនពេលវេលាស្នើសុំបានទេ/);
     assert.equal(validateActionDateTime({
-          actionType: 'approve',
-          date: '04-12-2026',
-          time: '02:30 PM',
-          itemData,
+        actionType: 'approve',
+        date: '04-12-2026',
+        time: '02:30 PM',
+        itemData,
+    }), '');
+});
+
+test('submitted registration date remains the minimum even when the record was created later', () => {
+    const itemData = {
+        createdAt: '2026-12-05T07:20:00.000Z',
+        registrationDate: { date: '26-10-2026', time: '02:32 PM' },
+    };
+
+    assert.equal(getActionMinimumDate('approve', itemData), '26-10-2026');
+    assert.equal(getActionMinimumTime('approve', '26-10-2026', itemData), '02:32 PM');
+    assert.match(validateActionDateTime({
+        actionType: 'approve',
+        date: '26-10-2026',
+        time: '02:31 PM',
+        itemData,
+    }), /មិនអាចមុនពេលវេលាស្នើសុំបានទេ/);
+    assert.equal(validateActionDateTime({
+        actionType: 'approve',
+        date: '26-10-2026',
+        time: '02:32 PM',
+        itemData,
     }), '');
 });
 

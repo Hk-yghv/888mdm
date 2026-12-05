@@ -39,6 +39,26 @@ test('CEO approval cannot be earlier than the submitted registration date and ti
   }), '');
 });
 
+test('registration date is the minimum even when the contract was created later', () => {
+  const contract = {
+    createdAt: new Date('2026-12-05T07:20:00.000Z'),
+    registrationDate: { date: '26-10-2026', time: '02:32 PM' },
+  };
+
+  assert.match(validateContractActionDates({
+    action: 'approve',
+    date: '26-10-2026',
+    time: '02:31 PM',
+    contract,
+  }), /cannot be before the request time/);
+  assert.equal(validateContractActionDates({
+    action: 'approve',
+    date: '26-10-2026',
+    time: '02:32 PM',
+    contract,
+  }), '');
+});
+
 test('CEO approval rounds up to the next selectable minute', () => {
   const contract = { createdAt: new Date('2026-12-04T07:20:30.000Z') };
 

@@ -73,19 +73,14 @@ const parseTimeParts = (value) => {
 const getRequestDateTime = (itemData) => {
     const requestDate = parseDateParts(itemData?.registrationDate?.date);
     const requestTime = parseTimeParts(itemData?.registrationDate?.time);
-    const requestDateTime = requestDate
-        ? { ...requestDate, ...(requestTime || { hour: 0, minute: 0 }) }
-        : null;
+    if (requestDate) {
+        return { ...requestDate, ...(requestTime || { hour: 0, minute: 0 }) };
+    }
+
     const createdAt = new Date(itemData?.createdAt);
-    const createdDateTime = Number.isNaN(createdAt.getTime())
+    return Number.isNaN(createdAt.getTime())
         ? null
         : getBusinessDateTimeParts(ceilToMinute(createdAt));
-
-    if (!requestDateTime) return createdDateTime;
-    if (!createdDateTime || dateTimeKey(requestDateTime) >= dateTimeKey(createdDateTime)) {
-        return requestDateTime;
-    }
-    return createdDateTime;
 };
 
 const formatTimeParts = ({ hour, minute }) => {

@@ -74,19 +74,14 @@ const parseSubmittedDateTime = (date, time) => {
 const getRequestDateTime = (contract) => {
   const requestDate = parseDateParts(contract?.registrationDate?.date);
   const requestTime = parseTimeParts(contract?.registrationDate?.time);
-  const requestDateTime = requestDate
-    ? { ...requestDate, ...(requestTime || { hour: 0, minute: 0 }) }
-    : null;
+  if (requestDate) {
+    return { ...requestDate, ...(requestTime || { hour: 0, minute: 0 }) };
+  }
+
   const createdAt = new Date(contract?.createdAt);
-  const createdDateTime = Number.isNaN(createdAt.getTime())
+  return Number.isNaN(createdAt.getTime())
     ? null
     : getDateTimeInTimeZone(new Date(Math.ceil(createdAt.getTime() / 60000) * 60000), DEFAULT_TIME_ZONE);
-
-  if (!requestDateTime) return createdDateTime;
-  if (!createdDateTime || dateTimeTuple(requestDateTime) >= dateTimeTuple(createdDateTime)) {
-    return requestDateTime;
-  }
-  return createdDateTime;
 };
 
 export const validateContractActionDates = ({
