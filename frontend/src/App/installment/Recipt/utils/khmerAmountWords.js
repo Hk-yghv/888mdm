@@ -37,6 +37,8 @@ export default function khmerAmountWords(value) {
     const totalCents = Math.round((amount + Number.EPSILON) * 100);
     const dollars = Math.floor(totalCents / 100);
     const cents = totalCents % 100;
-    const dollarText = `${integerToKhmerWords(dollars)}ដុល្លារគត់`;
-    return cents ? `${dollarText} និង${integerToKhmerWords(cents)}សេន` : dollarText;
+    const dollarText = `${integerToKhmerWords(dollars)}ដុល្លារ`;
+    return cents
+        ? `${dollarText} និង${integerToKhmerWords(cents)}សេន`
+        : `${dollarText}គត់`;
 }
