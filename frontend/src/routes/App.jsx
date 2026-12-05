@@ -496,10 +496,10 @@ function AppShell() {
       <div
         aria-hidden={!isHeaderVisible}
         inert={!isHeaderVisible}
-        className={`overflow-hidden transition-[max-height,opacity,transform] duration-300 ease-in-out motion-reduce:transition-none ${
+        className={`transition-[max-height,opacity,transform] duration-300 ease-in-out motion-reduce:transition-none ${
           isHeaderVisible
-            ? "max-h-[52px] translate-y-0 opacity-100"
-            : "pointer-events-none max-h-0 -translate-y-2 opacity-0"
+            ? "max-h-[52px] overflow-visible translate-y-0 opacity-100"
+            : "pointer-events-none max-h-0 overflow-hidden -translate-y-2 opacity-0"
         }`}
       >
         <Header
