@@ -1,6 +1,6 @@
 import React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigationType } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import "./index.css";
 import json from "./Routes.json";
 import Login from "../App/auth/Login.jsx";
@@ -8,11 +8,13 @@ import { getCurrentSession, logoutAccount } from "../services/accounts";
 import { canReadRoute, hasConfiguredPermissions, resolveDefaultRoute } from "../utils/routePermissions";
 import { PagePermissionsContext } from "../utils/pageTabPermissions";
 import AccountNameContext from "../utils/accountNameContext";
+import { setCurrentBrandContext } from "../utils/currentBrand";
 
 import Left from "../App/components/Left.jsx";
 
 import Home from "../App/home/pages/Home";
 import Header from "../App/components/Header.jsx";
+import SystemAssistiveButton from "../App/components/SystemAssistiveButton.jsx";
 
 import Dashboard from "../App/dashboard/Dashboard.jsx";
 import Applicant from "../App/contract/applicent/page/Applicant.jsx";
@@ -98,6 +100,51 @@ function Container({ children }) {
 
 function getId(value) {
   return String(value?._id || value || "");
+}
+
+function clearPersistedTenantSelections() {
+  const keysToRemove = [];
+  for (let index = 0; index < window.localStorage.length; index += 1) {
+    const key = window.localStorage.key(index);
+    if (key === "activeBrandId"
+      || key?.startsWith("activeBrandId:")
+      || key === "activeSubBrandId"
+      || key?.startsWith("activeSubBrandId:")) {
+      keysToRemove.push(key);
+    }
+  }
+  keysToRemove.forEach((key) => window.localStorage.removeItem(key));
+}
+
+function getAutoCopyText(event) {
+  const target = event.target instanceof Element
+    ? event.target
+    : event.target instanceof Node
+      ? event.target.parentElement
+      : null;
+  if (!target || target.closest(
+    '[data-assistive-ui], button, input, textarea, select, option, [contenteditable="true"], [role="button"], [role="option"], [role="menuitem"], [role="tab"], [role="checkbox"], [role="radio"]',
+  )) {
+    return "";
+  }
+
+  const cell = target.closest("td, th");
+  if (cell) return cell.innerText.trim();
+
+  const caretPosition = document.caretPositionFromPoint?.(event.clientX, event.clientY);
+  const caretRange = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+  const textNode = caretPosition?.offsetNode || caretRange?.startContainer;
+  if (textNode?.nodeType === Node.TEXT_NODE) {
+    const textElement = textNode.parentElement?.closest(
+      "p, span, small, strong, b, em, label, li, dd, dt, h1, h2, h3, h4",
+    );
+    return (textElement?.innerText || textNode.textContent || "").trim();
+  }
+
+  const textElement = target.closest(
+    "p, span, small, strong, b, em, label, li, dd, dt, h1, h2, h3, h4",
+  ) || (target.childElementCount === 0 ? target : null);
+  return (textElement?.innerText || "").trim();
 }
 
 function getBrandSubBrands(session, brandId) {
@@ -280,9 +327,16 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
 }
 
 function AppShell() {
+  const navigate = useNavigate();
   const [session, setSession] = useState(null);
   const [selectedBrandId, setSelectedBrandId] = useState("");
   const [selectedSubBrandId, setSelectedSubBrandId] = useState("");
+  const [subBrandSelectionByBrand, setSubBrandSelectionByBrand] = useState({});
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isHeaderVisible, setIsHeaderVisible] = useState(true);
+  const [isAutoCopyEnabled, setIsAutoCopyEnabled] = useState(false);
+  const [autoCopyError, setAutoCopyError] = useState("");
+  const [dataReloadVersion, setDataReloadVersion] = useState(0);
   const [loadingSession, setLoadingSession] = useState(true);
   const [sessionError, setSessionError] = useState("");
   const sessionRequestId = useRef(0);
@@ -300,29 +354,16 @@ function AppShell() {
       ? sessionData.brands
       : sessionData.brand ? [sessionData.brand] : [];
     const brandIds = brands.map(getId);
-    const savedBrandId = window.localStorage.getItem(`activeBrandId:${accountId}`);
-    const activeBrandId = brandIds.includes(savedBrandId) ? savedBrandId : brandIds[0] || "";
-    if (activeBrandId) {
-      window.localStorage.setItem(`activeBrandId:${accountId}`, activeBrandId);
-      window.localStorage.setItem("activeBrandId", activeBrandId);
-    } else {
-      window.localStorage.removeItem("activeBrandId");
-    }
-
+    const activeBrandId = brandIds[0] || "";
     const subBrandIds = getBrandSubBrands(sessionData, activeBrandId).map(getId);
-    const savedSubBrandId = window.localStorage.getItem(`activeSubBrandId:${accountId}:${activeBrandId}`)
-      || window.localStorage.getItem(`activeSubBrandId:${accountId}`);
-    const activeSubBrandId = subBrandIds.includes(savedSubBrandId) ? savedSubBrandId : subBrandIds[0] || "";
-    if (activeSubBrandId) {
-      window.localStorage.setItem(`activeSubBrandId:${accountId}:${activeBrandId}`, activeSubBrandId);
-      window.localStorage.setItem(`activeSubBrandId:${accountId}`, activeSubBrandId);
-      window.localStorage.setItem("activeSubBrandId", activeSubBrandId);
-    } else {
-      window.localStorage.removeItem("activeSubBrandId");
-    }
+    const activeSubBrandId = subBrandIds[0] || "";
+    setCurrentBrandContext(activeBrandId, activeSubBrandId);
     setSession(sessionData);
+    setIsAutoCopyEnabled(false);
+    setAutoCopyError("");
     setSelectedBrandId(activeBrandId);
     setSelectedSubBrandId(activeSubBrandId);
+    setSubBrandSelectionByBrand({ [activeBrandId]: activeSubBrandId });
     setSessionError("");
     setLoadingSession(false);
   }, []);
@@ -339,10 +380,11 @@ function AppShell() {
       if (requestId !== sessionRequestId.current) return;
       if (error.status === 401) {
         setSession(null);
+        setIsAutoCopyEnabled(false);
+        setAutoCopyError("");
         setSelectedBrandId("");
         setSelectedSubBrandId("");
-        window.localStorage.removeItem("activeBrandId");
-        window.localStorage.removeItem("activeSubBrandId");
+        setCurrentBrandContext("", "");
         setLoadingSession(false);
         return;
       }
@@ -352,28 +394,50 @@ function AppShell() {
   }, [acceptSession]);
 
   useEffect(() => {
+    clearPersistedTenantSelections();
     loadSession();
   }, [loadSession]);
 
   useEffect(() => {
     const handleExpiredSession = () => {
       setSession(null);
+      setIsAutoCopyEnabled(false);
+      setAutoCopyError("");
       setSelectedBrandId("");
       setSelectedSubBrandId("");
-      window.localStorage.removeItem("activeBrandId");
-      window.localStorage.removeItem("activeSubBrandId");
+      setCurrentBrandContext("", "");
       setSessionError("Your session has expired. Please sign in again.");
     };
     window.addEventListener("account-session-expired", handleExpiredSession);
     return () => window.removeEventListener("account-session-expired", handleExpiredSession);
   }, []);
 
+  useEffect(() => {
+    if (!isAutoCopyEnabled) return undefined;
+
+    const copyClickedText = async (event) => {
+      const text = getAutoCopyText(event);
+      if (!text) return;
+      try {
+        if (!navigator.clipboard?.writeText) {
+          throw new Error("Clipboard access is not available in this browser.");
+        }
+        await navigator.clipboard.writeText(text);
+        setAutoCopyError("");
+      } catch (error) {
+        setAutoCopyError(error.message || "Could not copy the selected text.");
+      }
+    };
+
+    document.addEventListener("click", copyClickedText, true);
+    return () => document.removeEventListener("click", copyClickedText, true);
+  }, [isAutoCopyEnabled]);
+
   const selectSubBrand = (subBrandId) => {
     const accountId = session?.account?._id;
     if (!accountId || !getBrandSubBrands(session, selectedBrandId).some((subBrand) => getId(subBrand) === subBrandId)) return;
-    window.localStorage.setItem(`activeSubBrandId:${accountId}:${selectedBrandId}`, subBrandId);
-    window.localStorage.setItem(`activeSubBrandId:${accountId}`, subBrandId);
-    window.localStorage.setItem("activeSubBrandId", subBrandId);
+    setCurrentBrandContext(selectedBrandId, subBrandId);
+    setSubBrandSelectionByBrand((current) => ({ ...current, [selectedBrandId]: subBrandId }));
     setSelectedSubBrandId(subBrandId);
   };
 
@@ -382,17 +446,10 @@ function AppShell() {
     if (!accountId || !session?.account?.isSuperAdmin
       || !session.brands?.some((brand) => getId(brand) === brandId)) return;
     const subBrandIds = getBrandSubBrands(session, brandId).map(getId);
-    const savedSubBrandId = window.localStorage.getItem(`activeSubBrandId:${accountId}:${brandId}`);
+    const savedSubBrandId = subBrandSelectionByBrand[brandId];
     const activeSubBrandId = subBrandIds.includes(savedSubBrandId) ? savedSubBrandId : subBrandIds[0] || "";
-    window.localStorage.setItem(`activeBrandId:${accountId}`, brandId);
-    window.localStorage.setItem("activeBrandId", brandId);
-    if (activeSubBrandId) {
-      window.localStorage.setItem(`activeSubBrandId:${accountId}:${brandId}`, activeSubBrandId);
-      window.localStorage.setItem(`activeSubBrandId:${accountId}`, activeSubBrandId);
-      window.localStorage.setItem("activeSubBrandId", activeSubBrandId);
-    } else {
-      window.localStorage.removeItem("activeSubBrandId");
-    }
+    setCurrentBrandContext(brandId, activeSubBrandId);
+    setSubBrandSelectionByBrand((current) => ({ ...current, [brandId]: activeSubBrandId }));
     setSelectedBrandId(brandId);
     setSelectedSubBrandId(activeSubBrandId);
     window.dispatchEvent(new Event("active-brand-changed"));
@@ -405,12 +462,17 @@ function AppShell() {
       setSession(null);
       setSelectedBrandId("");
       setSelectedSubBrandId("");
-      window.localStorage.removeItem("activeBrandId");
-      window.localStorage.removeItem("activeSubBrandId");
+      setCurrentBrandContext("", "");
     } catch (error) {
       setSessionError(error.message || "Could not sign out");
     }
   };
+
+  const defaultPage = resolveDefaultRoute(
+    session?.account?.defaultPage,
+    session?.account?.isSuperAdmin ? {} : session?.account?.permissions || {},
+    sidebarRouteOrder,
+  );
 
   if (loadingSession) {
     return <main className="flex min-h-screen items-center justify-center text-sm text-slate-500">Loading Account…</main>;
@@ -431,24 +493,41 @@ function AppShell() {
 
   return (
     <>
-      <Header
-        session={session}
-        selectedBrandId={selectedBrandId}
-        selectedSubBrandId={selectedSubBrandId}
-        onBrandChange={selectBrand}
-        onSubBrandChange={selectSubBrand}
-        onLogout={signOut}
-      />
+      <div
+        aria-hidden={!isHeaderVisible}
+        inert={!isHeaderVisible}
+        className={`overflow-hidden transition-[max-height,opacity,transform] duration-300 ease-in-out motion-reduce:transition-none ${
+          isHeaderVisible
+            ? "max-h-[52px] translate-y-0 opacity-100"
+            : "pointer-events-none max-h-0 -translate-y-2 opacity-0"
+        }`}
+      >
+        <Header
+          session={session}
+          selectedBrandId={selectedBrandId}
+          selectedSubBrandId={selectedSubBrandId}
+          isSidebarOpen={isSidebarOpen}
+          isVisible={isHeaderVisible}
+          onToggleSidebar={() => setIsSidebarOpen((isOpen) => !isOpen)}
+          onBrandChange={selectBrand}
+          onSubBrandChange={selectSubBrand}
+          onLogout={signOut}
+        />
+      </div>
       {sessionError && <p className="bg-rose-50 px-4 py-2 text-sm text-rose-800" role="alert">{sessionError}</p>}
-      <div className="flex min-w-0">
-        <Left permissions={session.account.permissions} isSuperAdmin={session.account.isSuperAdmin} />
+      <div className="flex min-w-0" data-header-hidden={!isHeaderVisible}>
+        <Left
+          permissions={session.account.permissions}
+          isSuperAdmin={session.account.isSuperAdmin}
+          isOpen={isSidebarOpen}
+        />
         <PagePermissionsContext.Provider value={{
           permissions: session.account.permissions || {},
           isSuperAdmin: session.account.isSuperAdmin,
         }}>
           <AccountNameContext.Provider value={session.account.name || ''}>
             <AnimatedRoutes
-              key={`${session.account._id}:${selectedBrandId}:${selectedSubBrandId}`}
+              key={`${session.account._id}:${selectedBrandId}:${selectedSubBrandId}:${dataReloadVersion}`}
               isSuperAdmin={session.account.isSuperAdmin}
               permissions={session.account.permissions}
               accountSubBrands={getBrandSubBrands(session, selectedBrandId)}
@@ -457,6 +536,33 @@ function AppShell() {
           </AccountNameContext.Provider>
         </PagePermissionsContext.Provider>
       </div>
+      <SystemAssistiveButton
+        headerVisible={isHeaderVisible}
+        sidebarVisible={isSidebarOpen}
+        autoCopyEnabled={isAutoCopyEnabled}
+        onToggleHeader={() => setIsHeaderVisible((visible) => !visible)}
+        onToggleSidebar={() => setIsSidebarOpen((isOpen) => !isOpen)}
+        onToggleAutoCopy={() => {
+          setAutoCopyError("");
+          setIsAutoCopyEnabled((enabled) => !enabled);
+        }}
+        onDefaultPage={() => {
+          if (defaultPage) navigate(defaultPage);
+        }}
+        onProfile={() => navigate(json.profile)}
+        onSignOut={signOut}
+        onReloadData={() => setDataReloadVersion((version) => version + 1)}
+        onReloadPage={() => window.location.reload()}
+      />
+      {autoCopyError && (
+        <p
+          data-assistive-ui
+          role="alert"
+          className="fixed bottom-5 left-5 z-[1200] max-w-sm rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 shadow-lg"
+        >
+          {autoCopyError}
+        </p>
+      )}
     </>
   );
 }

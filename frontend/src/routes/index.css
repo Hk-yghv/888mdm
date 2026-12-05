@@ -280,6 +280,19 @@
         overflow-x: clip;
     }
 
+    [data-header-hidden="true"] {
+        min-height: 100vh;
+    }
+
+    [data-header-hidden="true"] .route-viewport {
+        min-height: 100vh;
+    }
+
+    [data-header-hidden="true"] [class*="calc(100vh-52px)"] {
+        height: 100vh;
+        min-height: 100vh;
+    }
+
     .route-page {
         position: absolute;
         inset: 0;

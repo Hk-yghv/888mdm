@@ -9,7 +9,7 @@ const MONTH_NAMES = [
 
 const DAYS_OF_WEEK = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
-const parseMinDateParts = (value) => {
+const parseDateParts = (value) => {
     if (value instanceof Date && !Number.isNaN(value.getTime())) {
         return { year: value.getFullYear(), month: value.getMonth(), day: value.getDate() };
     }
@@ -27,6 +27,7 @@ const CustomDatePicker = ({
     placeholder = "DD-MM-YYYY",
     valueFormat = 'dmy',
     minDate = '',
+    initialViewDate = '',
     disabled = false,
     className = '',
     ariaLabel = 'Choose date',
@@ -53,16 +54,18 @@ const CustomDatePicker = ({
     };
 
     const parsed = parseDateValue();
-    const minimumDate = parseMinDateParts(minDate);
+    const minimumDate = parseDateParts(minDate);
+    const initialViewDateParts = parseDateParts(initialViewDate);
     const displayValue = parsed
         ? `${String(parsed.day).padStart(2, '0')}-${String(parsed.month + 1).padStart(2, '0')}-${parsed.year}`
         : value;
     const today = new Date();
+    const initialCalendarDate = parsed || initialViewDateParts || { month: today.getMonth(), year: today.getFullYear() };
 
-    // Default to parsed year/month or current date
-    const [currentMonth, setCurrentMonth] = useState(parsed ? parsed.month : today.getMonth());
-    const [currentYear, setCurrentYear] = useState(parsed ? parsed.year : today.getFullYear());
-    const [yearBase, setYearBase] = useState(Math.floor((parsed ? parsed.year : today.getFullYear()) / 12) * 12);
+    // Default to parsed year/month, initial view date, or current date
+    const [currentMonth, setCurrentMonth] = useState(initialCalendarDate.month);
+    const [currentYear, setCurrentYear] = useState(initialCalendarDate.year);
+    const [yearBase, setYearBase] = useState(Math.floor(initialCalendarDate.year / 12) * 12);
 
     const dropdownRef = useRef(null);
     const calendarRef = useRef(null);
@@ -100,7 +103,7 @@ const CustomDatePicker = ({
             setIsRendered(true);
             setIsClosing(false);
             const p = parseDateValue();
-            const selectedParts = p || { day: today.getDate(), month: today.getMonth(), year: today.getFullYear() };
+            const selectedParts = p || initialViewDateParts || { day: today.getDate(), month: today.getMonth(), year: today.getFullYear() };
             const selectedIsBeforeMinimum = minimumDate
                 && (selectedParts.year < minimumDate.year
                     || (selectedParts.year === minimumDate.year && selectedParts.month < minimumDate.month)
@@ -120,7 +123,7 @@ const CustomDatePicker = ({
             }, 160);
             return () => clearTimeout(timer);
         }
-    }, [isOpen, isRendered, disabled, value, valueFormat, minDate]);
+    }, [isOpen, isRendered, disabled, value, valueFormat, minDate, initialViewDate]);
 
     useEffect(() => {
         if (!isOpen) return undefined;

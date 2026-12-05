@@ -342,7 +342,7 @@ router.get('/customer/:customerId', async (req, res, next) => {
 
     const fields = [
       '_id', 'status', 'contractNumber', 'createBy', 'executedBy', 'registrations', 'enroleBy',
-      'deviceStatus', 'accountingStatus', 'registrationDate', 'approval', 'enrollment',
+      'deviceStatus', 'accountingStatus', 'ceoStatus', 'registrationDate', 'approval', 'enrollment',
       'disbursement', 'paymentSchedule', 'redemption', 'termination', 'killContract',
       'createdAt', 'updatedAt',
       'data.customerId', 'data.nameEn', 'data.nameKh', 'data.gender', 'data.dob', 'data.phones',
@@ -674,10 +674,15 @@ router.patch('/:id', async (req, res, next) => {
       }
       for (const field of editableFields) {
         const value = data[field];
-        const isPhoneList = field === 'phones' || field === 'relativePhones';
-        const isValidValue = isPhoneList
+        const isValidValue = field === 'phones'
           ? Array.isArray(value) && value.every((phone) => typeof phone === 'string')
-          : typeof value === 'string';
+          : field === 'relativePhones'
+            ? Array.isArray(value) && value.every((relative) => (
+              typeof relative === 'string'
+              || (relative && typeof relative === 'object' && !Array.isArray(relative)
+                && ['name', 'phone', 'relationship'].every((key) => typeof relative[key] === 'string'))
+            ))
+            : typeof value === 'string';
         if (!isValidValue) {
           return res.status(400).json({ message: `${field} has an invalid value` });
         }
@@ -685,7 +690,19 @@ router.patch('/:id', async (req, res, next) => {
       const activatedFields = Object.fromEntries(
         editableFields.map((field) => [
           `data.${field}`,
-          Array.isArray(data[field]) ? data[field].map((value) => value.trim()) : data[field].trim(),
+          field === 'relativePhones'
+            ? data[field].map((relative) => (
+              typeof relative === 'string'
+                ? relative.trim()
+                : {
+                  name: relative.name.trim(),
+                  phone: relative.phone.trim(),
+                  relationship: relative.relationship.trim(),
+                }
+            ))
+            : Array.isArray(data[field])
+              ? data[field].map((value) => value.trim())
+              : data[field].trim(),
         ]),
       );
       const updatedActivated = await Contract.findOneAndUpdate(

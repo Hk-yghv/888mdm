@@ -1,3 +1,5 @@
+import { getCurrentBrandId, getCurrentSubBrandId } from '../utils/currentBrand';
+
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 export async function apiRequest(path, options = {}) {
@@ -6,12 +8,8 @@ export async function apiRequest(path, options = {}) {
         'Content-Type': 'application/json',
         ...requestOptions.headers,
     };
-    const subBrandId = subBrandContext && typeof window !== 'undefined'
-        ? window.localStorage.getItem('activeSubBrandId')
-        : '';
-    const brandId = tenantContext && typeof window !== 'undefined'
-        ? window.localStorage.getItem('activeBrandId')
-        : '';
+    const subBrandId = subBrandContext ? getCurrentSubBrandId() : '';
+    const brandId = tenantContext ? getCurrentBrandId() : '';
     if (brandId) headers['X-Brand-ID'] = brandId;
     if (subBrandId) headers['X-Subbrand-ID'] = subBrandId;
 

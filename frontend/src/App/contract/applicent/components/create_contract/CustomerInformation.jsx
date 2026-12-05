@@ -4,6 +4,7 @@ import CustomDatePicker from './CustomDatePicker';
 import CustomSelect from './CustomSelect';
 import { listBrands, listSubBrands } from '../../../../../services/brands';
 import { listProductSettings } from '../../../../../services/productSettings';
+import { createEmptyRelativePhone } from '../../../../../utils/relativePhones';
 
 const GENDER_OPTIONS = [
     { value: 'Male',   label: 'Male (ប្រុស)' },
@@ -98,10 +99,22 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading, read
 
     useEffect(() => {
         const fields = {};
-        if (!formData.brandId && matchedBrand?._id) fields.brandId = matchedBrand._id;
-        if (!formData.subBrandId && matchedSubBrand?._id) fields.subBrandId = matchedSubBrand._id;
+        if (matchedBrand?._id && formData.brandId !== matchedBrand._id) fields.brandId = matchedBrand._id;
+        if (matchedBrand?.name && formData.brand !== matchedBrand.name) fields.brand = matchedBrand.name;
+        if (matchedSubBrand?._id && formData.subBrandId !== matchedSubBrand._id) fields.subBrandId = matchedSubBrand._id;
+        if (matchedSubBrand?.name && formData.subBrand !== matchedSubBrand.name) fields.subBrand = matchedSubBrand.name;
         if (Object.keys(fields).length) updateFormData(fields);
-    }, [formData.brandId, formData.subBrandId, matchedBrand?._id, matchedSubBrand?._id, updateFormData]);
+    }, [
+        formData.brand,
+        formData.brandId,
+        formData.subBrand,
+        formData.subBrandId,
+        matchedBrand?._id,
+        matchedBrand?.name,
+        matchedSubBrand?._id,
+        matchedSubBrand?.name,
+        updateFormData,
+    ]);
 
     const handlePhoneChange = (index, value) => {
         const updated = [...formData.phones];
@@ -120,20 +133,23 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading, read
         }
     };
 
-    const handleRelativePhoneChange = (index, value) => {
-        const current = formData.relativePhones || [''];
+    const handleRelativePhoneChange = (index, field, value) => {
+        const current = formData.relativePhones || [createEmptyRelativePhone()];
         const updated = [...current];
-        updated[index] = formatPhoneNumber(value);
+        updated[index] = {
+            ...updated[index],
+            [field]: field === 'phone' ? formatPhoneNumber(value) : value,
+        };
         updateFormData({ relativePhones: updated });
     };
 
     const handleAddRelativePhone = () => {
-        const current = formData.relativePhones || [''];
-        updateFormData({ relativePhones: [...current, ''] });
+        const current = formData.relativePhones || [createEmptyRelativePhone()];
+        updateFormData({ relativePhones: [...current, createEmptyRelativePhone()] });
     };
 
     const handleRemoveRelativePhone = (index) => {
-        const current = formData.relativePhones || [''];
+        const current = formData.relativePhones || [createEmptyRelativePhone()];
         if (current.length > 1) {
             const updated = current.filter((_, i) => i !== index);
             updateFormData({ relativePhones: updated });
@@ -325,6 +341,7 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading, read
                                     value={formData.dob}
                                     onChange={(dateStr) => updateFormData({ dob: dateStr })}
                                     placeholder="DD-MM-YYYY"
+                                    initialViewDate="01-01-2000"
                                 />
                             </div>
 
@@ -390,7 +407,7 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading, read
                                 </button>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                            <div className="space-y-3">
                                 {formData.phones.map((phone, index) => (
                                     <div key={index} className="flex items-center gap-2">
                                         <div className="flex-1 relative">
@@ -441,31 +458,54 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading, read
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                                {(formData.relativePhones || ['']).map((relPhone, index) => (
-                                    <div key={index} className="flex items-center gap-2">
-                                        <div className="flex-1 relative">
-                                            <input
-                                                type="text"
-                                                value={relPhone}
-                                                onChange={(e) => handleRelativePhoneChange(index, e.target.value)}
-                                                placeholder={`Relative Phone ${index + 1}`}
-                                                className={inputClass}
-                                            />
-                                            <span className="absolute right-3 top-2.5 text-[11px] font-semibold text-gray-400 pointer-events-none">
-                                                #{index + 1}
-                                            </span>
+                                {(formData.relativePhones || [createEmptyRelativePhone()]).map((relative, index) => (
+                                    <div key={index} className="rounded-lg border border-gray-200 bg-white p-3">
+                                        <div className="mb-3 flex items-center justify-between">
+                                            <span className="text-xs font-semibold text-gray-600">Relative #{index + 1}</span>
+                                            {(formData.relativePhones || [createEmptyRelativePhone()]).length > 1 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemoveRelativePhone(index)}
+                                                    className="rounded-[5px] border border-transparent p-2 text-red-500 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                                                    title="Remove this relative"
+                                                >
+                                                    <FaTrash className="text-xs" />
+                                                </button>
+                                            )}
                                         </div>
-
-                                        {(formData.relativePhones || ['']).length > 1 && (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleRemoveRelativePhone(index)}
-                                                className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-[5px] border border-transparent hover:border-red-200 transition cursor-pointer"
-                                                title="Remove this relative phone"
-                                            >
-                                                <FaTrash className="text-xs" />
-                                            </button>
-                                        )}
+                                        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                                            <label className={labelClass}>
+                                                Full Name
+                                                <input
+                                                    type="text"
+                                                    value={relative.name || ''}
+                                                    onChange={(event) => handleRelativePhoneChange(index, 'name', event.target.value)}
+                                                    placeholder="Relative's full name"
+                                                    className={`${inputClass} mt-1.5`}
+                                                />
+                                            </label>
+                                            <label className={labelClass}>
+                                                Phone Number
+                                                <input
+                                                    type="tel"
+                                                    inputMode="tel"
+                                                    value={relative.phone || ''}
+                                                    onChange={(event) => handleRelativePhoneChange(index, 'phone', event.target.value)}
+                                                    placeholder="Relative's phone number"
+                                                    className={`${inputClass} mt-1.5`}
+                                                />
+                                            </label>
+                                            <label className={labelClass}>
+                                                Relationship
+                                                <input
+                                                    type="text"
+                                                    value={relative.relationship || ''}
+                                                    onChange={(event) => handleRelativePhoneChange(index, 'relationship', event.target.value)}
+                                                    placeholder="e.g. Parent, Spouse"
+                                                    className={`${inputClass} mt-1.5`}
+                                                />
+                                            </label>
+                                        </div>
                                     </div>
                                 ))}
                             </div>

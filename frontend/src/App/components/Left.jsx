@@ -90,7 +90,7 @@ function getActiveMenuRoute(pathname) {
     return SIDEBAR_ROUTE_GROUPS.find(({ paths }) => paths.some((path) => matchesRoute(pathname, path)))?.menuRoute || '';
 }
 
-const Left = ({ permissions = {}, isSuperAdmin = false }) => {
+const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
     const { pathname } = useLocation();
     const activeRoute = getActiveMenuRoute(pathname);
     const isRestricted = !isSuperAdmin && hasConfiguredPermissions(permissions);
@@ -135,7 +135,14 @@ const Left = ({ permissions = {}, isSuperAdmin = false }) => {
     const dropdownClassName = (isOpen) => `sidebar-dropdown${isOpen ? ' is-open' : ''}`;
 
     return (
-        <section className="relative isolate flex h-[calc(100vh-52px)] w-70 flex-col overflow-hidden border-r border-blue-100 bg-gradient-to-b from-white via-sky-50 to-white shadow-sm">
+        <section
+            id="primary-navigation"
+            aria-hidden={!isOpen}
+            inert={!isOpen}
+            className={`relative isolate flex h-[calc(100vh-52px)] shrink-0 flex-col overflow-hidden border-r bg-gradient-to-b from-white via-sky-50 to-white shadow-sm transition-[width] duration-300 ease-in-out motion-reduce:transition-none ${
+                isOpen ? 'w-70 border-blue-100' : 'w-0 border-transparent shadow-none'
+            }`}
+        >
 
             {/* Menu */}
             <div className="flex-1 min-h-0 overflow-y-auto p-3">

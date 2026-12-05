@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FaBuilding, FaCodeBranch, FaFileExcel, FaSignOutAlt, FaSyncAlt, FaUserCircle } from 'react-icons/fa';
+import { FaAnglesLeft, FaAnglesRight } from 'react-icons/fa6';
 import './Header.css';
 import Route from '../../routes/Routes.json';
 import { listContracts } from '../../services/contracts';
@@ -27,7 +28,17 @@ function formatMoney(value) {
     })}`;
 }
 
-const Header = ({ session, selectedBrandId, selectedSubBrandId, onBrandChange, onSubBrandChange, onLogout }) => {
+const Header = ({
+    session,
+    selectedBrandId,
+    selectedSubBrandId,
+    onBrandChange,
+    onSubBrandChange,
+    onLogout,
+    isSidebarOpen,
+    onToggleSidebar,
+    isVisible = true,
+}) => {
     const location = useLocation();
     const navigate = useNavigate();
     const headerRef = useRef(null);
@@ -60,6 +71,13 @@ const Header = ({ session, selectedBrandId, selectedSubBrandId, onBrandChange, o
         label: subBrand.name,
     }));
     const selectedSubBrand = subBrands.find((item) => getId(item) === selectedSubBrandId);
+
+    useEffect(() => {
+        if (isVisible) return;
+        setOpenMenu('');
+        setShowLogoutConfirm(false);
+        setLogoutConfirmClosing(false);
+    }, [isVisible]);
 
     useEffect(() => {
         let isCurrent = true;
@@ -265,6 +283,17 @@ const Header = ({ session, selectedBrandId, selectedSubBrandId, onBrandChange, o
     return (
         <header ref={headerRef} className="app-header flex h-[52px] w-full items-center justify-between gap-3 px-4">
             <div className="flex min-w-0 flex-1 items-center gap-3">
+                <button
+                    type="button"
+                    onClick={onToggleSidebar}
+                    aria-label={isSidebarOpen ? 'Collapse navigation menu' : 'Expand navigation menu'}
+                    aria-expanded={isSidebarOpen}
+                    aria-controls="primary-navigation"
+                    title={isSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                    className="header-action shrink-0"
+                >
+                    {isSidebarOpen ? <FaAnglesLeft /> : <FaAnglesRight />}
+                </button>
                 <Link to="" className="header-brand flex shrink-0 items-center gap-2">
                     <h3 className="text-sm font-bold text-white">SYSTEM</h3>
                     {brand?.name && <span className="max-w-36 truncate text-xs font-semibold normal-case tracking-normal text-white/90">{brand.name}</span>}

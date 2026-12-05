@@ -16,7 +16,9 @@ import {
     updateContract,
 } from '../../../../services/contracts';
 import { getCurrentSession } from '../../../../services/accounts';
+import { getCurrentBrandId, getCurrentSubBrandId } from '../../../../utils/currentBrand';
 import { usePageActionPermissions } from '../../../../utils/pageTabPermissions';
+import { createEmptyRelativePhone, normalizeRelativePhones } from '../../../../utils/relativePhones';
 
 const CreateContract = () => {
     const navigate = useNavigate();
@@ -32,6 +34,9 @@ const CreateContract = () => {
     const customerName = !isEditMode && typeof location.state?.customer === 'string' ? location.state.customer : '';
     const initialData = isEditMode ? location.state.contractData || {} : selectedCustomer;
     const initialCreateBy = isEditMode ? location.state.createBy || '' : '';
+    const initialRelativePhones = normalizeRelativePhones(initialData.relativePhones);
+    const activeBrandId = getCurrentBrandId();
+    const activeSubBrandId = getCurrentSubBrandId();
 
     // Main Tab: 'customer' | 'contract' | 'device'
     const [mainTab, setMainTab] = useState('customer');
@@ -71,13 +76,13 @@ const CreateContract = () => {
         idType: isEditMode ? initialData.idType || '' : '',
         idTypeId: initialData.idTypeId || '',
         idNumber: initialData.idNumber || '',
-        relativePhones: Array.isArray(initialData.relativePhones) && initialData.relativePhones.length
-            ? initialData.relativePhones
-            : initialData.relativePhones ? [initialData.relativePhones] : [''],
+        relativePhones: initialRelativePhones.length
+            ? initialRelativePhones
+            : [createEmptyRelativePhone()],
         brand: initialData.brand || '',
-        brandId: initialData.brandId || '',
+        brandId: isEditMode ? initialData.brandId || '' : activeBrandId || initialData.brandId || '',
         subBrand: initialData.subBrand || '',
-        subBrandId: initialData.subBrandId || '',
+        subBrandId: isEditMode ? initialData.subBrandId || '' : activeSubBrandId || initialData.subBrandId || '',
 
         // Customer Address - Current
         currentProvince: initialData.currentProvince || '',

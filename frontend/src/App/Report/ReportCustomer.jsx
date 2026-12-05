@@ -30,7 +30,11 @@ const formatStatus = (status) => ({
 const formatValues = (...candidates) => {
     for (const candidate of candidates) {
         const values = (Array.isArray(candidate) ? candidate : [candidate])
-            .map((item) => String(item ?? '').trim())
+            .map((item) => (
+                item && typeof item === 'object' && !Array.isArray(item)
+                    ? [item.name, item.relationship, item.phone].filter(Boolean).join(' / ')
+                    : String(item ?? '').trim()
+            ))
             .filter(Boolean);
         if (values.length) return values.join(', ');
     }

@@ -1,5 +1,17 @@
+let currentBrandId = '';
+let currentSubBrandId = '';
+
+export function setCurrentBrandContext(brandId, subBrandId) {
+    currentBrandId = typeof brandId === 'string' ? brandId : '';
+    currentSubBrandId = typeof subBrandId === 'string' ? subBrandId : '';
+}
+
 export function getCurrentBrandId() {
-    return typeof window === 'undefined' ? '' : window.localStorage.getItem('activeBrandId') || '';
+    return currentBrandId;
+}
+
+export function getCurrentSubBrandId() {
+    return currentSubBrandId;
 }
 
 export function isCurrentBrandRecord(record, currentBrandId = getCurrentBrandId()) {

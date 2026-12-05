@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getCustomerDetails } from '../../services/contracts';
+import formatDateTime from '../contract/utils/formatDateTime';
+import { normalizeRelativePhones } from '../../utils/relativePhones';
 import CustomerIdLink from './CustomerIdLink';
 
 const TABS = [
@@ -8,7 +10,8 @@ const TABS = [
     { id: 'address', label: 'Address' },
     { id: 'device', label: 'Device History' },
     { id: 'contracts', label: 'Contracts' },
-    { id: 'payments', label: 'Payment History' },
+    { id: 'registration', label: 'Registration / Approve' },
+    { id: 'payments', label: 'Payment Accounting' },
 ];
 
 function displayValue(value) {
@@ -70,20 +73,66 @@ function SectionTitle({ children }) {
     return <h2 className="mb-4 text-lg font-bold text-slate-800">{children}</h2>;
 }
 
+function RelativePhonesTable({ value }) {
+    const relatives = normalizeRelativePhones(value).filter((relative) => (
+        relative.name || relative.phone || relative.relationship
+    ));
+
+    return (
+        <div className="mt-4">
+            <h3 className="mb-2 text-sm font-semibold text-slate-800">Relative Phone(s)</h3>
+            <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                <table className="min-w-[600px] w-full text-left text-sm">
+                    <thead className="bg-slate-100 text-xs uppercase text-slate-600">
+                        <tr>
+                            <th className="px-4 py-3">Full Name</th>
+                            <th className="px-4 py-3">Relationship</th>
+                            <th className="px-4 py-3">Phone Number</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                        {relatives.map((relative, index) => (
+                            <tr key={`${relative.phone}-${index}`} className="hover:bg-slate-50">
+                                <td className="px-4 py-3">{displayValue(relative.name)}</td>
+                                <td className="px-4 py-3">{displayValue(relative.relationship)}</td>
+                                <td className="px-4 py-3">{displayValue(relative.phone)}</td>
+                            </tr>
+                        ))}
+                        {!relatives.length && (
+                            <tr><td colSpan={3} className="px-4 py-5 text-center text-slate-500">No relative contacts recorded.</td></tr>
+                        )}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
+function formatActionDate(action) {
+    if (!action) return '—';
+    return formatDateTime(action.date, action.time);
+}
+
 function PaymentHistory({ contracts }) {
     const events = useMemo(() => contracts.flatMap((contract) => {
         const data = contract.data || {};
         const entries = [];
         if (contract.disbursement) {
+            const disbursement = contract.disbursement;
             entries.push({
                 key: `${contract._id}-disbursement`,
                 contract,
-                date: contract.disbursement.recordedAt || contract.disbursement.date,
+                date: disbursement.date || disbursement.recordedAt,
+                time: disbursement.time,
                 type: 'Disbursement',
                 installment: '—',
-                status: 'Recorded',
-                amount: contract.disbursement.amount,
-                receipt: contract.disbursement.dvReceipt,
+                status: contract.accountingStatus || 'Disbursed',
+                amount: disbursement.amount,
+                receipt: disbursement.dvReceipt,
+                paidBy: disbursement.officerName,
+                paymentMethod: disbursement.paymentMethod2,
+                fromAccount: disbursement.fromAccount,
+                toAccount: disbursement.toAccount,
             });
         }
 
@@ -92,12 +141,20 @@ function PaymentHistory({ contracts }) {
                 entries.push({
                     key: `${contract._id}-${row.month || index + 1}-${payment.paymentId || payment.orReceipt || paymentIndex}`,
                     contract,
-                    date: payment.rejectedAt || payment.recordedAt || payment.date,
+                    date: payment.date || payment.recordedAt,
+                    time: payment.time,
                     type: payment.kind || payment.paymentType || (payment.penaltyAmount ? 'Penalty' : 'Installment'),
                     installment: row.month || index + 1,
                     status: payment.status || payment.paymentStatus,
                     amount: payment.paymentAmount ?? payment.amount,
                     receipt: payment.orReceipt || payment.reference,
+                    paidBy: payment.submittedBy,
+                    paymentMethod: payment.paymentMethod,
+                    fromAccount: payment.fromAccount,
+                    toAccount: payment.toAccount,
+                    verifiedBy: payment.checkedBy || payment.rejectedBy,
+                    verifiedDate: payment.checkedDate || payment.rejectedAt,
+                    verifiedTime: payment.checkedTime,
                 });
             });
         });
@@ -111,27 +168,43 @@ function PaymentHistory({ contracts }) {
 
     return (
         <div className="overflow-x-auto rounded-lg border border-slate-200">
-            <table className="min-w-[900px] w-full text-left text-sm">
+            <table className="min-w-[1500px] w-full text-left text-sm">
                 <thead className="bg-slate-100 text-xs uppercase text-slate-600">
                     <tr>
-                        <th className="px-3 py-3">Date</th>
+                        <th className="px-3 py-3">Payment Date & Time</th>
                         <th className="px-3 py-3">Contract</th>
                         <th className="px-3 py-3">Type</th>
                         <th className="px-3 py-3">Month</th>
                         <th className="px-3 py-3">Status</th>
                         <th className="px-3 py-3 text-right">Amount</th>
+                        <th className="px-3 py-3">Paid By</th>
+                        <th className="px-3 py-3">Payment Method</th>
+                        <th className="px-3 py-3">From Account</th>
+                        <th className="px-3 py-3">To Account</th>
+                        <th className="px-3 py-3">Verified By</th>
+                        <th className="px-3 py-3">Verified Date & Time</th>
                         <th className="px-3 py-3">Receipt</th>
                     </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                     {events.map((event) => (
                         <tr key={event.key} className="hover:bg-slate-50">
-                            <td className="whitespace-nowrap px-3 py-3">{formatDate(event.date)}</td>
+                            <td className="whitespace-nowrap px-3 py-3">{formatDateTime(event.date, event.time)}</td>
                             <td className="px-3 py-3">{displayValue(event.contract.contractNumber)}</td>
                             <td className="px-3 py-3">{formatStatus(event.type)}</td>
                             <td className="px-3 py-3">{event.installment}</td>
                             <td className="px-3 py-3">{formatStatus(event.status)}</td>
                             <td className="whitespace-nowrap px-3 py-3 text-right">{formatAmount(event.amount)}</td>
+                            <td className="px-3 py-3">{displayValue(event.paidBy)}</td>
+                            <td className="px-3 py-3">{displayValue(event.paymentMethod)}</td>
+                            <td className="px-3 py-3">{displayValue(event.fromAccount)}</td>
+                            <td className="px-3 py-3">{displayValue(event.toAccount)}</td>
+                            <td className="px-3 py-3">{displayValue(event.verifiedBy)}</td>
+                            <td className="whitespace-nowrap px-3 py-3">
+                                {event.verifiedDate
+                                    ? formatDateTime(event.verifiedDate, event.verifiedTime)
+                                    : '—'}
+                            </td>
                             <td className="px-3 py-3">{displayValue(event.receipt)}</td>
                         </tr>
                     ))}
@@ -254,10 +327,10 @@ export default function Customer() {
                                     <DetailField label="Phone number(s)" value={latestData.phones} />
                                     <DetailField label="ID type" value={latestData.idType} />
                                     <DetailField label="ID number" value={latestData.idNumber} />
-                                    <DetailField label="Relative phone(s)" value={latestData.relativePhones} />
                                     <DetailField label="Brand" value={latestData.brand} />
                                     <DetailField label="Subbrand" value={latestData.subBrand} />
                                 </dl>
+                                <RelativePhonesTable value={latestData.relativePhones} />
                             </>
                         )}
 
@@ -395,6 +468,71 @@ export default function Customer() {
                             <>
                                 <SectionTitle>Payment History</SectionTitle>
                                 <PaymentHistory contracts={contracts} />
+                            </>
+                        )}
+
+                        {activeTab === 'registration' && (
+                            <>
+                                <SectionTitle>Registration / Approval History</SectionTitle>
+                                <div className="space-y-4">
+                                    {contracts.map((contract, index) => {
+                                        const registration = contract.registrationDate;
+                                        const registrationDate = registration && typeof registration === 'object' && !(registration instanceof Date)
+                                            ? registration.date
+                                            : registration;
+                                        const registrationTime = registration && typeof registration === 'object' && !(registration instanceof Date)
+                                            ? registration.time
+                                            : '';
+                                        const approval = contract.approval || {};
+                                        const enrollment = contract.enrollment || {};
+
+                                        return (
+                                            <article key={contract._id} className="rounded-lg border border-slate-200 bg-white p-4 md:p-5">
+                                                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                                                    <div>
+                                                        <h3 className="font-bold text-slate-800">
+                                                            Contract {index + 1} - {displayValue(contract.contractNumber)}
+                                                        </h3>
+                                                        <p className="mt-1 text-xs text-slate-500">
+                                                            Current status: {formatStatus(contract.status)}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <div className="grid gap-4 xl:grid-cols-3">
+                                                    <section className="rounded-lg bg-slate-50 p-4">
+                                                        <h4 className="mb-3 font-semibold text-slate-800">Registration</h4>
+                                                        <dl className="grid gap-2">
+                                                            <DetailField label="Data created" value={formatDate(contract.createdAt)} />
+                                                            <DetailField label="Created by" value={contract.createBy} />
+                                                            <DetailField label="Registration requested" value={formatDateTime(registrationDate, registrationTime)} />
+                                                            <DetailField label="Registered by" value={contract.registrations} />
+                                                            <DetailField label="Signed by" value={contract.executedBy} />
+                                                        </dl>
+                                                    </section>
+                                                    <section className="rounded-lg bg-slate-50 p-4">
+                                                        <h4 className="mb-3 font-semibold text-slate-800">Approval</h4>
+                                                        <dl className="grid gap-2">
+                                                            <DetailField label="Result" value={approval.action ? formatStatus(approval.action) : contract.ceoStatus} />
+                                                            <DetailField label="Approved / reviewed by" value={approval.officerName} />
+                                                            <DetailField label="Approval date & time" value={formatActionDate(approval)} />
+                                                            <DetailField label="Comment" value={approval.comment} />
+                                                        </dl>
+                                                    </section>
+                                                    <section className="rounded-lg bg-slate-50 p-4">
+                                                        <h4 className="mb-3 font-semibold text-slate-800">Device Enrolment</h4>
+                                                        <dl className="grid gap-2">
+                                                            <DetailField label="Device status" value={contract.deviceStatus} />
+                                                            <DetailField label="Enroled by" value={contract.enroleBy || enrollment.officerName} />
+                                                            <DetailField label="Enrolment date & time" value={formatActionDate(enrollment)} />
+                                                            <DetailField label="IMEI" value={enrollment.imei || contract.data?.imei} />
+                                                            <DetailField label="Comment" value={enrollment.comment} />
+                                                        </dl>
+                                                    </section>
+                                                </div>
+                                            </article>
+                                        );
+                                    })}
+                                </div>
                             </>
                         )}
                     </section>
