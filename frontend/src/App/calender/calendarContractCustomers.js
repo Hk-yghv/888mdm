@@ -1,5 +1,3 @@
-const SUCCESSFUL_PAYMENT_STATUSES = new Set(['paid', 'paid off', 'payoff', 'settled']);
-
 const formatDateKey = (year, month, day) => {
     const date = new Date(year, month - 1, day);
     if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return '';
@@ -27,10 +25,13 @@ const toCalendarDateKey = (value) => {
         : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
 
-export const groupPaidCustomersByDate = (contracts, startDate, endDate) => {
+export const groupContractCustomersByDate = (contracts, startDate, endDate) => {
     const grouped = new Map();
 
     contracts.forEach((contract) => {
+        const date = toCalendarDateKey(contract.disbursement?.date || contract.disbursement?.recordedAt);
+        if (!date || date < startDate || date > endDate) return;
+
         const data = contract.data || {};
         const customerKey = String(
             data.customerId
@@ -44,21 +45,10 @@ export const groupPaidCustomersByDate = (contracts, startDate, endDate) => {
             nameEn: data.nameEn || contract.customerNameEn || data.nameKh || contract.customerNameKh || 'មិនមានឈ្មោះ',
             nameKh: data.nameKh || contract.customerNameKh || '',
         };
-        const rows = Array.isArray(contract.paymentSchedule?.rows) ? contract.paymentSchedule.rows : [];
 
-        rows.forEach((row) => {
-            (row.payments || []).forEach((payment) => {
-                const status = String(payment.status || '').trim().toLowerCase();
-                if (!SUCCESSFUL_PAYMENT_STATUSES.has(status)) return;
-
-                const date = toCalendarDateKey(payment.checkedDate || payment.checkedAt || payment.date || payment.recordedAt);
-                if (!date || date < startDate || date > endDate) return;
-
-                const customers = grouped.get(date) || new Map();
-                if (!customers.has(customerKey)) customers.set(customerKey, customer);
-                grouped.set(date, customers);
-            });
-        });
+        const customers = grouped.get(date) || new Map();
+        if (!customers.has(customerKey)) customers.set(customerKey, customer);
+        grouped.set(date, customers);
     });
 
     return new Map(Array.from(grouped, ([date, customers]) => [date, [...customers.values()]]));

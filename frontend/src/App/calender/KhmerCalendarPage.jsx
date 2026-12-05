@@ -6,7 +6,7 @@ import { listContractsPage } from '../../services/contracts';
 import { listTeamDayOffs } from '../../services/teamDayOffs';
 import { PagePermissionsContext } from '../../utils/pageTabPermissions';
 import { canReadRoute, hasConfiguredPermissions } from '../../utils/routePermissions';
-import { groupPaidCustomersByDate } from './calendarPaidCustomers';
+import { groupContractCustomersByDate } from './calendarContractCustomers';
 import { groupTeamDayOffsByDate } from './calendarTeamDayOffs';
 import { MdChevronLeft, MdChevronRight, MdClose, MdDeleteOutline, MdEdit, MdEvent } from 'react-icons/md';
 import { FaPlus } from 'react-icons/fa';
@@ -38,9 +38,9 @@ const calendarMessages = {
         calendarDue: 'ត្រូវបង់',
         calendarObservance: 'ថ្ងៃសីល',
         calendarCustomerDue: 'មានអតិថិជនត្រូវបង់',
-        calendarPaidCustomers: 'អតិថិជនបានបង់ជោគជ័យ',
-        calendarNoPaidCustomers: 'មិនមានអតិថិជនបានបង់ជោគជ័យទេ',
-        calendarSuccessful: 'បានបង់',
+        calendarContractCustomers: 'អតិថិជនបានធ្វើកុងត្រា',
+        calendarNoContractCustomers: 'មិនមានអតិថិជនបានធ្វើកុងត្រាទេ',
+        calendarContract: 'កុងត្រា',
         calendarDayOff: 'ឈប់សម្រាក',
         calendarDayOffMembers: 'បុគ្គលិកឈប់សម្រាក',
         calendarNoDayOffMembers: 'មិនមានបុគ្គលិកឈប់សម្រាកទេ',
@@ -95,9 +95,9 @@ const calendarMessages = {
         calendarDue: 'Due',
         calendarObservance: 'Observance',
         calendarCustomerDue: 'Customer payment due',
-        calendarPaidCustomers: 'Customers paid successfully',
-        calendarNoPaidCustomers: 'No customers paid successfully',
-        calendarSuccessful: 'Paid',
+        calendarContractCustomers: 'Customers with contracts',
+        calendarNoContractCustomers: 'No customers received contracts',
+        calendarContract: 'Contracts',
         calendarDayOff: 'Day off',
         calendarDayOffMembers: 'Team members on day off',
         calendarNoDayOffMembers: 'No team members have a day off',
@@ -242,7 +242,7 @@ const KhmerCalendarPage = ({ session }) => {
                     let page = 1;
                     let totalCount = 0;
                     do {
-                        const result = await listContractsPage('installment_check', {
+                        const result = await listContractsPage('accounting', {
                             page,
                             limit: 500
                         });
@@ -318,8 +318,8 @@ const KhmerCalendarPage = ({ session }) => {
         return grouped;
     }, [contracts, visibleStart, visibleEnd]);
 
-    const paidByDate = useMemo(
-        () => groupPaidCustomersByDate(contracts, visibleStart, visibleEnd),
+    const contractCustomersByDate = useMemo(
+        () => groupContractCustomersByDate(contracts, visibleStart, visibleEnd),
         [contracts, visibleStart, visibleEnd],
     );
 
@@ -355,7 +355,7 @@ const KhmerCalendarPage = ({ session }) => {
     }, [selectedDate]);
 
     const selectedDueItems = dueByDate.get(selectedDate) || [];
-    const selectedPaidItems = paidByDate.get(selectedDate) || [];
+    const selectedContractCustomers = contractCustomersByDate.get(selectedDate) || [];
     const selectedDayOffItems = dayOffByDate.get(selectedDate) || [];
     const selectedHolidays = holidaysByDate.get(selectedDate) || [];
     const selectedEvents = eventsByDate.get(selectedDate) || [];
@@ -483,7 +483,7 @@ const KhmerCalendarPage = ({ session }) => {
                             const dayHolidays = holidaysByDate.get(dateKey) || [];
                             const dayEvents = eventsByDate.get(dateKey) || [];
                             const dueCount = dueByDate.get(dateKey)?.length || 0;
-                            const paidCount = paidByDate.get(dateKey)?.length || 0;
+                            const contractCustomerCount = contractCustomersByDate.get(dateKey)?.length || 0;
                             const dayOffCount = dayOffByDate.get(dateKey)?.length || 0;
                             const inMonth = date.getMonth() === visibleMonth.getMonth();
                             const isSelected = selectedDate === dateKey;
@@ -493,7 +493,7 @@ const KhmerCalendarPage = ({ session }) => {
                                     key={dateKey}
                                     type="button"
                                     onClick={() => handleSelectDate(date)}
-                                    aria-label={`${dateKey}${dueCount ? `, ${dueCount} ${t('calendarDue')}` : ''}${paidCount ? `, ${paidCount} ${t('calendarPaidCustomers')}` : ''}${dayOffCount ? `, ${dayOffCount} ${t('calendarDayOffMembers')}` : ''}`}
+                                    aria-label={`${dateKey}${dueCount ? `, ${dueCount} ${t('calendarDue')}` : ''}${contractCustomerCount ? `, ${contractCustomerCount} ${t('calendarContractCustomers')}` : ''}${dayOffCount ? `, ${dayOffCount} ${t('calendarDayOffMembers')}` : ''}`}
                                     aria-pressed={isSelected}
                                     className={`relative min-h-0 overflow-hidden border-b border-r border-[var(--app-border,#e2e8f0)] p-1 text-left transition-colors sm:p-2 ${isSelected ? 'bg-emerald-50 ring-2 ring-inset ring-emerald-600' : 'hover:bg-slate-50'} ${!inMonth ? 'bg-slate-50/70' : ''}`}
                                 >
@@ -506,7 +506,7 @@ const KhmerCalendarPage = ({ session }) => {
                                     {lunar && <p className="mt-0.5 hidden truncate text-[9px] leading-4 text-slate-500 sm:block">{lunar.khmerMonth}</p>}
                                     <div className="mt-1 flex flex-wrap gap-1">
                                         {dueCount > 0 && <span className="inline-flex items-center gap-1 bg-sky-100 px-1 py-0.5 text-[9px] font-bold text-sky-800"><span className="h-1.5 w-1.5 bg-sky-600" />{dueCount} {t('calendarDue')}</span>}
-                                        {paidCount > 0 && <span className="inline-flex items-center gap-1 bg-emerald-100 px-1 py-0.5 text-[9px] font-bold text-emerald-800"><span className="h-1.5 w-1.5 bg-emerald-600" />{paidCount} {t('calendarSuccessful')}</span>}
+                                        {contractCustomerCount > 0 && <span className="inline-flex items-center gap-1 bg-emerald-100 px-1 py-0.5 text-[9px] font-bold text-emerald-800"><span className="h-1.5 w-1.5 bg-emerald-600" />{contractCustomerCount} {t('calendarContract')}</span>}
                                         {dayOffCount > 0 && <span className="inline-flex items-center gap-1 bg-violet-100 px-1 py-0.5 text-[9px] font-bold text-violet-800"><span className="h-1.5 w-1.5 bg-violet-600" />{dayOffCount} {t('calendarDayOff')}</span>}
                                         {(dayHolidays.length > 0 || lunar?.isSilDay) && <span className="h-1.5 w-1.5 bg-rose-500" title={dayHolidays[0]?.nameKm || t('calendarObservance')} />}
                                         {dayEvents.length > 0 && <span className="h-1.5 w-1.5 bg-amber-500" title={`${dayEvents.length} ${t('calendarEvent')}`} />}
@@ -518,7 +518,7 @@ const KhmerCalendarPage = ({ session }) => {
                     </div>
                     <footer className="flex shrink-0 flex-wrap gap-x-4 gap-y-2 bg-slate-50/70 px-3 py-2 text-[10px] text-slate-600">
                         <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 bg-sky-600" />{t('calendarDue')}</span>
-                        <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 bg-emerald-600" />{t('calendarSuccessful')}</span>
+                        <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 bg-emerald-600" />{t('calendarContract')}</span>
                         <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 bg-violet-600" />{t('calendarDayOff')}</span>
                         <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 bg-rose-500" />{t('calendarHoliday')}</span>
                         <span className="inline-flex items-center gap-1.5"><i className="h-2 w-2 bg-amber-500" />{t('calendarEventsAndNotes')}</span>
@@ -561,10 +561,10 @@ const KhmerCalendarPage = ({ session }) => {
                         </section>
 
                         <section>
-                            <h3 className="flex items-center justify-between text-xs font-bold text-emerald-800"><span>{t('calendarPaidCustomers')}</span><span>{selectedPaidItems.length}</span></h3>
-                            {selectedPaidItems.length === 0 ? <p className="mt-2 text-xs text-slate-500">{t('calendarNoPaidCustomers')}</p> : (
+                            <h3 className="flex items-center justify-between text-xs font-bold text-emerald-800"><span>{t('calendarContractCustomers')}</span><span>{selectedContractCustomers.length}</span></h3>
+                            {selectedContractCustomers.length === 0 ? <p className="mt-2 text-xs text-slate-500">{t('calendarNoContractCustomers')}</p> : (
                                 <ul className="mt-2 divide-y divide-slate-200">
-                                    {selectedPaidItems.map((item) => <li key={item.id} className="py-2.5">
+                                    {selectedContractCustomers.map((item) => <li key={item.id} className="py-2.5">
                                         <p className="truncate text-xs font-bold text-slate-900">{item.nameEn}</p>
                                         {item.nameKh && item.nameKh !== item.nameEn && <p className="mt-0.5 truncate text-xs text-emerald-800">{item.nameKh}</p>}
                                     </li>)}
