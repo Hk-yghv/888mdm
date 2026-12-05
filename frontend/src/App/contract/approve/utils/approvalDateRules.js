@@ -70,6 +70,24 @@ const parseTimeParts = (value) => {
     };
 };
 
+const getRequestDateTime = (itemData) => {
+    const requestDate = parseDateParts(itemData?.registrationDate?.date);
+    const requestTime = parseTimeParts(itemData?.registrationDate?.time);
+    const requestDateTime = requestDate
+        ? { ...requestDate, ...(requestTime || { hour: 0, minute: 0 }) }
+        : null;
+    const createdAt = new Date(itemData?.createdAt);
+    const createdDateTime = Number.isNaN(createdAt.getTime())
+        ? null
+        : getBusinessDateTimeParts(ceilToMinute(createdAt));
+
+    if (!requestDateTime) return createdDateTime;
+    if (!createdDateTime || dateTimeKey(requestDateTime) >= dateTimeKey(createdDateTime)) {
+        return requestDateTime;
+    }
+    return createdDateTime;
+};
+
 const formatTimeParts = ({ hour, minute }) => {
     const period = hour >= 12 ? 'PM' : 'AM';
     const displayHour = hour % 12 || 12;
@@ -88,10 +106,7 @@ export const getActionMinimumDate = (actionType, itemData) => {
 
     let parts = null;
     if (actionType === 'approve') {
-        const requestDate = new Date(itemData?.createdAt);
-        if (!Number.isNaN(requestDate.getTime())) {
-            parts = getBusinessDateTimeParts(ceilToMinute(requestDate));
-        }
+        parts = getRequestDateTime(itemData);
     } else if (actionType === 'enrole') {
         parts = parseDateParts(itemData?.approval?.date);
     }
@@ -103,9 +118,8 @@ export const getActionMinimumTime = (actionType, selectedDate, itemData) => {
     if (!selected) return '';
 
     if (actionType === 'approve') {
-        const requestDateTime = new Date(itemData?.createdAt);
-        if (Number.isNaN(requestDateTime.getTime())) return '';
-        const requestParts = getBusinessDateTimeParts(ceilToMinute(requestDateTime));
+        const requestParts = getRequestDateTime(itemData);
+        if (!requestParts) return '';
         if (dateKey(selected) !== dateKey(requestParts)) return '';
         return formatTimeParts(requestParts);
     }
@@ -150,13 +164,13 @@ export const validateActionDateTime = ({ actionType, date, time, itemData }) => 
     if (!selectedDate) return 'សូមជ្រើសរើសកាលបរិច្ឆេទត្រឹមត្រូវ (Date)';
 
     if (actionType === 'approve') {
-        const requestDate = ceilToMinute(new Date(itemData?.createdAt));
         const selectedTime = parseTimeParts(time);
-        if (Number.isNaN(requestDate.getTime()) || !selectedTime) {
+        const requestDateTime = getRequestDateTime(itemData);
+        if (!requestDateTime || !selectedTime) {
             return 'មិនអាចពិនិត្យពេលវេលាស្នើសុំបានទេ សូមផ្ទុកទិន្នន័យឡើងវិញ';
         }
         const selectedDateTime = { ...selectedDate, ...selectedTime };
-        if (dateTimeKey(selectedDateTime) < dateTimeKey(getBusinessDateTimeParts(requestDate))) {
+        if (dateTimeKey(selectedDateTime) < dateTimeKey(requestDateTime)) {
             return 'ថ្ងៃ និងម៉ោង Approve មិនអាចមុនពេលវេលាស្នើសុំបានទេ';
         }
     }

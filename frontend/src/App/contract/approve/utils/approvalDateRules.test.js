@@ -21,6 +21,28 @@ test('CEO approval is constrained by the request date and time', () => {
     }), '');
 });
 
+test('CEO approval is constrained by the submitted registration date and time', () => {
+    const itemData = {
+          createdAt: '2026-12-03T07:20:00.000Z',
+          registrationDate: { date: '04-12-2026', time: '02:30 PM' },
+    };
+
+    assert.equal(getActionMinimumDate('approve', itemData), '04-12-2026');
+    assert.equal(getActionMinimumTime('approve', '04-12-2026', itemData), '02:30 PM');
+    assert.match(validateActionDateTime({
+          actionType: 'approve',
+          date: '04-12-2026',
+          time: '02:29 PM',
+          itemData,
+    }), /មិនអាចមុនពេលវេលាស្នើសុំបានទេ/);
+    assert.equal(validateActionDateTime({
+          actionType: 'approve',
+          date: '04-12-2026',
+          time: '02:30 PM',
+          itemData,
+    }), '');
+});
+
 test('CEO approval minute rounds up when the request includes seconds', () => {
     const itemData = { createdAt: '2026-12-04T07:20:30.000Z' };
 

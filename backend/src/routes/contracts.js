@@ -1556,7 +1556,7 @@ router.patch('/:id/actions', async (req, res, next) => {
         const currentContract = await Contract.findOne({
           _id: req.params.id,
           status: 'ceo_pending',
-        }).select('createdAt').lean();
+        }).select('createdAt registrationDate').lean();
         if (!currentContract) {
           return res.status(409).json({ message: 'This contract is no longer waiting for CEO approval' });
         }

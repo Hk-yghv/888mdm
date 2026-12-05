@@ -71,6 +71,24 @@ const parseSubmittedDateTime = (date, time) => {
   return dateParts && timeParts ? { ...dateParts, ...timeParts } : null;
 };
 
+const getRequestDateTime = (contract) => {
+  const requestDate = parseDateParts(contract?.registrationDate?.date);
+  const requestTime = parseTimeParts(contract?.registrationDate?.time);
+  const requestDateTime = requestDate
+    ? { ...requestDate, ...(requestTime || { hour: 0, minute: 0 }) }
+    : null;
+  const createdAt = new Date(contract?.createdAt);
+  const createdDateTime = Number.isNaN(createdAt.getTime())
+    ? null
+    : getDateTimeInTimeZone(new Date(Math.ceil(createdAt.getTime() / 60000) * 60000), DEFAULT_TIME_ZONE);
+
+  if (!requestDateTime) return createdDateTime;
+  if (!createdDateTime || dateTimeTuple(requestDateTime) >= dateTimeTuple(createdDateTime)) {
+    return requestDateTime;
+  }
+  return createdDateTime;
+};
+
 export const validateContractActionDates = ({
   action,
   date,
@@ -82,16 +100,9 @@ export const validateContractActionDates = ({
 
   if (action === 'approve') {
     const submittedDateTime = parseSubmittedDateTime(date, time);
-    const createdAt = new Date(contract?.createdAt);
-    if (!submittedDateTime || Number.isNaN(createdAt.getTime())) {
+    const requestDateTime = getRequestDateTime(contract);
+    if (!submittedDateTime || !requestDateTime) {
       return 'A valid request date and action time are required';
-    }
-    let requestDateTime;
-    try {
-      const requestMinute = new Date(Math.ceil(createdAt.getTime() / 60000) * 60000);
-      requestDateTime = getDateTimeInTimeZone(requestMinute, DEFAULT_TIME_ZONE);
-    } catch {
-      return 'A valid time zone is required';
     }
     if (dateTimeTuple(submittedDateTime) < dateTimeTuple(requestDateTime)) {
       return 'Approval date and time cannot be before the request time';
