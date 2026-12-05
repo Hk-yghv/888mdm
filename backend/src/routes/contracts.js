@@ -518,6 +518,67 @@ router.get('/', async (req, res, next) => {
     const pagination = parseContractListQuery(req.query, {
       allowedDateFields: ['createdAt', 'registrationDate'],
     });
+    const cursor = new Date();
+    if (req.query.changesSince !== undefined) {
+      if (!pagination) {
+        return res.status(400).json({ message: 'Contract changes require a paginated list query' });
+      }
+      if (includeAllSubBrands) {
+        return res.status(400).json({ message: 'Incremental listing does not support all subbrands' });
+      }
+      if (typeof req.query.changesSince !== 'string' || !Number.isFinite(Date.parse(req.query.changesSince))) {
+        return res.status(400).json({ message: 'changesSince must be a valid timestamp' });
+      }
+      const changesSince = new Date(req.query.changesSince);
+      if (changesSince > cursor) {
+        return res.status(400).json({ message: 'changesSince cannot be in the future' });
+      }
+      const changedIds = await Contract.find({
+        $and: [
+          { updatedAt: { $gt: changesSince, $lte: cursor } },
+          getContractTenantFilter(),
+        ],
+      }).distinct('_id').exec();
+      const filter = { $and: [stageFilters[stage], pagination.filter] };
+      const [contracts, totalCount] = await Promise.all([
+        changedIds.length
+          ? Contract.find({
+            $and: [
+              filter,
+              { _id: { $in: changedIds } },
+            ],
+          })
+            .sort({ createdAt: -1, _id: -1 })
+            .lean()
+            .exec()
+          : Promise.resolve([]),
+        Contract.countDocuments({ $and: [filter, getContractTenantFilter()] }).exec(),
+      ]);
+      const matchingIds = new Set(contracts.map(({ _id }) => String(_id)));
+      const removedIds = changedIds
+        .map(String)
+        .filter((id) => !matchingIds.has(id));
+      const brandById = new Map(brands.map((brand) => [String(brand._id), brand]));
+      const brandByName = new Map(brands.map((brand) => [brand.name.trim().toLocaleLowerCase(), brand]));
+      const subBrandById = new Map(subBrands.map((subBrand) => [String(subBrand._id), subBrand]));
+      const subBrandByName = new Map(subBrands.map((subBrand) => [subBrand.name.trim().toLocaleLowerCase(), subBrand]));
+      const contractsWithPenalty = contracts.map((contract) => {
+        const brand = getBrandForContract(contract, brandById, brandByName, subBrandById, subBrandByName);
+        return {
+          ...contract,
+          dailyPenaltyAmount: brand ? getDailyPenaltyAmount(brand) : 1,
+        };
+      });
+      return res.json({
+        contracts: contractsWithPenalty,
+        removedIds,
+        totalCount,
+        page: pagination.page,
+        limit: pagination.limit,
+        cursor: cursor.toISOString(),
+      });
+    }
+
     const contractQuery = async () => {
       if (!pagination) {
         return {
@@ -589,6 +650,7 @@ router.get('/', async (req, res, next) => {
         totalCount: result.totalCount,
         page: pagination.page,
         limit: pagination.limit,
+        cursor: cursor.toISOString(),
       });
     }
     return res.json({ contracts: contractsWithPenalty });

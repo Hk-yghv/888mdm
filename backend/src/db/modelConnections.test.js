@@ -41,6 +41,7 @@ test('declares compound indexes for high-volume tenant lists and alert delivery'
   assert.equal(hasIndex(PrintDocumentPreset, { brandId: 1, createdAt: -1, _id: -1 }), true);
   assert.equal(hasIndex(CalculateSchedule, { brandId: 1, subBrandId: 1, updatedAt: -1, _id: -1 }), true);
   assert.equal(hasIndex(Contract, { 'data.brandId': 1, 'data.subBrandId': 1, status: 1, createdAt: -1, _id: -1 }), true);
+  assert.equal(hasIndex(Contract, { 'data.brandId': 1, 'data.subBrandId': 1, updatedAt: 1, _id: 1 }), true);
   assert.equal(hasIndex(AlertDelivery, { alertType: 1, botSettingId: 1, status: 1, scheduledAt: 1, updatedAt: 1 }), true);
   assert.equal(hasIndex(CalendarEvent, { brandId: 1, date: 1, visibility: 1, createdAt: 1 }), true);
 });

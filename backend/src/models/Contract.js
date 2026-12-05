@@ -44,6 +44,7 @@ const contractSchema = new mongoose.Schema({
 }, { timestamps: true, minimize: false });
 
 contractSchema.index({ 'data.brandId': 1, 'data.subBrandId': 1, status: 1, createdAt: -1, _id: -1 });
+contractSchema.index({ 'data.brandId': 1, 'data.subBrandId': 1, updatedAt: 1, _id: 1 });
 contractSchema.index({ 'data.brandId': 1, 'data.subBrandId': 1, status: 1, 'data.deviceModel': 1, createdAt: -1, _id: -1 });
 contractSchema.index({ 'data.brandId': 1, 'data.subBrandId': 1, 'comments.createdAt': -1, _id: -1 });
 [

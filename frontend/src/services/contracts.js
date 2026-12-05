@@ -47,12 +47,65 @@ export async function listContractsPage(stage, {
     || payload.totalCount < 0
     || payload.page !== page
     || payload.limit !== limit
+    || typeof payload.cursor !== 'string'
+    || !Number.isFinite(Date.parse(payload.cursor))
   ) {
     throw new Error('The server returned an invalid paginated contract list');
   }
   return {
     contracts: updateConfiguredNameDisplays(payload.contracts, names),
     totalCount: payload.totalCount,
+    cursor: payload.cursor,
+  };
+}
+
+export async function listContractChanges(stage, {
+  cursor,
+  includeAllSubBrands = false,
+  page = 1,
+  limit = 10,
+  search = '',
+  fromDate = '',
+  toDate = '',
+  dateField = '',
+} = {}) {
+  if (!cursor || !Number.isFinite(Date.parse(cursor))) {
+    throw new Error('A valid contract update cursor is required');
+  }
+  const params = new URLSearchParams({
+    stage,
+    paginate: 'true',
+    changesSince: cursor,
+    page: String(page),
+    limit: String(limit),
+  });
+  if (includeAllSubBrands) params.set('allSubBrands', 'true');
+  if (search) params.set('search', search);
+  if (fromDate) params.set('fromDate', fromDate);
+  if (toDate) params.set('toDate', toDate);
+  if (dateField) params.set('dateField', dateField);
+
+  const [payload, names] = await Promise.all([
+    request(`/contracts?${params}`),
+    listNames(),
+  ]);
+  if (
+    !Array.isArray(payload.contracts)
+    || !Array.isArray(payload.removedIds)
+    || !Number.isSafeInteger(payload.totalCount)
+    || payload.totalCount < 0
+    || payload.page !== page
+    || payload.limit !== limit
+    || typeof payload.cursor !== 'string'
+    || !Number.isFinite(Date.parse(payload.cursor))
+  ) {
+    throw new Error('The server returned an invalid contract update list');
+  }
+  return {
+    contracts: updateConfiguredNameDisplays(payload.contracts, names),
+    removedIds: payload.removedIds.map(String),
+    totalCount: payload.totalCount,
+    cursor: payload.cursor,
   };
 }
 

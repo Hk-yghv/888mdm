@@ -37,7 +37,7 @@ const formatDateTime = (dateVal, timeVal) => {
 };
 
 const TableApproveCEO = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) => {
-    const { contracts, totalCount, loading, error, refresh } = useContractList('ceo', onCountChange, false, query);
+    const { contracts, totalCount, loading, error, refresh } = useContractList('ceo', onCountChange, false, query, 5000);
     const pageContracts = query ? contracts : contracts.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
     const rowCount = query ? totalCount : contracts.length;
     const actions = useContractActions(refresh);

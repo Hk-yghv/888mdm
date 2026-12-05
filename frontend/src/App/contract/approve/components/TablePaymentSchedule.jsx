@@ -20,7 +20,7 @@ import CustomerIdLink from '../../../customer/CustomerIdLink';
 const formatMoney = (value) => Number.isFinite(value) ? `$${value.toFixed(2)}` : '—';
 
 export default function TablePaymentSchedule({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) {
-    const { contracts, totalCount, loading, error, refresh } = useContractList('pending_schedule', onCountChange, false, query);
+    const { contracts, totalCount, loading, error, refresh } = useContractList('pending_schedule', onCountChange, false, query, 5000);
     const { isSuperAdmin = false } = useContext(PagePermissionsContext);
     const canPerform = usePageActionPermissions('/contract/approve/approval_list', 'schedule');
     const canSetSchedule = canPerform('edit');

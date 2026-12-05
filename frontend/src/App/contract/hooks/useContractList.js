@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { listContracts, listContractsPage } from '../../../services/contracts';
+import { listContractChanges, listContracts, listContractsPage } from '../../../services/contracts';
+import { mergeContractChanges } from './contractChanges';
 
-export default function useContractList(stage, onCountChange, includeAllSubBrands = false, query) {
+export default function useContractList(stage, onCountChange, includeAllSubBrands = false, query, pollIntervalMs = 0) {
   const onCountChangeRef = useRef(onCountChange);
   const requestIdRef = useRef(0);
+  const cursorRef = useRef('');
   onCountChangeRef.current = onCountChange;
   const [contracts, setContracts] = useState([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -34,6 +36,7 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
           dateField,
         });
         if (requestId !== requestIdRef.current) return;
+        cursorRef.current = result.cursor;
         setContracts(result.contracts);
         setTotalCount(result.totalCount);
         onCountChangeRef.current?.(result.totalCount);
@@ -53,6 +56,58 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
   }, [stage, includeAllSubBrands, isPaginated, page, limit, search, fromDate, toDate, dateField]);
 
   useEffect(() => { refresh(); }, [refresh]);
+
+  useEffect(() => {
+    if (!pollIntervalMs || !isPaginated || loading || !cursorRef.current) return undefined;
+    let isCurrent = true;
+    let timer;
+    const pollChanges = async () => {
+      const previousCursor = cursorRef.current;
+      try {
+        const result = await listContractChanges(stage, {
+          includeAllSubBrands,
+          page,
+          limit,
+          search,
+          fromDate,
+          toDate,
+          dateField,
+          cursor: previousCursor,
+        });
+        if (!isCurrent) return;
+        cursorRef.current = result.cursor;
+        setContracts((current) => mergeContractChanges(current, result, {
+          page,
+          limit,
+          cursor: previousCursor,
+        }));
+        setTotalCount(result.totalCount);
+        onCountChangeRef.current?.(result.totalCount);
+        setError('');
+      } catch (requestError) {
+        if (isCurrent) setError(requestError.message || 'Could not refresh contract updates');
+      } finally {
+        if (isCurrent) timer = window.setTimeout(pollChanges, pollIntervalMs);
+      }
+    };
+    timer = window.setTimeout(pollChanges, pollIntervalMs);
+    return () => {
+      isCurrent = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    pollIntervalMs,
+    isPaginated,
+    loading,
+    stage,
+    includeAllSubBrands,
+    page,
+    limit,
+    search,
+    fromDate,
+    toDate,
+    dateField,
+  ]);
 
   return { contracts, totalCount, loading, error, refresh };
 }
