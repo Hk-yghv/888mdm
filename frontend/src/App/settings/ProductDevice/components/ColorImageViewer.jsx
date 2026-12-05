@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useState } from 'react';
 import { getProductSetting } from '../../../../services/productSettings';
 
@@ -41,7 +42,7 @@ const ColorImageViewer = ({ setting, onClose, onSelect }) => {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [onClose]);
 
-    return (
+    return createPortal(
         <div
             className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4"
             role="dialog"
@@ -118,7 +119,8 @@ const ColorImageViewer = ({ setting, onClose, onSelect }) => {
                     </footer>
                 )}
             </section>
-        </div>
+        </div>,
+        document.body,
     );
 };
 
