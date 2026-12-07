@@ -13,6 +13,7 @@ const Activate = () => {
         currentPage,
         itemsPerPage,
         setCurrentPage,
+        { dateField: 'registrationDate' },
     );
 
     useEffect(() => {
