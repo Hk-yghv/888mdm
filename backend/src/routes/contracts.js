@@ -375,6 +375,10 @@ router.get('/customer/:customerId', async (req, res, next) => {
 
 router.get('/customers', async (req, res, next) => {
   try {
+    if (!req.brandId) {
+      return res.status(409).json({ message: 'A Brand is required to search customers' });
+    }
+    const subBrands = await SubBrand.find({ brandId: req.brandId }).select('_id').lean();
     const query = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
     const name = {
       $cond: [
@@ -403,7 +407,11 @@ router.get('/customers', async (req, res, next) => {
       }];
     }
 
-    const customers = await Contract.aggregate([
+    const customers = await runWithTenantContext({
+      ...getTenantContext(),
+      allSubBrands: true,
+      availableSubBrandIds: subBrands.map(({ _id }) => String(_id)),
+    }, async () => Contract.aggregate([
       { $match: match },
       { $sort: { updatedAt: -1, createdAt: -1 } },
       {
@@ -462,7 +470,7 @@ router.get('/customers', async (req, res, next) => {
           birthHouse: '$data.birthHouse',
         },
       },
-    ]);
+    ]).exec());
 
     return res.json({ customers });
   } catch (error) {
@@ -508,7 +516,7 @@ router.get('/', async (req, res, next) => {
       return res.status(400).json({ message: 'All-Subbrand listing is only available for the all stage' });
     }
 
-    const subBrandFilter = includeAllSubBrands
+    const subBrandFilter = includeAllSubBrands || stage === 'activated_list'
       ? { brandId: req.brandId }
       : { _id: req.subBrandId, brandId: req.brandId };
     const [brands, subBrands] = await Promise.all([
@@ -617,10 +625,14 @@ router.get('/', async (req, res, next) => {
         contracts.map((contract) => String(contract.data?.customerId || '').trim()).filter(Boolean),
       )];
       if (customerIds.length) {
-        const historyContracts = await Contract.find({
+        const historyContracts = await runWithTenantContext({
+          ...getTenantContext(),
+          allSubBrands: true,
+          availableSubBrandIds: subBrands.map(({ _id }) => String(_id)),
+        }, async () => Contract.find({
           'data.customerId': { $in: customerIds },
           status: { $in: ['activated', 'pending_redeem', 'pending_unenrole', 'redeemed'] },
-        }).select('_id data.customerId createdAt').sort({ createdAt: 1, _id: 1 }).lean();
+        }).select('_id data.customerId createdAt').sort({ createdAt: 1, _id: 1 }).lean().exec());
 
         const countsByCustomer = new Map();
         for (const row of historyContracts) {

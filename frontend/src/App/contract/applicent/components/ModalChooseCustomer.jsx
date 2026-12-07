@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { MdClose, MdQrCodeScanner } from 'react-icons/md';
 import { FaUser } from 'react-icons/fa';
 import { searchCustomers } from '../../../../services/contracts';
+import { getCustomerNameFields } from '../../../../utils/customerName';
 
 const ModalChooseCustomer = ({ isOpen, onClose, onCreate }) => {
     const navigate = useNavigate();
@@ -128,6 +129,7 @@ const ModalChooseCustomer = ({ isOpen, onClose, onCreate }) => {
                         typeof value === 'string' && value.trim().toLowerCase() === query.toLowerCase()
                     ));
                 }) || null;
+                if (!chosenCustomer) chosenCustomer = getCustomerNameFields(query);
             } catch (error) {
                 setCustomerError(error.message);
                 return;
