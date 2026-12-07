@@ -446,7 +446,7 @@ export default function RepaymentSchedule({
         }
     };
 
-    return (
+    return createPortal(
         <div
             className={`fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 ${isClosing ? 'animate-backdrop-out' : 'animate-backdrop'}`}
             role="presentation"
@@ -996,6 +996,7 @@ export default function RepaymentSchedule({
                 </div>,
                 document.body
             )}
-        </div>
+        </div>,
+        document.body
     );
 }

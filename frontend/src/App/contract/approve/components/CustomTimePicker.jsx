@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { FaClock, FaHistory } from 'react-icons/fa';
 import CustomSelect from '../../applicent/components/create_contract/CustomSelect';
+import { getAutomaticPeriodForHour } from '../utils/approvalDateRules';
 
 const HOUR_OPTIONS = Array.from({ length: 12 }, (_, i) => {
     const val = String(i + 1).padStart(2, '0');
@@ -81,8 +82,7 @@ const CustomTimePicker = ({ value, onChange, minTime = '' }) => {
     };
 
     const handleHourChange = (newHour) => {
-        setHour(newHour);
-        updateTime(newHour, minute, period);
+        updateTime(newHour, minute, getAutomaticPeriodForHour(newHour, period));
     };
 
     const handleMinuteChange = (newMinute) => {

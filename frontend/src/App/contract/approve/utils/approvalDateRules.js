@@ -89,6 +89,13 @@ const formatTimeParts = ({ hour, minute }) => {
     return `${String(displayHour).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${period}`;
 };
 
+export const getAutomaticPeriodForHour = (hour, currentPeriod) => {
+    const numericHour = Number(hour);
+    if (numericHour === 8) return 'AM';
+    if (numericHour === 12 || (numericHour >= 1 && numericHour <= 5)) return 'PM';
+    return currentPeriod;
+};
+
 export const getActionMinimumDate = (actionType, itemData) => {
     if (actionType === 'disburse') {
         const enrollmentDate = parseDateParts(itemData?.enrollment?.date);

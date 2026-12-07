@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getActionMinimumDate, getActionMinimumTime, validateActionDateTime } from './approvalDateRules.js';
+import {
+    getActionMinimumDate,
+    getActionMinimumTime,
+    getAutomaticPeriodForHour,
+    validateActionDateTime,
+} from './approvalDateRules.js';
+
+test('automatically selects the requested AM/PM period when changing the hour', () => {
+    assert.equal(getAutomaticPeriodForHour('08', 'PM'), 'AM');
+    assert.equal(getAutomaticPeriodForHour('12', 'AM'), 'PM');
+    assert.equal(getAutomaticPeriodForHour('05', 'AM'), 'PM');
+    assert.equal(getAutomaticPeriodForHour('09', 'PM'), 'PM');
+});
 
 test('CEO approval is constrained by the request date and time', () => {
     const itemData = { createdAt: '2026-12-04T07:20:00.000Z' };
