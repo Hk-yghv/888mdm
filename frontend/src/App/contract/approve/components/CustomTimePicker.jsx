@@ -123,9 +123,9 @@ const CustomTimePicker = ({ value, onChange, minTime = '' }) => {
     return (
         <div className="space-y-1.5 select-none">
             {/* 3 Selectors: Hour, Minute, AM/PM (No native <select> tags) */}
-            <div className="grid grid-cols-12 gap-2 items-center">
+            <div className="grid grid-cols-[minmax(0,5fr)_auto_minmax(0,4fr)_minmax(72px,3fr)] gap-2 items-center">
                 {/* Hour Custom Dropdown */}
-                <div className="col-span-5 relative">
+                <div className="relative">
                     <CustomSelect
                         value={hour}
                         onChange={handleHourChange}
@@ -134,12 +134,12 @@ const CustomTimePicker = ({ value, onChange, minTime = '' }) => {
                     />
                 </div>
 
-                <div className="col-span-1 text-center font-bold text-gray-400 text-sm">
+                <div className="text-center font-bold text-gray-400 text-sm">
                     :
                 </div>
 
                 {/* Minute Custom Dropdown */}
-                <div className="col-span-4 relative">
+                <div className="relative">
                     <CustomSelect
                         value={minute}
                         onChange={handleMinuteChange}
@@ -149,12 +149,12 @@ const CustomTimePicker = ({ value, onChange, minTime = '' }) => {
                 </div>
 
                 {/* Period Pill: AM / PM */}
-                <div className="col-span-2 flex rounded-[5px] border border-gray-200 overflow-hidden bg-gray-100 p-0.5 h-[38px]">
+                <div className="flex h-[42px] rounded-[5px] border border-gray-200 bg-gray-100 p-0.5">
                     <button
                         type="button"
                         disabled={!availablePeriods.includes('AM')}
                         onClick={() => handlePeriodChange('AM')}
-                        className={`flex-1 text-[11px] font-bold rounded transition cursor-pointer flex items-center justify-center disabled:cursor-not-allowed disabled:opacity-40 ${
+                        className={`flex-1 rounded text-xs font-bold transition cursor-pointer flex items-center justify-center disabled:cursor-not-allowed disabled:opacity-40 ${
                             period === 'AM'
                                 ? 'bg-blue-950 text-white shadow-xs'
                                 : 'text-gray-600 hover:text-gray-900'
@@ -166,7 +166,7 @@ const CustomTimePicker = ({ value, onChange, minTime = '' }) => {
                         type="button"
                         disabled={!availablePeriods.includes('PM')}
                         onClick={() => handlePeriodChange('PM')}
-                        className={`flex-1 text-[11px] font-bold rounded transition cursor-pointer flex items-center justify-center disabled:cursor-not-allowed disabled:opacity-40 ${
+                        className={`flex-1 rounded text-xs font-bold transition cursor-pointer flex items-center justify-center disabled:cursor-not-allowed disabled:opacity-40 ${
                             period === 'PM'
                                 ? 'bg-blue-950 text-white shadow-xs'
                                 : 'text-gray-600 hover:text-gray-900'

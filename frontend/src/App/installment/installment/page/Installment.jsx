@@ -5,6 +5,7 @@ import { CiMenuKebab } from 'react-icons/ci';
 import { MdKeyboardArrowDown, MdKeyboardArrowLeft, MdKeyboardArrowRight, MdOutlinePayments, MdOutlineWarningAmber } from 'react-icons/md';
 import { HiMiniCalendarDateRange } from 'react-icons/hi2';
 import HorizontalTabPanel from '../../../components/HorizontalTabPanel';
+import DateFilterDropdown from '../../../components/DateFilterDropdown';
 import { SubpageAccessDenied, useSubpageTabs } from '../../../../utils/pageTabPermissions';
 import useContractList from '../../../contract/hooks/useContractList';
 import formatContractNumber from '../../../contract/utils/formatContractNumber';
@@ -54,6 +55,20 @@ const getCambodiaDate = () => {
     const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
     return `${values.year}-${values.month}-${values.day}`;
 };
+
+const getCurrentMonthDateRange = () => {
+    const [year, month] = getCambodiaDate().split('-').map(Number);
+    return {
+        start: new Date(year, month - 1, 1),
+        end: new Date(year, month, 0),
+    };
+};
+
+const getDateRangeDayNumber = (date) => (
+    date
+        ? Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000)
+        : null
+);
 
 const getDateDayNumber = (value) => {
     const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -251,6 +266,7 @@ export default function Installment() {
     const [search, setSearch] = useState(() => requestedSearch || '');
     const [itemsPerPage, setItemsPerPage] = useState(10);
     const [currentPage, setCurrentPage] = useState(1);
+    const [dateRange, setDateRange] = useState(getCurrentMonthDateRange);
     const [selectedAction, setSelectedAction] = useState(null);
     const handledContractIdRef = useRef(null);
     const [isItemsDropdownOpen, setIsItemsDropdownOpen] = useState(false);
@@ -261,12 +277,22 @@ export default function Installment() {
 
     const installmentRows = useMemo(() => getInstallmentRows(contracts), [contracts]);
     const currentInstallmentRows = useMemo(() => getCurrentInstallmentRows(installmentRows), [installmentRows]);
+    const dateFilteredRows = useMemo(() => {
+        const fromDay = getDateRangeDayNumber(dateRange.start);
+        const toDay = getDateRangeDayNumber(dateRange.end);
+        if (fromDay === null && toDay === null) return currentInstallmentRows;
+        return currentInstallmentRows.filter((item) => (
+            item.dueDay !== null
+            && (fromDay === null || item.dueDay >= fromDay)
+            && (toDay === null || item.dueDay <= toDay)
+        ));
+    }, [currentInstallmentRows, dateRange.end, dateRange.start]);
     const tabCounts = useMemo(() => Object.fromEntries(
-        TABS.map((tab) => [tab.id, filterRowsByTab(currentInstallmentRows, tab.id).length]),
-    ), [currentInstallmentRows]);
+        TABS.map((tab) => [tab.id, filterRowsByTab(dateFilteredRows, tab.id).length]),
+    ), [dateFilteredRows]);
     const visibleRows = useMemo(() => {
         const normalizedSearch = search.trim().toLowerCase();
-        return filterRowsByTab(currentInstallmentRows, activeTab).filter((item) => {
+        return filterRowsByTab(dateFilteredRows, activeTab).filter((item) => {
             if (!normalizedSearch) return true;
             const { contract } = item;
             const data = contract.data || {};
@@ -282,9 +308,9 @@ export default function Installment() {
                 item.installment,
             ].some((value) => String(value || '').toLowerCase().includes(normalizedSearch));
         });
-    }, [activeTab, currentInstallmentRows, search]);
+    }, [activeTab, dateFilteredRows, search]);
 
-    useEffect(() => setCurrentPage(1), [activeTab, itemsPerPage, search]);
+    useEffect(() => setCurrentPage(1), [activeTab, dateRange.end, dateRange.start, itemsPerPage, search]);
 
     useEffect(() => {
         if (!requestedContractId) return undefined;
@@ -401,20 +427,26 @@ export default function Installment() {
                     <div>
                         <h1 className="text-2xl font-bold leading-tight text-gray-800">Installment List</h1>
                     </div>
-                    <form
-                        className="flex items-center gap-2 rounded-lg border border-transparent bg-gray-100 px-3 py-2 transition focus-within:border-blue-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-100"
-                        onSubmit={(event) => event.preventDefault()}
-                    >
-                        <FaSearch className="text-gray-400" />
-                        <input
-                            type="search"
-                            value={search}
-                            onChange={(event) => setSearch(event.target.value)}
-                            placeholder="Search customer, contract, brand..."
-                            className="w-56 bg-transparent text-sm outline-none placeholder:text-gray-400"
-                            aria-label="Search installments"
+                    <div className="flex flex-wrap items-center justify-end gap-3">
+                        <DateFilterDropdown
+                            initialRange={dateRange}
+                            onFilter={setDateRange}
                         />
-                    </form>
+                        <form
+                            className="flex items-center gap-2 rounded-lg border border-transparent bg-gray-100 px-3 py-2 transition focus-within:border-blue-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-100"
+                            onSubmit={(event) => event.preventDefault()}
+                        >
+                            <FaSearch className="text-gray-400" />
+                            <input
+                                type="search"
+                                value={search}
+                                onChange={(event) => setSearch(event.target.value)}
+                                placeholder="Search customer, contract, brand..."
+                                className="w-56 bg-transparent text-sm outline-none placeholder:text-gray-400"
+                                aria-label="Search installments"
+                            />
+                        </form>
+                    </div>
                 </header>
 
                 <nav aria-label="Installment filters" className="mt-4 flex shrink-0 gap-2 overflow-x-auto border-b border-gray-200">

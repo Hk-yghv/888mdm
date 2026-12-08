@@ -54,6 +54,7 @@ import ReportCustomer from "../App/Report/ReportCustomer.jsx";
 import ReportInstallMent from "../App/Report/ReportInstallMent.jsx";
 import KhmerCalender from "../App/calender/KhmerCalendarPage.jsx";
 import Customer from "../App/customer/Customer.jsx";
+import DailyEntry from "../App/dataManagement/DailyEntry.jsx";
 
 const sidebarRouteOrder = [
   json.dashboard,
@@ -78,6 +79,7 @@ const sidebarRouteOrder = [
   json.report.reportActivated,
   json.report.reportCustomer,
   json.report.reportInstallment,
+  json.dataManagement.dailyEntry,
   json.team.member,
   json.team.dayoff,
   json.settings.brandSubbrand,
@@ -296,6 +298,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.report.reportActivated} element={<Container><ReportActivated accountSubBrands={accountSubBrands} /></Container>} />
       <Route path={json.report.reportCustomer} element={<Container><ReportCustomer /></Container>} />
       <Route path={json.report.reportInstallment} element={<Container><ReportInstallMent accountSubBrands={accountSubBrands} /></Container>} />
+      <Route path={json.dataManagement.dailyEntry} element={<Container><DailyEntry /></Container>} />
     </Routes>
   );
 

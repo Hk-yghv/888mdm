@@ -5,7 +5,7 @@ import { MdDashboard, MdEmail, MdEventRepeat, MdEventAvailable } from "react-ico
 import { IoChevronDownOutline } from "react-icons/io5";
 import { FaFileContract, FaUser } from "react-icons/fa";
 import { FaAnglesLeft } from "react-icons/fa6";
-import { LuWallet, LuMonitorSmartphone, LuSettings, LuPrinter, LuChartNoAxesCombined } from "react-icons/lu";
+import { LuWallet, LuMonitorSmartphone, LuSettings, LuPrinter, LuChartNoAxesCombined, LuDatabase } from "react-icons/lu";
 
 import "./Left.css";
 import Route from "../../routes/Routes.json";
@@ -53,6 +53,7 @@ const SIDEBAR_ROUTE_GROUPS = [
     { menuRoute: Route.report.reportActivated, paths: [Route.report.reportActivated] },
     { menuRoute: Route.report.reportCustomer, paths: [Route.report.reportCustomer] },
     { menuRoute: Route.report.reportInstallment, paths: [Route.report.reportInstallment] },
+    { menuRoute: Route.dataManagement.dailyEntry, paths: [Route.dataManagement.dailyEntry] },
 ];
 
 const CONTRACT_MENU_ROUTES = [
@@ -85,6 +86,7 @@ const REPORT_MENU_ROUTES = [
     Route.report.reportCustomer,
     Route.report.reportInstallment,
 ];
+const DATA_MANAGEMENT_MENU_ROUTES = [Route.dataManagement.dailyEntry];
 
 function getActiveMenuRoute(pathname) {
     return SIDEBAR_ROUTE_GROUPS.find(({ paths }) => paths.some((path) => matchesRoute(pathname, path)))?.menuRoute || '';
@@ -102,6 +104,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
     const showTeamMenu = [Route.team.member, Route.team.dayoff].some(canRead);
     const showSettingsMenu = SETTINGS_MENU_ROUTES.some(canRead);
     const showReportMenu = REPORT_MENU_ROUTES.some(canRead);
+    const showDataManagementMenu = DATA_MANAGEMENT_MENU_ROUTES.some(canRead);
     const [contractOpen, setContractOpen] = useState(false);
     const [installmentOpen, setInstallmentOpen] = useState(false);
     const [deviceCustomerOpen, setDeviceCustomerOpen] = useState(false);
@@ -109,6 +112,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [printOpen, setPrintOpen] = useState(false);
     const [reportOpen, setReportOpen] = useState(false);
+    const [dataManagementOpen, setDataManagementOpen] = useState(false);
 
     useEffect(() => {
         if (CONTRACT_MENU_ROUTES.includes(activeRoute)) setContractOpen(true);
@@ -117,6 +121,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
         if (activeRoute === Route.team.member || activeRoute === Route.team.dayoff) setTeamOpen(true);
         if (SETTINGS_MENU_ROUTES.includes(activeRoute)) setSettingsOpen(true);
         if (activeRoute === Route.print.printID || activeRoute === Route.print.printDocument) setPrintOpen(true);
+        if (DATA_MANAGEMENT_MENU_ROUTES.includes(activeRoute)) setDataManagementOpen(true);
     }, [activeRoute]);
 
     const submenuLinkClassName = (isActive) => `group block rounded-xl p-0.5 transition-colors duration-200 motion-reduce:transition-none ${
@@ -384,6 +389,35 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                                     </li>
                                 </Link>
 
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div className={`mb-1 ${showDataManagementMenu ? '' : 'hidden'}`}>
+                    <button
+                        type="button"
+                        onClick={() => setDataManagementOpen((open) => !open)}
+                        aria-expanded={dataManagementOpen}
+                        className={menuButtonClassName(dataManagementOpen)}
+                    >
+                        <span className="flex items-center gap-2">
+                            <LuDatabase />
+                            Data Management
+                        </span>
+                        <IoChevronDownOutline className={`transition-transform duration-300 ease-in-out ${dataManagementOpen ? 'rotate-180' : 'rotate-0'}`} />
+                    </button>
+                    <div className={dropdownClassName(dataManagementOpen)} aria-hidden={!dataManagementOpen}>
+                        <div className="sidebar-dropdown__inner">
+                            <div className="ml-3 pl-1 pt-2">
+                                <Link
+                                    to={Route.dataManagement.dailyEntry}
+                                    className={`${submenuLinkClassName(activeRoute === Route.dataManagement.dailyEntry)} ${canRead(Route.dataManagement.dailyEntry) ? '' : 'hidden'}`}
+                                >
+                                    <li className="flex w-full items-center gap-2 rounded-[5px] border-l-4 border-transparent p-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <span>Daily Entry</span>
+                                    </li>
+                                </Link>
                             </div>
                         </div>
                     </div>

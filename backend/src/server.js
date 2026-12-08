@@ -6,6 +6,7 @@ import { initializeApp } from 'firebase/app';
 import { collection, getDocs, getFirestore } from 'firebase/firestore';
 import authRouter from './routes/auth.js';
 import contractsRouter from './routes/contracts.js';
+import dailyEntriesRouter from './routes/dailyEntries.js';
 import calendarEventsRouter from './routes/calendarEvents.js';
 import locationsRouter from './routes/locations.js';
 import printDocumentPresetsRouter from './routes/printDocumentPresets.js';
@@ -20,7 +21,7 @@ import teamMembersRouter from './routes/teamMembers.js';
 import teamDayOffsRouter from './routes/teamDayOffs.js';
 import accountsRouter from './routes/accounts.js';
 import { requireAccountAuth, requireSubBrandContext } from './middleware/accountAuth.js';
-import { appConnection, settingsConnection } from './db/connections.js';
+import { appConnection, dailyEntryConnection, settingsConnection } from './db/connections.js';
 import { getMongoIdentity } from './db/mongoUri.js';
 import { runScheduledTelegramAlerts } from './services/telegramAlerts.js';
 import {
@@ -47,6 +48,7 @@ app.use(express.json({ limit: '1mb' }));
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', authRouter);
 app.use('/api/contracts', requireAccountAuth, requireSubBrandContext, responseCache, contractsRouter);
+app.use('/api/daily-entries', requireAccountAuth, requireSubBrandContext, dailyEntriesRouter);
 app.use('/api/calendar-events', requireAccountAuth, calendarEventsRouter);
 app.use('/api/locations', requireAccountAuth, responseCache, locationsRouter);
 app.use('/api/print-document-presets', requireAccountAuth, responseCache, printDocumentPresetsRouter);
@@ -80,6 +82,7 @@ async function start() {
   const settingsMongoUri = process.env.MONGODB_URI;
   const appMongoUri = process.env.MONGODB_APP_URI;
   const addressMongoUri = process.env.MONGODB_ADDRESS_URI;
+  const dailyEntryMongoUri = process.env.MONGODB_URI_DAILY_ENTRY;
   if (!settingsMongoUri) {
     throw new Error('MONGODB_URI must be configured in backend/.env');
   }
@@ -90,17 +93,30 @@ async function start() {
     throw new Error('MONGODB_ADDRESS_URI must be configured in backend/.env');
   }
 
-  const databaseIdentities = [settingsMongoUri, appMongoUri, addressMongoUri].map(getMongoIdentity);
+  const databaseUris = [
+    settingsMongoUri,
+    appMongoUri,
+    addressMongoUri,
+    ...(dailyEntryMongoUri ? [dailyEntryMongoUri] : []),
+  ];
+  const databaseIdentities = databaseUris.map(getMongoIdentity);
   if (databaseIdentities.some((identity) => !identity)) {
     throw new Error('MongoDB URIs must be valid and include a database name');
   }
   if (new Set(databaseIdentities).size !== databaseIdentities.length) {
-    throw new Error('Settings, application, and location URIs must point to three distinct databases');
+    throw new Error('Each configured MongoDB URI must point to a distinct database');
   }
-  await Promise.all([
+  const appConnections = [
     settingsConnection.openUri(settingsMongoUri, mongooseOptions),
     appConnection.openUri(appMongoUri, mongooseOptions),
-  ]);
+    ...(dailyEntryMongoUri
+      ? [dailyEntryConnection.openUri(dailyEntryMongoUri, mongooseOptions)]
+      : []),
+  ];
+  await Promise.all(appConnections);
+  if (!dailyEntryMongoUri) {
+    console.warn('MONGODB_URI_DAILY_ENTRY is not configured; Daily Entry record storage is unavailable');
+  }
   await ensureProtectedAdministrator();
   const addressConnection = await mongoose.createConnection(addressMongoUri, mongoOptions).asPromise();
 
@@ -142,11 +158,13 @@ async function start() {
       httpServer.closeIdleConnections?.();
       await serverClosed;
       await agenda.stop();
-      await Promise.all([
+      const connectionsToClose = [
         addressConnection.close(),
         appConnection.close(),
         settingsConnection.close(),
-      ]);
+      ];
+      if (dailyEntryMongoUri) connectionsToClose.push(dailyEntryConnection.close());
+      await Promise.all(connectionsToClose);
     })();
     return shutdownPromise;
   };

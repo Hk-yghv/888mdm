@@ -55,5 +55,8 @@
         "reportActivated": "/report/activated/list",
         "reportCustomer": "/report/customer/list",
         "reportInstallment": "/report/installment/list"
+    },
+    "dataManagement": {
+        "dailyEntry": "/data_management/daily_entry"
     }
 }

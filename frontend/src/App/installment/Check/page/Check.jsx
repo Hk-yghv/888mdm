@@ -12,6 +12,7 @@ import formatContractNumber from '../../../contract/utils/formatContractNumber';
 import ContractNumberLink from '../../../contract/components/ContractNumberLink';
 import formatDateTime from '../../../contract/utils/formatDateTime';
 import ReceiptLink from '../../Recipt/components/ReceiptLink';
+import { getReceiptAmounts } from '../../Recipt/utils/receiptDetails';
 import NameSelect from '../../../settings/Name/components/NameSelect';
 import {
     getCurrentMonthPaymentDateRange,
@@ -301,7 +302,7 @@ export default function Check() {
 
     if (!activeTab) return <SubpageAccessDenied />;
     const canReject = canPerform('reject') || canPerform('approve');
-    const tableColumnCount = activeTab === 'pending' ? 16 : activeTab === 'rejected' ? 18 : 17;
+    const tableColumnCount = activeTab === 'pending' ? 16 : activeTab === 'rejected' ? 18 : activeTab === 'checked' ? 20 : 17;
 
     return (
         <div className="flex h-[calc(100vh-52px)] min-w-0 flex-1 flex-col overflow-hidden bg-gray-50 p-6">
@@ -389,6 +390,13 @@ export default function Check() {
                                         <th className="px-2 py-2 text-center">Check Date</th>
                                     </>
                                 )}
+                                {activeTab === 'checked' && (
+                                    <>
+                                        <th className="px-2 py-2 text-right">Principal</th>
+                                        <th className="px-2 py-2 text-right">Interest</th>
+                                        <th className="px-2 py-2 text-right">Late Penalty</th>
+                                    </>
+                                )}
                                 <th className="px-2 py-2 text-right">Amount</th>
                                 <th className="px-2 py-2 text-center">Status</th>
                                 {activeTab === 'pending' && <th className="px-2 py-2 text-center">Action</th>}
@@ -403,6 +411,7 @@ export default function Check() {
                             {!loading && !error && pagePayments.map((item, index) => {
                                 const { contract, payment } = item;
                                 const data = contract.data || {};
+                                const amounts = getReceiptAmounts({ contract, row: item.row, payment });
                                 return (
                                     <tr key={item.id} className="hover:bg-gray-50">
                                         <td className="px-2 py-2 text-center">{visiblePayments.length - ((currentPage - 1) * itemsPerPage + index)}</td>
@@ -428,6 +437,13 @@ export default function Check() {
                                             <>
                                                 <td className="px-2 py-2 text-center">{payment.checkedBy || '—'}</td>
                                                 <td className="px-2 py-2 text-center">{formatDateTime(payment.checkedDate || payment.checkedAt, payment.checkedTime)}</td>
+                                            </>
+                                        )}
+                                        {activeTab === 'checked' && (
+                                            <>
+                                                <td className="px-2 py-2 text-right">{formatMoney(amounts.principal)}</td>
+                                                <td className="px-2 py-2 text-right">{formatMoney(amounts.interest)}</td>
+                                                <td className="px-2 py-2 text-right">{formatMoney(amounts.penalty)}</td>
                                             </>
                                         )}
                                         <td className="px-2 py-2 text-right">{formatMoney(payment.paymentAmount)}</td>

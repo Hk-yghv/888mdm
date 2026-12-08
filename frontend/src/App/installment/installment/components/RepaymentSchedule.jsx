@@ -193,14 +193,6 @@ export default function RepaymentSchedule({
             .then((settings) => {
                 if (!isCurrent) return;
                 setPaymentMethods2(settings);
-                const firstSetting = settings[0];
-                const firstName = firstSetting?.name || '';
-                if (firstName) {
-                    const shouldShow = firstSetting?.showAccounts !== false;
-                    setPaymentMethod((current) => current || firstName);
-                    setFromAccount((current) => current || (shouldShow ? (DEFAULT_ACCOUNTS[firstName] || '') : ''));
-                    setToAccount((current) => current || (shouldShow ? DEFAULT_TO_ACCOUNT : ''));
-                }
             })
             .catch((requestError) => {
                 if (isCurrent) setError(requestError.message || 'Could not load Payment Method 2 settings');
@@ -283,11 +275,12 @@ export default function RepaymentSchedule({
     }, [paymentMethods2]);
 
     const openPaymentForm = (item) => {
-        const defaultMethod = paymentMethods2[0]?.name || '';
         setActiveForm({ type: 'payment', month: item.installment });
         setOpenActionMonth(null);
         setOrReceipt('');
-        applyPaymentMethodSelection(defaultMethod);
+        setPaymentMethod('');
+        setFromAccount('');
+        setToAccount('');
         setRemark('');
         setComment('');
         setSubmittedBy('');
@@ -298,11 +291,12 @@ export default function RepaymentSchedule({
     };
 
     const openPayoffForm = () => {
-        const defaultMethod = paymentMethods2[0]?.name || '';
         setActiveForm({ type: 'payoff', month: nextUnpaidInstallment?.installment });
         setOpenActionMonth(null);
         setOrReceipt('');
-        applyPaymentMethodSelection(defaultMethod);
+        setPaymentMethod('');
+        setFromAccount('');
+        setToAccount('');
         setRemark('');
         setComment('');
         setSubmittedBy('');
@@ -724,6 +718,14 @@ export default function RepaymentSchedule({
                             ) : ['payment', 'payoff'].includes(activeForm.type) ? (
                                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                                     <label className="text-xs font-medium text-gray-700">
+                                        Customer Name (English)
+                                        <input value={data.nameEn || '—'} readOnly className="mt-1 w-full rounded border border-gray-300 bg-gray-100 px-3 py-2 text-sm" />
+                                    </label>
+                                    <label className="text-xs font-medium text-gray-700">
+                                        Customer Name (Khmer)
+                                        <input value={data.nameKh || '—'} readOnly className="mt-1 w-full rounded border border-gray-300 bg-gray-100 px-3 py-2 text-sm" />
+                                    </label>
+                                    <label className="text-xs font-medium text-gray-700">
                                         OR.Receipt
                                         <input value={orReceipt} onChange={(event) => setOrReceipt(event.target.value)} disabled={receiptLoading || saving} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm disabled:opacity-60" placeholder="LC-B07-00000013" />
                                     </label>
@@ -731,6 +733,18 @@ export default function RepaymentSchedule({
                                         {activeForm.type === 'payoff' ? 'Full Payoff Amount' : 'Full Outstanding Amount'}
                                         <input value={formatMoney(activeForm.type === 'payoff' ? payoffAmount : selectedInstallment.remainingDue)} readOnly className="mt-1 w-full rounded border border-gray-300 bg-gray-100 px-3 py-2 text-sm" />
                                     </label>
+                                    {activeForm.type === 'payment' && (
+                                        <>
+                                            <label className="text-xs font-medium text-gray-700">
+                                                Principal
+                                                <input value={formatMoney(selectedInstallment.principal)} readOnly className="mt-1 w-full rounded border border-gray-300 bg-gray-100 px-3 py-2 text-sm" />
+                                            </label>
+                                            <label className="text-xs font-medium text-gray-700">
+                                                Interest
+                                                <input value={formatMoney(selectedInstallment.interest)} readOnly className="mt-1 w-full rounded border border-gray-300 bg-gray-100 px-3 py-2 text-sm" />
+                                            </label>
+                                        </>
+                                    )}
                                     {activeForm.type === 'payoff' ? (
                                         <p className="self-end rounded bg-blue-100 p-2 text-xs text-blue-900 lg:col-span-2">
                                             Includes all outstanding installments and current penalties.

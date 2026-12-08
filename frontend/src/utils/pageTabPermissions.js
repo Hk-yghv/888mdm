@@ -40,6 +40,12 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
         { id: 'payment', label: 'Payment' },
         { id: 'received', label: 'Payment Received' },
     ],
+    '/data_management/daily_entry': [
+        { id: 'payment', label: 'បង់ប្រាក់ធម្មតា', actions: ['create'] },
+        { id: 'payoff', label: 'បង់ផ្តាច់', actions: ['create'] },
+        { id: 'renewal', label: 'បន្តកុងត្រា', actions: ['create'] },
+        { id: 'non_compliance', label: 'ធ្វើខុសលក្ខខណ្ឌ', actions: ['create'] },
+    ],
     '/installment/recipt/recipt_list': [
         { id: 'or', label: 'OR.Receipt' },
         { id: 'dv', label: 'DV.Receipt' },

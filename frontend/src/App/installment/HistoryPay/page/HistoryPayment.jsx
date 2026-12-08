@@ -235,6 +235,9 @@ const HistoryPayment = () => {
                                     <th className="px-3 py-2">Customer Name</th>
                                     <th className="px-3 py-2">Payment Type</th>
                                     <th className="px-3 py-2 text-right">Amount Received</th>
+                                    <th className="px-3 py-2 text-right">Principal</th>
+                                    <th className="px-3 py-2 text-right">Interest</th>
+                                    <th className="px-3 py-2 text-right">Late Penalty</th>
                                     <th className="px-3 py-2">OR.Receipt</th>
                                     <th className="px-3 py-2">Payment Method</th>
                                     <th className="px-3 py-2">Received By</th>
@@ -246,9 +249,13 @@ const HistoryPayment = () => {
                             </thead>
                             <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
                                 {receivedPayments.length === 0 ? (
-                                    <tr><td colSpan={15} className="p-6 text-center text-gray-500">No payments received</td></tr>
+                                    <tr><td colSpan={18} className="p-6 text-center text-gray-500">No payments received</td></tr>
                                 ) : pageReceivedPayments.map(({ contract, payment, installment }, index) => {
                                     const data = contract.data || {};
+                                    const row = contract.paymentSchedule?.rows?.find((scheduleRow, rowIndex) => (
+                                        Number(scheduleRow.month || rowIndex + 1) === Number(installment)
+                                    ));
+                                    const amounts = getReceiptDetails({ contract, row, payment }).amounts;
                                     let paymentType = payment.paymentType;
                                     if (!paymentType) {
                                         if (payment.kind === 'penalty') {
@@ -280,6 +287,9 @@ const HistoryPayment = () => {
                                             <td className="px-3 py-2">{data.nameEn || '—'} - {data.nameKh || '—'}</td>
                                             <td className="px-3 py-2">{paymentType}</td>
                                             <td className="px-3 py-2 text-center">{formatMoney(payment.paymentAmount)}</td>
+                                            <td className="px-3 py-2 text-right">{formatMoney(amounts.principal)}</td>
+                                            <td className="px-3 py-2 text-right">{formatMoney(amounts.interest)}</td>
+                                            <td className="px-3 py-2 text-right">{formatMoney(amounts.penalty)}</td>
                                             <td className="px-3 py-2"><ReceiptLink type="or" contractId={contract._id} receipt={payment.orReceipt} /></td>
                                             <td className="px-3 py-2">{getReceiptDetails({ contract, payment }).paymentMethod || '—'}</td>
                                             <td className="px-3 py-2">{payment.checkedBy || '—'}</td>

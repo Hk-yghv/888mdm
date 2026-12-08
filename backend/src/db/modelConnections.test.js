@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { appConnection, settingsConnection } from './connections.js';
+import { appConnection, dailyEntryConnection, settingsConnection } from './connections.js';
 import AlertDelivery from '../models/AlertDelivery.js';
 import Account from '../models/Account.js';
 import Brand from '../models/Brand.js';
 import CalendarEvent from '../models/CalendarEvent.js';
 import CalculateSchedule from '../models/CalculateSchedule.js';
 import Contract from '../models/Contract.js';
+import DailyEntry from '../models/DailyEntry.js';
 import LostModeBotSetting from '../models/LostModeBotSetting.js';
 import LostModeSetting from '../models/LostModeSetting.js';
 import NameSetting from '../models/NameSetting.js';
@@ -32,6 +33,12 @@ test('registers workflow collections on the application connection', () => {
   assert.ok(appModels.every((model) => model.db === appConnection));
 });
 
+test('registers Daily Entry records on the dedicated database connection', () => {
+  assert.equal(DailyEntry.db, dailyEntryConnection);
+  assert.notEqual(DailyEntry.db, appConnection);
+  assert.notEqual(DailyEntry.db, settingsConnection);
+});
+
 test('declares compound indexes for high-volume tenant lists and alert delivery', () => {
   const hasIndex = (model, expected) => model.schema.indexes()
     .some(([keys]) => JSON.stringify(keys) === JSON.stringify(expected));
@@ -41,6 +48,7 @@ test('declares compound indexes for high-volume tenant lists and alert delivery'
   assert.equal(hasIndex(PrintDocumentPreset, { brandId: 1, createdAt: -1, _id: -1 }), true);
   assert.equal(hasIndex(CalculateSchedule, { brandId: 1, subBrandId: 1, updatedAt: -1, _id: -1 }), true);
   assert.equal(hasIndex(Contract, { 'data.brandId': 1, 'data.subBrandId': 1, status: 1, createdAt: -1, _id: -1 }), true);
+  assert.equal(hasIndex(DailyEntry, { brandId: 1, subBrandId: 1, type: 1, date: -1, createdAt: -1 }), true);
   assert.equal(hasIndex(Contract, { 'data.brandId': 1, 'data.subBrandId': 1, updatedAt: 1, _id: 1 }), true);
   assert.equal(hasIndex(AlertDelivery, { alertType: 1, botSettingId: 1, status: 1, scheduledAt: 1, updatedAt: 1 }), true);
   assert.equal(hasIndex(CalendarEvent, { brandId: 1, date: 1, visibility: 1, createdAt: 1 }), true);
