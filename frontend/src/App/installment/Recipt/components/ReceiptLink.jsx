@@ -4,7 +4,7 @@ import Route from '../../../../routes/Routes.json';
 export default function ReceiptLink({ type, contractId, receipt, className = '' }) {
     const navigate = useNavigate();
 
-    if (!receipt || !contractId) return <span className={className}>{receipt || '—'}</span>;
+    if (!receipt || !contractId) return <span className={className}>{receipt || ''}</span>;
 
     return (
         <button

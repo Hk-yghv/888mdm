@@ -1,5 +1,5 @@
 const formatDateTime = (dateVal, timeVal) => {
-    if (!dateVal) return '—';
+    if (!dateVal) return '';
 
     if (typeof dateVal === 'string') {
         const trimmed = dateVal.trim();
@@ -35,7 +35,7 @@ const formatDateTime = (dateVal, timeVal) => {
         return timeVal ? `${formatted} ${timeVal}` : dateVal.toLocaleString();
     }
 
-    return '—';
+    return '';
 };
 
 export default formatDateTime;
