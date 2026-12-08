@@ -186,7 +186,9 @@ export default function RepaymentSchedule({
             Math.max(0, penaltyDaysAtPayoff) * item.dailyPenaltyAmount + Number.EPSILON
         ) * 100) / 100;
         let status;
-        if (isConfirmedPayoff) {
+        if (isPaidOffRemainder) {
+            status = '';
+        } else if (isConfirmedPayoff) {
             status = 'Paid off';
         } else if (pending) {
             status = 'Pending Paid';
@@ -551,10 +553,10 @@ export default function RepaymentSchedule({
                                             <td className="px-2 py-2 text-right">{formatMoney(item.totalDue)}</td>
                                             <td className="px-2 py-2 text-right">{formatMoney(item.customerPaid)}</td>
                                             <td className="px-2 py-2">{item.isPaidOffRemainder ? <span className="text-gray-400"><i>Paid off</i></span> : paidDate}</td>
-                                            <td className="max-w-40 truncate px-2 py-2" title={payment?.remark || ''}>{payment?.remark || '—'}</td>
+                                            <td className="max-w-40 truncate px-2 py-2" title={payment?.remark || ''}>{payment?.remark || ''}</td>
                                             <td className="px-2 py-2"><ReceiptLink type="or" contractId={contract._id} receipt={payment?.orReceipt} /></td>
-                                            <td className="px-2 py-2">{payment?.submittedBy || '—'}</td>
-                                            <td className="px-2 py-2">{payment?.checkedBy || '—'}</td>
+                                            <td className="px-2 py-2">{payment?.submittedBy || ''}</td>
+                                            <td className="px-2 py-2">{payment?.checkedBy || ''}</td>
                                             <td className="px-2 py-2">{formatDateTime(payment?.checkedDate || payment?.checkedAt, payment?.checkedTime)}</td>
                                             <td className="px-2 py-2">{item.status && <InstallmentStatus value={item.status} />}</td>
                                             <td className="px-2 py-2">
