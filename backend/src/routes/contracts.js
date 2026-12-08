@@ -511,13 +511,14 @@ router.get('/', async (req, res, next) => {
     if (!stage || !stageFilters[stage]) {
       return res.status(400).json({ message: 'A valid stage query is required' });
     }
-    const includeAllSubBrands = req.query.allSubBrands === 'true';
-    if (includeAllSubBrands && stage !== 'all') {
+    const requestedAllSubBrands = req.query.allSubBrands === 'true';
+    if (requestedAllSubBrands && stage !== 'all') {
       return res.status(400).json({ message: 'All-Subbrand listing is only available for the all stage' });
     }
+    const includeAllSubBrands = Boolean(req.allSubBrands || requestedAllSubBrands);
 
     const subBrandFilter = includeAllSubBrands || stage === 'activated_list'
-      ? { brandId: req.brandId }
+      ? { _id: { $in: req.availableSubBrandIds }, brandId: req.brandId }
       : { _id: req.subBrandId, brandId: req.brandId };
     const [brands, subBrands] = await Promise.all([
       Brand.find({ _id: req.brandId }).select('name dailyPenaltyAmount').lean(),
@@ -531,7 +532,7 @@ router.get('/', async (req, res, next) => {
       if (!pagination) {
         return res.status(400).json({ message: 'Contract changes require a paginated list query' });
       }
-      if (includeAllSubBrands) {
+      if (requestedAllSubBrands) {
         return res.status(400).json({ message: 'Incremental listing does not support all subbrands' });
       }
       if (typeof req.query.changesSince !== 'string' || !Number.isFinite(Date.parse(req.query.changesSince))) {

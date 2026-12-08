@@ -210,7 +210,10 @@ async function buildRecord(body, currentBrandId, currentSubBrandId) {
 
 router.get('/', async (req, res, next) => {
   try {
-    const records = await CalculateSchedule.find({ brandId: req.brandId, subBrandId: req.subBrandId })
+    const records = await CalculateSchedule.find({
+      brandId: req.brandId,
+      subBrandId: req.allSubBrands ? { $in: req.availableSubBrandIds } : req.subBrandId,
+    })
       .populate({ path: 'brandId', model: Brand, select: 'name code' })
       .populate({ path: 'subBrandId', model: SubBrand, select: 'name code' })
       .sort({ updatedAt: -1, _id: -1 })

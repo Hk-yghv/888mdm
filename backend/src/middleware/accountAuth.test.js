@@ -1,11 +1,49 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import Account from '../models/Account.js';
+import { getTenantContext } from './tenantContext.js';
 import {
   createSessionToken,
   publicAccountSession,
   requireAccountAuth,
   verifySessionToken,
 } from './accountAuth.js';
+
+function createAuthenticatedRequest(method = 'GET') {
+  const account = {
+    _id: 'account-all-subbrands',
+    accountId: 'AC-ALL',
+    name: 'Multi-Subbrand Account',
+    username: '@multi-subbrand',
+    brandId: 'brand-all-subbrands',
+    subBrandIds: ['subbrand-one', 'subbrand-two'],
+    authVersion: 0,
+    isActive: true,
+    isSuperAdmin: false,
+  };
+  const token = createSessionToken(account);
+  const headers = {
+    origin: 'http://localhost:5173',
+    'x-subbrand-id': 'all',
+  };
+  const req = {
+    method,
+    headers: { cookie: `mdm_session=${token}` },
+    get: (name) => headers[name.toLowerCase()],
+  };
+  const res = {
+    statusCode: 200,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    },
+  };
+  return { account, req, res };
+}
 
 test('verifies signed Account sessions and rejects modified tokens', () => {
   const previousSecret = process.env.ACCOUNT_SESSION_SECRET;
@@ -112,4 +150,53 @@ test('requires the configured frontend Origin for authenticated API requests', a
     if (previousOrigin === undefined) delete process.env.FRONTEND_ORIGIN;
     else process.env.FRONTEND_ORIGIN = previousOrigin;
   }
+});
+
+test('allows All-Subbrand reads only across Subbrands assigned to the Account', async (t) => {
+  const previousSecret = process.env.ACCOUNT_SESSION_SECRET;
+  process.env.ACCOUNT_SESSION_SECRET = 'session-secret-for-tests-0123456789';
+  const { account, req, res } = createAuthenticatedRequest();
+  t.mock.method(Account, 'findById', () => ({
+    select: () => ({ lean: async () => account }),
+  }));
+  let context;
+
+  try {
+    await requireAccountAuth(req, res, () => {
+      context = getTenantContext();
+    });
+  } finally {
+    if (previousSecret === undefined) delete process.env.ACCOUNT_SESSION_SECRET;
+    else process.env.ACCOUNT_SESSION_SECRET = previousSecret;
+  }
+
+  assert.equal(req.allSubBrands, true);
+  assert.equal(req.subBrandId, 'subbrand-one');
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(context.availableSubBrandIds, ['subbrand-one', 'subbrand-two']);
+  assert.equal(context.allSubBrands, true);
+  assert.equal(context.brandId, 'brand-all-subbrands');
+});
+
+test('rejects writes while All-Subbrand scope is selected', async (t) => {
+  const previousSecret = process.env.ACCOUNT_SESSION_SECRET;
+  process.env.ACCOUNT_SESSION_SECRET = 'session-secret-for-tests-0123456789';
+  const { account, req, res } = createAuthenticatedRequest('POST');
+  t.mock.method(Account, 'findById', () => ({
+    select: () => ({ lean: async () => account }),
+  }));
+  let nextCalled = false;
+
+  try {
+    await requireAccountAuth(req, res, () => {
+      nextCalled = true;
+    });
+  } finally {
+    if (previousSecret === undefined) delete process.env.ACCOUNT_SESSION_SECRET;
+    else process.env.ACCOUNT_SESSION_SECRET = previousSecret;
+  }
+
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.body.message, 'Select a specific Subbrand before making changes');
+  assert.equal(nextCalled, false);
 });

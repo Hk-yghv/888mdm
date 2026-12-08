@@ -9,6 +9,7 @@ function createRequest({
   accountId = 'cache-test-account',
   brandId = 'cache-test-brand',
   subBrandId = 'cache-test-subbrand',
+  allSubBrands = false,
   permissions = {},
   headers = {},
 } = {}) {
@@ -21,6 +22,7 @@ function createRequest({
     account: { _id: accountId, permissions },
     brandId,
     subBrandId,
+    allSubBrands,
     isSuperAdmin: false,
     get: (name) => headers[name.toLowerCase()] || '',
   };
@@ -102,6 +104,18 @@ test('serves a cached paginated response only to the same account and tenant', (
   assert.equal(repeated.response.headers['X-Response-Cache'], 'HIT');
   assert.deepEqual(JSON.parse(repeated.response.body), { contracts: ['first'] });
   assert.equal(otherAccount.response.headers['X-Response-Cache'], 'MISS');
+});
+
+test('does not reuse a single-Subbrand response for an all-Subbrand selection', () => {
+  const accountId = `cache-subbrand-scope-test-${Date.now()}`;
+  const singleSubBrand = createRequest({ accountId });
+  const allSubBrands = createRequest({ accountId, allSubBrands: true });
+
+  readThroughCache(singleSubBrand, { contracts: ['single'] });
+  const combined = readThroughCache(allSubBrands, { contracts: ['combined'] });
+
+  assert.equal(combined.response.headers['X-Response-Cache'], 'MISS');
+  assert.deepEqual(combined.response.body, { contracts: ['combined'] });
 });
 
 test('does not reuse an all-brand response after the Account permission changes', () => {

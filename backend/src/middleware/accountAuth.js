@@ -123,21 +123,30 @@ export async function requireAccountAuth(req, res, next) {
     }
 
     const requestedSubBrandId = req.get('x-subbrand-id');
-    if (requestedSubBrandId && !availableSubBrandIds.includes(requestedSubBrandId)) {
+    const allSubBrands = requestedSubBrandId === 'all';
+    if (allSubBrands && !availableSubBrandIds.length) {
+      return res.status(403).json({ message: 'This Account has no Subbrands available to select all' });
+    }
+    if (requestedSubBrandId && !allSubBrands && !availableSubBrandIds.includes(requestedSubBrandId)) {
       return res.status(403).json({ message: 'This Account does not have access to the selected Subbrand' });
+    }
+    if (allSubBrands && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      return res.status(409).json({ message: 'Select a specific Subbrand before making changes' });
     }
     req.account = account;
     req.isSuperAdmin = Boolean(account.isSuperAdmin);
     req.availableBrandIds = availableBrandIds;
     req.brandId = brandId;
     req.availableSubBrandIds = availableSubBrandIds;
-    req.subBrandId = requestedSubBrandId || availableSubBrandIds[0] || '';
+    req.allSubBrands = allSubBrands;
+    req.subBrandId = allSubBrands ? availableSubBrandIds[0] || '' : requestedSubBrandId || availableSubBrandIds[0] || '';
     return runWithTenantContext(
       {
         brandId: req.brandId,
         subBrandId: req.subBrandId,
         availableSubBrandIds: req.availableSubBrandIds,
         isSuperAdmin: req.isSuperAdmin,
+        allSubBrands,
       },
       () => next(),
     );

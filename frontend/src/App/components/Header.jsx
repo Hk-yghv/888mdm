@@ -66,11 +66,19 @@ const Header = ({
         value: getId(item),
         label: item.name,
     }));
-    const subBrandOptions = subBrands.map((subBrand) => ({
-        value: getId(subBrand),
-        label: subBrand.name,
-    }));
+    const subBrandOptions = subBrands.length
+        ? [
+            { value: 'all', label: 'All' },
+            ...subBrands.map((subBrand) => ({
+                value: getId(subBrand),
+                label: subBrand.name,
+            })),
+        ]
+        : [];
     const selectedSubBrand = subBrands.find((item) => getId(item) === selectedSubBrandId);
+    const selectedSubBrandLabel = selectedSubBrandId === 'all'
+        ? 'All'
+        : selectedSubBrand?.name || 'Select Subbrand';
 
     useEffect(() => {
         if (isVisible) return;
@@ -387,14 +395,14 @@ const Header = ({
                         </div>
                     )}
                 </div>
-                {subBrands.length > 1 && (
+                {subBrands.length > 0 && (
                     <div className="relative">
                         <button
                             type="button"
                             onClick={() => toggleMenu('subbrand')}
-                            aria-label={`Subbrand: ${selectedSubBrand?.name || 'Select Subbrand'}`}
+                            aria-label={`Subbrand: ${selectedSubBrandLabel}`}
                             aria-expanded={openMenu === 'subbrand'}
-                            title={selectedSubBrand?.name || 'Select Subbrand'}
+                            title={selectedSubBrandLabel}
                             className="header-action"
                         >
                             <FaCodeBranch />

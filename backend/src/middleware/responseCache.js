@@ -88,6 +88,8 @@ function getCacheKey(req) {
     accountId: String(req.account?._id || ''),
     brandId: String(req.brandId || ''),
     isSuperAdmin: Boolean(req.isSuperAdmin),
+    allSubBrands: Boolean(req.allSubBrands),
+    availableSubBrandIds: (req.availableSubBrandIds || []).map(String).sort(),
     permissions: req.account?.permissions || {},
     path: new URL(req.originalUrl, 'http://localhost').pathname,
     query,

@@ -263,7 +263,7 @@ router.get('/', async (req, res, next) => {
     if (toDate) dateFilter.$lte = toDate;
     const entries = await DailyEntry.find({
       brandId: req.brandId,
-      subBrandId: req.subBrandId,
+      subBrandId: req.allSubBrands ? { $in: req.availableSubBrandIds } : req.subBrandId,
       type,
       ...(Object.keys(dateFilter).length ? { date: dateFilter } : {}),
     }).sort({ date: -1, createdAt: -1 }).limit(500).lean().exec();
