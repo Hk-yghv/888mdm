@@ -53,6 +53,15 @@ const toIsoDate = (value) => {
     return match ? `${match[3]}-${match[2]}-${match[1]}` : '';
 };
 
+const getDateDayNumber = (value) => {
+    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match) return null;
+    const [, year, month, day] = match.map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+    return Math.floor(date.getTime() / 86400000);
+};
+
 const getLatestPayment = (row) => {
     const payments = Array.isArray(row.payments) ? row.payments : [];
     return payments.filter((payment) => payment.status !== 'Rejected' && payment.kind !== 'penalty').pop() || null;
@@ -160,11 +169,26 @@ export default function RepaymentSchedule({
 
     const tableRows = useMemo(() => installments.map((item) => {
         const latestPayment = getLatestPayment(item.row);
+        const isConfirmedPayoff = latestPayment?.kind === 'payoff'
+            && (latestPayment.status === 'Paid' || latestPayment.status === 'Paid off');
         const pending = (item.row.payments || []).some((payment) => payment.status === 'Pending Paid');
+        const isPaidOffRemainder = paidOffMonth !== null && item.installment > paidOffMonth;
+        const dueDay = getDateDayNumber(item.row.dueDate);
+        const payoffDay = getDateDayNumber(latestPayment?.date);
+        const lateDaysAtPayoff = isConfirmedPayoff && dueDay !== null && payoffDay !== null
+            ? Math.max(0, payoffDay - dueDay)
+            : item.lateDays;
+        const penaltyDaysAtPayoff = Math.max(
+            Number(item.row.penaltyDays) || 0,
+            lateDaysAtPayoff - (Number(item.row.penaltyWaivedDays) || 0),
+        );
+        const payoffPenalty = Math.round((
+            Math.max(0, penaltyDaysAtPayoff) * item.dailyPenaltyAmount + Number.EPSILON
+        ) * 100) / 100;
         let status;
-        if (paidOffMonth !== null && item.installment > paidOffMonth) {
+        if (isPaidOffRemainder) {
             status = '';
-        } else if (latestPayment?.kind === 'payoff' && (latestPayment.status === 'Paid' || latestPayment.status === 'Paid off')) {
+        } else if (isConfirmedPayoff) {
             status = 'Paid off';
         } else if (pending) {
             status = 'Pending Paid';
@@ -177,7 +201,18 @@ export default function RepaymentSchedule({
         } else {
             status = 'Upcoming';
         }
-        return { ...item, latestPayment, pending, status };
+        return {
+            ...item,
+            latestPayment,
+            pending,
+            status,
+            isPaidOffRemainder,
+            lateDays: isConfirmedPayoff ? lateDaysAtPayoff : item.lateDays,
+            penalty: isConfirmedPayoff ? payoffPenalty : item.penalty,
+            totalDue: isConfirmedPayoff
+                ? Math.round((item.principal + item.interest + payoffPenalty + Number.EPSILON) * 100) / 100
+                : item.totalDue,
+        };
     }), [installments, paidOffMonth]);
     const nextUnpaidInstallment = tableRows.find((item) => item.remainingDue > 0.005);
     const payoffAmount = tableRows.reduce((total, item) => total + item.remainingDue, 0);
@@ -501,6 +536,16 @@ export default function RepaymentSchedule({
                             <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
                                 {tableRows.map((item) => {
                                     const payment = item.latestPayment;
+                                    if (item.isPaidOffRemainder) {
+                                        return (
+                                            <tr key={item.id} className="hover:bg-gray-50">
+                                                <td className="px-2 py-2">{item.installment}</td>
+                                                {Array.from({ length: 7 }, (_, index) => <td key={`before-${index}`} />)}
+                                                <td className="px-2 py-2"><span className="text-gray-400">Paid off</span></td>
+                                                {Array.from({ length: 7 }, (_, index) => <td key={`after-${index}`} />)}
+                                            </tr>
+                                        );
+                                    }
                                     const paidDate = payment?.date
                                         ? formatDateTime(payment.date, payment.time)
                                         : '—';
