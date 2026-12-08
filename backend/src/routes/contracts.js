@@ -1881,11 +1881,12 @@ router.patch('/:id/actions', async (req, res, next) => {
       if (!updated) {
         return res.status(409).json({ message: 'The contract changed while saving; refresh and try again' });
       }
-    } else if (action === 'requestRedeem') {
-      const redeemedBy = requiredText(details.redeemedBy, 'Redeem By');
+    } else if (action === 'requestRedeem' || action === 'requestRenew') {
+      const redemptionType = action === 'requestRenew' ? 'Renew' : 'Redeem';
+      const redeemedBy = requiredText(details.redeemedBy, `${redemptionType} By`);
       const contract = await Contract.findOne({ _id: req.params.id, status: 'activated' }).lean();
       if (!contract?.paymentSchedule?.finalizedAt || !Array.isArray(contract.paymentSchedule.rows)) {
-        return res.status(409).json({ message: 'An activated payment schedule is required before requesting redeem' });
+        return res.status(409).json({ message: `An activated payment schedule is required before requesting ${redemptionType.toLowerCase()}` });
       }
       const dailyPenaltyAmount = await getDailyPenaltyAmountForContract(contract);
       const hasPendingPayment = contract.paymentSchedule.rows.some((row) => (
@@ -1901,14 +1902,14 @@ router.patch('/:id/actions', async (req, res, next) => {
         return roundMoney(principal + interest + penalty - customerPaid) > 0.005;
       });
       if (hasPendingPayment || hasOutstandingBalance) {
-        return res.status(409).json({ message: 'All installment payments must be confirmed before requesting redeem' });
+        return res.status(409).json({ message: `All installment payments must be confirmed before requesting ${redemptionType.toLowerCase()}` });
       }
       updated = await Contract.findOneAndUpdate(
         { _id: req.params.id, status: 'activated', updatedAt: contract.updatedAt },
         {
           $set: {
             status: 'pending_redeem',
-            redemption: { status: 'Pending', redeemedBy, requestedAt: new Date() },
+            redemption: { status: 'Pending', type: redemptionType, redeemedBy, requestedAt: new Date() },
           },
         },
         { new: true, runValidators: true },
@@ -1944,14 +1945,20 @@ router.patch('/:id/actions', async (req, res, next) => {
       const redeemedBy = requiredText(details.redeemedBy, 'Redeem By');
       const unenroledBy = requiredText(details.unenroledBy, 'Unenrole By');
       const confirmedUnenroledBy = requiredText(details.confirmedUnenroledBy, 'Confirm Unenrole By');
+      const currentContract = await Contract.findOne({ _id: req.params.id, status: 'pending_unenrole' })
+        .select('redemption.type')
+        .lean();
+      if (!currentContract) {
+        return res.status(409).json({ message: 'Contract is not in the required stage for this action' });
+      }
       const completedAt = new Date();
       updated = await Contract.findOneAndUpdate(
-        { _id: req.params.id, status: 'pending_unenrole' },
+        { _id: req.params.id, status: 'pending_unenrole', updatedAt: currentContract.updatedAt },
         {
           $set: {
             status: 'redeemed',
             deviceStatus: 'Unenrole',
-            'redemption.status': 'Redeem',
+            'redemption.status': currentContract.redemption?.type === 'Renew' ? 'Renew' : 'Redeem',
             'redemption.redeemedBy': redeemedBy,
             'redemption.unenroledBy': unenroledBy,
             'redemption.confirmedUnenroledBy': confirmedUnenroledBy,

@@ -117,3 +117,16 @@ export async function deactivateLostMode(id, values) {
         body: JSON.stringify(values),
     });
 }
+
+export async function updateLostModeHistory(contractId, kind, index, values) {
+    return request(`/devices/${encodeURIComponent(contractId)}/history/${encodeURIComponent(kind)}/${index}`, {
+        method: 'PATCH',
+        body: JSON.stringify(values),
+    });
+}
+
+export async function deleteLostModeHistory(contractId, kind, index) {
+    return request(`/devices/${encodeURIComponent(contractId)}/history/${encodeURIComponent(kind)}/${index}`, {
+        method: 'DELETE',
+    });
+}

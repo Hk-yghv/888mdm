@@ -90,10 +90,13 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                         const nameEn = data.nameEn || '—';
                         const nameKh = data.nameKh || '—';
                         const amount = data.pawnPrice ? `${data.term || ''} / ${data.pawnPrice}`.trim() : '—';
+                        const redemptionStatus = item.redemption?.type === 'Renew'
+                            ? 'Renew'
+                            : item.status === 'pending_redeem' ? 'Pending' : 'Redeem';
                         return (
                             <tr key={item._id} className='hover:bg-gray-100'>
                                 <td className='py-2 px-2 text-center'>{rowCount - ((currentPage - 1) * itemsPerPage + index)}</td>
-                                <td className='py-2 px-2 text-center'><StatusBadge value={item.status === 'pending_redeem' ? 'Pending' : 'Redeem'} /></td>
+                                <td className='py-2 px-2 text-center'><StatusBadge value={redemptionStatus} /></td>
                                 <td className='py-2 px-2 text-center'>{data.brand || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{data.subBrand || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{item.registrations || '—'}</td>

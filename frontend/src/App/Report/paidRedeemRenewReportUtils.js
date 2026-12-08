@@ -1,0 +1,170 @@
+import { getLocalDateKey } from './activatedReportUtils.js';
+import { getAutoWaive } from '../installment/installment/repaymentScheduleUtils.js';
+import { getReceiptAmounts } from '../installment/Recipt/utils/receiptDetails.js';
+
+const roundMoney = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+
+function isPayoffPayment(payment) {
+    return payment.kind === 'payoff' || payment.status === 'Paid off';
+}
+
+function getPaymentRows(contract) {
+    const scheduleRows = Array.isArray(contract.paymentSchedule?.rows)
+        ? contract.paymentSchedule.rows
+        : [];
+    return scheduleRows.flatMap((row, index) => (
+        (Array.isArray(row.payments) ? row.payments : [])
+            .filter((payment) => (
+                ['Paid', 'Paid off'].includes(payment.status)
+                && payment.kind !== 'penalty'
+                && !/^non-compliance(?:-|$)/i.test(String(payment.paymentType || ''))
+            ))
+            .map((payment) => ({
+                row,
+                payment,
+                installment: Number(row.month || index + 1),
+                isPayoff: isPayoffPayment(payment),
+            }))
+    ));
+}
+
+function getPaymentDate(contract, payment, isPayoff) {
+    return getLocalDateKey(
+        payment.date
+        || payment.checkedDate
+        || payment.recordedAt
+        || (isPayoff ? contract.redemption?.redeemedAt : ''),
+    );
+}
+
+function getPaymentAmounts(contract, row, payment, dailyPenaltyAmount, isPayoff) {
+    const receiptAmounts = getReceiptAmounts({ contract, row, payment });
+    const scheduledPrincipal = Number(row.principal) || 0;
+    const scheduledInterest = Number(row.interest) || 0;
+    const scheduledBase = scheduledPrincipal + scheduledInterest;
+    const paymentPenalty = Number(payment.penaltyAmount);
+    const paymentAmount = Number(payment.paymentAmount) || 0;
+    const allocatedBase = Math.min(
+        scheduledBase,
+        Math.max(0, paymentAmount - (Number.isFinite(paymentPenalty) ? paymentPenalty : 0)),
+    );
+    const baseRatio = scheduledBase > 0 ? allocatedBase / scheduledBase : 0;
+    const principal = isPayoff
+        ? Number(receiptAmounts.principal) || 0
+        : scheduledPrincipal * baseRatio;
+    const interest = isPayoff
+        ? Number(receiptAmounts.interest) || 0
+        : scheduledInterest * baseRatio;
+    const penalty = isPayoff
+        ? Number(receiptAmounts.penalty) || 0
+        : Number.isFinite(paymentPenalty)
+            ? paymentPenalty
+            : Math.max(0, paymentAmount - allocatedBase);
+    const waived = getAutoWaive(payment, dailyPenaltyAmount)?.amount || 0;
+    return {
+        principal: roundMoney(principal),
+        interest: roundMoney(interest),
+        penalty: roundMoney(penalty),
+        waived: roundMoney(waived),
+    };
+}
+
+function getPaymentMethodLabel(value) {
+    const method = String(value || '').trim();
+    if (!method) return '—';
+    const normalized = method.toLowerCase();
+    return normalized.includes('cash') || method.includes('សាច់ប្រាក់') ? 'Cash' : 'Bank';
+}
+
+function getRedeemType(contract) {
+    const type = String(contract.redemption?.type || contract.redemption?.status || '').toLowerCase();
+    if (type === 'renew') return 'បង់ផ្តាច់';
+    if (type === 'redeem') return 'លោះ';
+    return 'បង់ផ្តាច់';
+}
+
+export function getPaidRedeemRenewRows(contracts) {
+    return contracts.flatMap((contract) => {
+        if (!contract.paymentSchedule?.finalizedAt || !Array.isArray(contract.paymentSchedule?.rows)) {
+            return [];
+        }
+
+        const data = contract.data || {};
+        const dailyPenaltyAmount = Number(contract.dailyPenaltyAmount ?? 1);
+        const safeDailyPenaltyAmount = Number.isFinite(dailyPenaltyAmount) && dailyPenaltyAmount >= 0
+            ? dailyPenaltyAmount
+            : 1;
+        const isCompletedRedeem = contract.status === 'redeemed';
+
+        return getPaymentRows(contract)
+            .map(({ row, payment, installment, isPayoff }) => {
+                const paymentDate = getPaymentDate(contract, payment, isPayoff);
+                const amounts = getPaymentAmounts(contract, row, payment, safeDailyPenaltyAmount, isPayoff);
+                return {
+                    id: `${contract._id}-${payment.paymentId || payment.orReceipt || `${installment}-${paymentDate}`}`,
+                    contract,
+                    customerName: String(data.nameEn || data.nameKh || '').trim() || '—',
+                    paymentDate,
+                    assetDescription: 'System Phone',
+                    redeemType: isPayoff
+                        ? (isCompletedRedeem ? getRedeemType(contract) : 'បង់ផ្តាច់')
+                        : 'បង់ដើម',
+                    paymentMethod: getPaymentMethodLabel(
+                        payment.paymentMethod || payment.payBy || payment.method
+                        || payment.fromAccount || payment.toAccount,
+                    ),
+                    isPayoff,
+                    installment,
+                    ...amounts,
+                };
+            })
+            .filter((reportRow) => reportRow.paymentDate)
+            .filter((reportRow) => (
+                !reportRow.isPayoff
+                || !isCompletedRedeem
+                || ['redeem', 'renew'].includes(String(
+                    contract.redemption?.type || contract.redemption?.status || '',
+                ).toLowerCase())
+            ));
+    }).sort((left, right) => (
+        left.paymentDate.localeCompare(right.paymentDate)
+        || String(left.contract.contractNumber || '').localeCompare(String(right.contract.contractNumber || ''))
+        || left.installment - right.installment
+    ));
+}
+
+export function filterPaidRedeemRenewRows(rows, { fromDate, toDate } = {}) {
+    return rows.filter((row) => (
+        (!fromDate || row.paymentDate >= fromDate)
+        && (!toDate || row.paymentDate <= toDate)
+    ));
+}
+
+export function summarizePaidRedeemRenewRows(rows) {
+    return rows.reduce((summary, row) => {
+        const category = row.isPayoff ? 'payoff' : 'installment';
+        summary[`${category}Count`] += 1;
+        ['principal', 'interest', 'penalty', 'waived'].forEach((key) => {
+            summary[`${category}${key[0].toUpperCase()}${key.slice(1)}`] += Number(row[key]) || 0;
+            summary[`total${key[0].toUpperCase()}${key.slice(1)}`] += Number(row[key]) || 0;
+        });
+        summary.totalCount += 1;
+        return summary;
+    }, {
+        payoffCount: 0,
+        payoffPrincipal: 0,
+        payoffInterest: 0,
+        payoffPenalty: 0,
+        payoffWaived: 0,
+        installmentCount: 0,
+        installmentPrincipal: 0,
+        installmentInterest: 0,
+        installmentPenalty: 0,
+        installmentWaived: 0,
+        totalCount: 0,
+        totalPrincipal: 0,
+        totalInterest: 0,
+        totalPenalty: 0,
+        totalWaived: 0,
+    });
+}

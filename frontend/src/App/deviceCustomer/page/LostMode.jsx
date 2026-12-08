@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FaSearch, FaTimes } from 'react-icons/fa';
-import { activateLostMode, deactivateLostMode, listLostModeDevices, listLostModeSettings } from '../../../services/lostModes';
+import { FaEdit, FaSearch, FaTimes, FaTrash } from 'react-icons/fa';
+import {
+    activateLostMode,
+    deactivateLostMode,
+    deleteLostModeHistory,
+    listLostModeDevices,
+    listLostModeSettings,
+    updateLostModeHistory,
+} from '../../../services/lostModes';
 import HorizontalTabPanel from '../../components/HorizontalTabPanel';
 import { SubpageAccessDenied, useSubpageTabs } from '../../../utils/pageTabPermissions';
 import PaginationFooter from '../../components/PaginationFooter';
@@ -30,9 +37,13 @@ const currentTime = () => {
 const isLost = (value) => ['LostMode', 'Lost Mode'].includes(value);
 
 const getCustomerName = (nameEn, nameKh) => [nameEn, nameKh].filter(Boolean).join(' / ') || '—';
+const formatMoney = (value) => `$${Number(value || 0).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+})}`;
 
 const LostMode = () => {
-    const { activeTab, setActiveTab, visibleTabs, canReadTab, canPerform } = useSubpageTabs(
+    const { activeTab, setActiveTab, visibleTabs, canReadTab, canPerform, isSuperAdmin } = useSubpageTabs(
         '/device_customer/lost_mode/list',
         TAB_ORDER,
         'action',
@@ -53,6 +64,10 @@ const LostMode = () => {
     const [actionMode, setActionMode] = useState('');
     const [form, setForm] = useState({ performedBy: '', date: currentDate(), time: currentTime(), lostModeSettingId: '' });
     const [formError, setFormError] = useState('');
+    const [editingRecord, setEditingRecord] = useState(null);
+    const [recordForm, setRecordForm] = useState(null);
+    const [recordSaving, setRecordSaving] = useState(false);
+    const [recordError, setRecordError] = useState('');
 
     const refresh = useCallback(async () => {
         const requestId = requestIdRef.current + 1;
@@ -98,6 +113,8 @@ const LostMode = () => {
     const lostModeRecords = useMemo(() => contracts.flatMap((contract) => (
         (contract.lostModeHistory || []).map((record, index) => ({
             ...record,
+            contractId: contract._id,
+            historyIndex: index,
             key: `${contract._id}-lost-${record._id || record.createdAt || index}`,
         }))
     )).sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0)), [contracts]);
@@ -105,6 +122,8 @@ const LostMode = () => {
     const unlostModeRecords = useMemo(() => contracts.flatMap((contract) => (
         (contract.unlostModeHistory || []).map((record, index) => ({
             ...record,
+            contractId: contract._id,
+            historyIndex: index,
             key: `${contract._id}-unlost-${record._id || record.createdAt || index}`,
         }))
     )).sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0)), [contracts]);
@@ -141,6 +160,7 @@ const LostMode = () => {
                     item.model,
                     item.serialNumber,
                     item.performedBy,
+                    item.reason,
                     item.description,
                     item.phoneNumber,
                 ];
@@ -177,8 +197,76 @@ const LostMode = () => {
             date: currentDate(),
             time: currentTime(),
             lostModeSettingId: matchingSettings.length === 1 ? matchingSettings[0]._id : '',
+            reason: '',
         });
         setFormError('');
+    };
+
+    const openRecordEditor = (item, kind) => {
+        setEditingRecord({
+            contractId: item.contractId,
+            kind,
+            index: item.historyIndex,
+        });
+        setRecordForm({
+            performedBy: item.performedBy || '',
+            date: item.date || '',
+            time: item.time || '',
+            reason: item.reason || '',
+            lateDays: item.lateDays === undefined ? '' : String(item.lateDays),
+            principalAmount: item.principalAmount === undefined ? '' : String(item.principalAmount),
+            interestAmount: item.interestAmount === undefined ? '' : String(item.interestAmount),
+        });
+        setRecordError('');
+    };
+
+    const closeRecordEditor = () => {
+        if (recordSaving) return;
+        setEditingRecord(null);
+        setRecordForm(null);
+        setRecordError('');
+    };
+
+    const saveRecordEdit = async (event) => {
+        event.preventDefault();
+        if (!editingRecord || !recordForm) return;
+        setRecordSaving(true);
+        setRecordError('');
+        try {
+            const values = {
+                performedBy: recordForm.performedBy.trim(),
+                date: recordForm.date,
+                time: recordForm.time,
+                reason: recordForm.reason,
+            };
+            for (const field of ['lateDays', 'principalAmount', 'interestAmount']) {
+                if (recordForm[field] !== '') values[field] = Number(recordForm[field]);
+            }
+            await updateLostModeHistory(
+                editingRecord.contractId,
+                editingRecord.kind,
+                editingRecord.index,
+                values,
+            );
+            setEditingRecord(null);
+            setRecordForm(null);
+            await refresh();
+        } catch (requestError) {
+            setRecordError(requestError.message || 'Could not update this history record.');
+        } finally {
+            setRecordSaving(false);
+        }
+    };
+
+    const removeHistoryRecord = async (item, kind) => {
+        if (!window.confirm('Delete this Lost Mode history record? This does not change the device status.')) return;
+        setError('');
+        try {
+            await deleteLostModeHistory(item.contractId, kind, item.historyIndex);
+            await refresh();
+        } catch (requestError) {
+            setError(requestError.message || 'Could not delete this history record.');
+        }
     };
 
     const closeAction = () => {
@@ -208,6 +296,7 @@ const LostMode = () => {
                 performedBy: form.performedBy.trim(),
                 date: form.date,
                 time: form.time,
+                reason: form.reason.trim(),
             };
             let alertWarnings = [];
             if (actionMode === 'lost') {
@@ -283,18 +372,18 @@ const LostMode = () => {
                                 </tr>
                             ) : activeTab === 'lost' ? (
                                 <tr>
-                                    <th className="px-2 py-3 text-center">No</th><th className="px-2 py-3">LostMode At</th><th className="px-2 py-3">LostMode By</th><th className="px-2 py-3">Customer Name (EN / KM)</th><th className="px-2 py-3">Model</th><th className="px-2 py-3">Description</th><th className="px-2 py-3">Phone Number</th>
+                                    <th className="px-2 py-3 text-center">No</th><th className="px-2 py-3">LostMode At</th><th className="px-2 py-3">LostMode By</th><th className="px-2 py-3">Customer Name (EN / KM)</th><th className="px-2 py-3">Model</th><th className="px-2 py-3">Description</th><th className="px-2 py-3">Phone Number</th><th className="px-2 py-3">Reason</th><th className="px-2 py-3">Days Late</th><th className="px-2 py-3">Principal</th><th className="px-2 py-3">Interest</th>{isSuperAdmin && <th className="px-2 py-3 text-center">Actions</th>}
                                 </tr>
                             ) : (
                                 <tr>
-                                    <th className="px-2 py-3 text-center">No</th><th className="px-2 py-3">UnlostMode At</th><th className="px-2 py-3">UnlostMode By</th><th className="px-2 py-3">Customer Name (EN / KM)</th><th className="px-2 py-3">Contract</th><th className="px-2 py-3">Model</th><th className="px-2 py-3">Serial</th>
+                                    <th className="px-2 py-3 text-center">No</th><th className="px-2 py-3">UnlostMode At</th><th className="px-2 py-3">UnlostMode By</th><th className="px-2 py-3">Customer Name (EN / KM)</th><th className="px-2 py-3">Contract</th><th className="px-2 py-3">Model</th><th className="px-2 py-3">Serial</th><th className="px-2 py-3">Reason</th><th className="px-2 py-3">Days Late</th><th className="px-2 py-3">Principal</th><th className="px-2 py-3">Interest</th>{isSuperAdmin && <th className="px-2 py-3 text-center">Actions</th>}
                                 </tr>
                             )}
                         </thead>
                         <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                            {loading && <tr><td colSpan={activeTab === 'action' ? 9 : 7} className="p-6 text-center text-gray-500">Loading…</td></tr>}
-                            {!loading && error && <tr><td colSpan={activeTab === 'action' ? 9 : 7} className="p-6 text-center text-gray-500">Could not load Lost Mode records.</td></tr>}
-                            {!loading && !error && !pageRows.length && <tr><td colSpan={activeTab === 'action' ? 9 : 7} className="p-6 text-center text-gray-500">No records found</td></tr>}
+                            {loading && <tr><td colSpan={activeTab === 'action' ? 9 : isSuperAdmin ? 12 : 11} className="p-6 text-center text-gray-500">Loading…</td></tr>}
+                            {!loading && error && <tr><td colSpan={activeTab === 'action' ? 9 : isSuperAdmin ? 12 : 11} className="p-6 text-center text-gray-500">Could not load Lost Mode records.</td></tr>}
+                            {!loading && !error && !pageRows.length && <tr><td colSpan={activeTab === 'action' ? 9 : isSuperAdmin ? 12 : 11} className="p-6 text-center text-gray-500">No records found</td></tr>}
                             {!loading && !error && pageRows.map((item, index) => {
                                 if (activeTab === 'action') {
                                     const data = item.data || {};
@@ -335,10 +424,22 @@ const LostMode = () => {
                                             </>
                                         ) : (
                                             <>
-                                                <td className="px-2 py-2"><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
+                                                <td className="px-2 py-2"><ContractNumberLink contractId={item.contractId} contractNumber={item.contractNumber} /></td>
                                                 <td className="px-2 py-2">{item.model || '—'}</td>
                                                 <td className="px-2 py-2">{item.serialNumber || '—'}</td>
                                             </>
+                                        )}
+                                        <td className="max-w-xs truncate px-2 py-2" title={item.reason}>{item.reason || '—'}</td>
+                                        <td className="px-2 py-2 text-center">{item.lateDays ?? '—'}</td>
+                                        <td className="px-2 py-2 text-right">{item.principalAmount === undefined ? '—' : formatMoney(item.principalAmount)}</td>
+                                        <td className="px-2 py-2 text-right">{item.interestAmount === undefined ? '—' : formatMoney(item.interestAmount)}</td>
+                                        {isSuperAdmin && (
+                                            <td className="px-2 py-2 text-center">
+                                                <div className="flex items-center justify-center gap-1">
+                                                    <button type="button" onClick={() => openRecordEditor(item, isLostRecord ? 'lost' : 'unlost')} title="Edit history record" className="rounded border border-blue-200 bg-blue-50 p-1.5 text-blue-700 hover:bg-blue-100"><FaEdit /></button>
+                                                    <button type="button" onClick={() => removeHistoryRecord(item, isLostRecord ? 'lost' : 'unlost')} title="Delete history record" className="rounded border border-rose-200 bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"><FaTrash /></button>
+                                                </div>
+                                            </td>
                                         )}
                                     </tr>
                                 );
@@ -420,6 +521,16 @@ const LostMode = () => {
                                     <label className="mb-1.5 block text-xs font-semibold text-gray-700">Time <span className="text-red-500">*</span></label>
                                     <CustomTimePicker value={form.time} onChange={(value) => setForm((current) => ({ ...current, time: value }))} />
                                 </div>
+                                <div className="sm:col-span-2">
+                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Reason</label>
+                                    <textarea
+                                        value={form.reason}
+                                        onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))}
+                                        maxLength={1000}
+                                        rows={3}
+                                        className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                                    />
+                                </div>
                             </div>
 
                             <div className="mt-5 flex justify-end gap-2 border-t border-gray-200 pt-4">
@@ -429,6 +540,59 @@ const LostMode = () => {
                                         {saving ? 'Saving…' : `Confirm ${actionMode === 'lost' ? 'LostMode' : 'UnlostMode'}`}
                                     </button>
                                 )}
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+            {editingRecord && recordForm && (
+                <div className="fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/50 p-4">
+                    <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-[5px] bg-white shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="edit-lost-history-title">
+                        <header className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+                            <h2 id="edit-lost-history-title" className="text-lg font-bold text-gray-800">Edit Lost Mode History</h2>
+                            <button type="button" onClick={closeRecordEditor} disabled={recordSaving} className="rounded p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-50" aria-label="Close"><FaTimes /></button>
+                        </header>
+                        <form onSubmit={saveRecordEdit} className="space-y-4 p-5">
+                            {recordError && <p className="rounded-[5px] border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">{recordError}</p>}
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div>
+                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Performed By</label>
+                                    <NameSelect value={recordForm.performedBy} onChange={(value) => setRecordForm((current) => ({ ...current, performedBy: value }))} placeholder="ជ្រើសរើសអ្នកធ្វើសកម្មភាព" />
+                                </div>
+                                <div>
+                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Date</label>
+                                    <CustomDatePicker value={recordForm.date} onChange={(value) => setRecordForm((current) => ({ ...current, date: value }))} />
+                                </div>
+                                <div className="sm:col-span-2">
+                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Time</label>
+                                    <CustomTimePicker value={recordForm.time} onChange={(value) => setRecordForm((current) => ({ ...current, time: value }))} />
+                                </div>
+                                <label className="sm:col-span-2">
+                                    <span className="mb-1.5 block text-xs font-semibold text-gray-700">Reason</span>
+                                    <textarea
+                                        value={recordForm.reason}
+                                        onChange={(event) => setRecordForm((current) => ({ ...current, reason: event.target.value }))}
+                                        maxLength={1000}
+                                        rows={3}
+                                        className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                                    />
+                                </label>
+                                <label>
+                                    <span className="mb-1.5 block text-xs font-semibold text-gray-700">Days Late</span>
+                                    <input type="number" min="0" step="1" value={recordForm.lateDays} onChange={(event) => setRecordForm((current) => ({ ...current, lateDays: event.target.value }))} className="w-full rounded border border-gray-300 px-3 py-2 text-sm" />
+                                </label>
+                                <label>
+                                    <span className="mb-1.5 block text-xs font-semibold text-gray-700">Principal</span>
+                                    <input type="number" min="0" step="0.01" value={recordForm.principalAmount} onChange={(event) => setRecordForm((current) => ({ ...current, principalAmount: event.target.value }))} className="w-full rounded border border-gray-300 px-3 py-2 text-sm" />
+                                </label>
+                                <label>
+                                    <span className="mb-1.5 block text-xs font-semibold text-gray-700">Interest</span>
+                                    <input type="number" min="0" step="0.01" value={recordForm.interestAmount} onChange={(event) => setRecordForm((current) => ({ ...current, interestAmount: event.target.value }))} className="w-full rounded border border-gray-300 px-3 py-2 text-sm" />
+                                </label>
+                            </div>
+                            <div className="flex justify-end gap-2 border-t border-gray-200 pt-4">
+                                <button type="button" onClick={closeRecordEditor} disabled={recordSaving} className="rounded-[5px] border border-gray-300 px-5 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">Cancel</button>
+                                <button type="submit" disabled={recordSaving} className="rounded-[5px] bg-blue-700 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">{recordSaving ? 'Saving…' : 'Save Changes'}</button>
                             </div>
                         </form>
                     </div>

@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+    filterPaidRedeemRenewRows,
+    getPaidRedeemRenewRows,
+    summarizePaidRedeemRenewRows,
+} from './paidRedeemRenewReportUtils.js';
+
+const contracts = [
+    {
+        _id: 'renewed',
+        status: 'redeemed',
+        contractNumber: '1001',
+        redemption: { type: 'Renew', status: 'Renew', redeemedAt: '2026-03-02T00:00:00Z' },
+        dailyPenaltyAmount: 1,
+        data: {
+            nameEn: 'Renew Customer',
+            deviceModel: 'iPhone 17 Pro',
+            modelNumber: 'LL/A',
+            capacity: '512GB',
+        },
+        paymentSchedule: {
+            finalizedAt: '2026-01-01T00:00:00Z',
+            rows: [
+                {
+                    month: 1,
+                    principal: 100,
+                    interest: 10,
+                    customerPaid: 110,
+                    payments: [{
+                        paymentId: 'payoff-1',
+                        kind: 'payoff',
+                        status: 'Paid',
+                        date: '2026-03-02',
+                        checkedDate: '2026-03-04',
+                        paymentAmount: 330,
+                        paymentMethod: 'Cash',
+                        allocations: [{ month: 1, amount: 110 }, { month: 2, amount: 220 }],
+                    }],
+                },
+                { month: 2, principal: 200, interest: 20, customerPaid: 220, payments: [] },
+            ],
+        },
+    },
+    {
+        _id: 'monthly',
+        status: 'activated',
+        contractNumber: '1002',
+        data: { nameEn: 'Monthly Customer', deviceModel: 'iPhone 16' },
+        paymentSchedule: {
+            finalizedAt: '2026-01-01T00:00:00Z',
+            rows: [{
+                month: 1,
+                principal: 50,
+                interest: 5,
+                payments: [
+                    {
+                        paymentId: 'monthly-paid',
+                        status: 'Paid',
+                        date: '2026-03-03',
+                        checkedDate: '2026-03-04',
+                        paymentAmount: 56,
+                        penaltyAmount: 1,
+                        paymentMethod: 'ABA Bank',
+                    },
+                    {
+                        paymentId: 'monthly-pending',
+                        status: 'Pending Paid',
+                        date: '2026-03-04',
+                        paymentAmount: 10,
+                    },
+                ],
+            }],
+        },
+    },
+];
+
+test('builds payoff and regular paid records with allocated amounts and payment labels', () => {
+    const rows = getPaidRedeemRenewRows(contracts);
+
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].redeemType, 'បង់ផ្តាច់');
+    assert.equal(rows[0].assetDescription, 'System Phone');
+    assert.equal(rows[0].principal, 300);
+    assert.equal(rows[0].interest, 30);
+    assert.equal(rows[0].waived, 2);
+    assert.equal(rows[0].paymentMethod, 'Cash');
+    assert.equal(rows[1].redeemType, 'បង់ដើម');
+    assert.equal(rows[1].principal, 50);
+    assert.equal(rows[1].interest, 5);
+    assert.equal(rows[1].penalty, 1);
+    assert.equal(rows[1].waived, 1);
+    assert.equal(rows[1].paymentMethod, 'Bank');
+});
+
+test('filters by paid date and summarizes payoff, regular, and combined amounts', () => {
+    const rows = getPaidRedeemRenewRows(contracts);
+    const filteredRows = filterPaidRedeemRenewRows(rows, {
+        fromDate: '2026-03-02',
+        toDate: '2026-03-02',
+    });
+
+    assert.deepEqual(filteredRows.map(({ id }) => id), ['renewed-payoff-1']);
+    assert.deepEqual(summarizePaidRedeemRenewRows(rows), {
+        payoffCount: 1,
+        payoffPrincipal: 300,
+        payoffInterest: 30,
+        payoffPenalty: 0,
+        payoffWaived: 2,
+        installmentCount: 1,
+        installmentPrincipal: 50,
+        installmentInterest: 5,
+        installmentPenalty: 1,
+        installmentWaived: 1,
+        totalCount: 2,
+        totalPrincipal: 350,
+        totalInterest: 35,
+        totalPenalty: 1,
+        totalWaived: 3,
+    });
+});
+
+test('labels a completed Redeem payoff as លោះ', () => {
+    const [row] = getPaidRedeemRenewRows([{
+        _id: 'redeemed',
+        status: 'redeemed',
+        contractNumber: '1003',
+        redemption: { type: 'Redeem', status: 'Redeem' },
+        data: { nameEn: 'Redeemed Customer' },
+        paymentSchedule: {
+            finalizedAt: '2026-01-01T00:00:00Z',
+            rows: [{
+                month: 1,
+                principal: 100,
+                interest: 10,
+                customerPaid: 110,
+                payments: [{
+                    kind: 'payoff',
+                    status: 'Paid',
+                    date: '2026-03-05',
+                    paymentAmount: 110,
+                    allocations: [{ month: 1, amount: 110 }],
+                }],
+            }],
+        },
+    }]);
+
+    assert.equal(row.redeemType, 'លោះ');
+});

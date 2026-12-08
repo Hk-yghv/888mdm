@@ -52,6 +52,9 @@ import Recipt from "../App/installment/Recipt/page/Recipt.jsx";
 import ReportActivated from "../App/Report/ReportActivated.jsx";
 import ReportCustomer from "../App/Report/ReportCustomer.jsx";
 import ReportInstallMent from "../App/Report/ReportInstallMent.jsx";
+import StockPawnReport from "../App/Report/StockPawnReport.jsx";
+import PaidRedeemRenewReport from "../App/Report/PaidRedeemRenewReport.jsx";
+import LostUnlostReport from "../App/Report/LostUnlostReport.jsx";
 import KhmerCalender from "../App/calender/KhmerCalendarPage.jsx";
 import Customer from "../App/customer/Customer.jsx";
 import DailyEntry from "../App/dataManagement/DailyEntry.jsx";
@@ -79,6 +82,9 @@ const sidebarRouteOrder = [
   json.report.reportActivated,
   json.report.reportCustomer,
   json.report.reportInstallment,
+  json.report.reportStockPawn,
+  json.report.reportPaidRedeemRenew,
+  json.report.reportLostUnlost,
   json.dataManagement.dailyEntry,
   json.team.member,
   json.team.dayoff,
@@ -298,6 +304,9 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.report.reportActivated} element={<Container><ReportActivated accountSubBrands={accountSubBrands} /></Container>} />
       <Route path={json.report.reportCustomer} element={<Container><ReportCustomer /></Container>} />
       <Route path={json.report.reportInstallment} element={<Container><ReportInstallMent accountSubBrands={accountSubBrands} /></Container>} />
+      <Route path={json.report.reportStockPawn} element={<Container><StockPawnReport /></Container>} />
+      <Route path={json.report.reportPaidRedeemRenew} element={<Container><PaidRedeemRenewReport /></Container>} />
+      <Route path={json.report.reportLostUnlost} element={<Container><LostUnlostReport /></Container>} />
       <Route path={json.dataManagement.dailyEntry} element={<Container><DailyEntry /></Container>} />
     </Routes>
   );

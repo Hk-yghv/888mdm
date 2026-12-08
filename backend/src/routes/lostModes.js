@@ -12,6 +12,7 @@ import { encryptTelegramBotToken } from '../utils/telegramBotToken.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
 import { parseContractListQuery } from '../utils/contractListQuery.js';
 import { getContractTenantFilter } from '../middleware/tenantContext.js';
+import { getLostModeFinancialSnapshot } from '../utils/lostModeFinancialSnapshot.js';
 
 const router = Router();
 const ACTION_CONTRACT_STATUSES = ['activated', 'pending_redeem'];
@@ -169,7 +170,37 @@ function validateActionDetails(body) {
   if (!/^(0[1-9]|1[0-2]):[0-5]\d (AM|PM)$/.test(time)) {
     throw requestError('Time must use hh:mm AM/PM format');
   }
-  return { performedBy, date, time };
+  return {
+    performedBy,
+    date,
+    time,
+    reason: readText(body.reason, 'Reason', 1000),
+  };
+}
+
+function requireSuperAdmin(req) {
+  if (!req.isSuperAdmin) throw requestError('Only the Super Admin can edit Lost Mode history', 403);
+}
+
+function getHistoryField(value) {
+  if (value === 'lost') return 'lostModeHistory';
+  if (value === 'unlost') return 'unlostModeHistory';
+  throw requestError('History type must be lost or unlost');
+}
+
+function parseHistoryIndex(value) {
+  const index = Number(value);
+  if (!Number.isInteger(index) || index < 0) throw requestError('Invalid Lost Mode history index');
+  return index;
+}
+
+function readSnapshotValue(body, field, { integer = false } = {}) {
+  if (body[field] === undefined || body[field] === '') return undefined;
+  const value = Number(body[field]);
+  if (!Number.isFinite(value) || value < 0 || (integer && !Number.isInteger(value))) {
+    throw requestError(`${field} must be a non-negative ${integer ? 'whole number' : 'amount'}`);
+  }
+  return integer ? value : Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
 function getBrandName(brand) {
@@ -447,14 +478,14 @@ router.get('/devices', async (req, res, next) => {
 router.post('/devices/:id/lost', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid contract ID');
-    const { performedBy, date, time } = validateActionDetails(req.body);
+    const { performedBy, date, time, reason } = validateActionDetails(req.body);
     if (!mongoose.isValidObjectId(req.body.lostModeSettingId)) {
       throw requestError('Select a valid Lost Mode configuration');
     }
     const contract = await Contract.findOne({
       _id: req.params.id,
       status: { $in: ACTION_CONTRACT_STATUSES },
-    }).select('data contractNumber');
+    }).select('data contractNumber paymentSchedule');
     if (!contract) throw requestError('This contract is no longer eligible for Lost Mode', 409);
 
     const setting = await LostModeSetting.findOne({ _id: req.body.lostModeSettingId, brandId: req.brandId })
@@ -464,12 +495,15 @@ router.post('/devices/:id/lost', async (req, res, next) => {
       throw requestError('Select an LMS_ Code Alert/Send configuration for LostMode');
     }
     await ensureConfigurationMatchesBrand(setting, contract.data);
+    const snapshot = getLostModeFinancialSnapshot(contract, date, time);
 
     const historyEntry = {
       alertEventId: new mongoose.Types.ObjectId().toString(),
       performedBy,
       date,
       time,
+      reason,
+      ...snapshot,
       description: renderAlertDescription(setting.description, {
         name_km: contract.data.nameKh || '',
         name_en: contract.data.nameEn || '',
@@ -527,11 +561,12 @@ router.post('/devices/:id/lost', async (req, res, next) => {
 router.post('/devices/:id/unlost', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid contract ID');
-    const { performedBy, date, time } = validateActionDetails(req.body);
+    const { performedBy, date, time, reason } = validateActionDetails(req.body);
     const historyEntry = {
       performedBy,
       date,
       time,
+      reason,
       customerNameEn: '',
       customerNameKh: '',
       customerId: '',
@@ -544,9 +579,10 @@ router.post('/devices/:id/unlost', async (req, res, next) => {
       _id: req.params.id,
       status: { $in: ACTION_CONTRACT_STATUSES },
       'data.lostMode': { $in: ['LostMode', 'Lost Mode'] },
-    }).select('data contractNumber');
+    }).select('data contractNumber paymentSchedule');
     if (!contract) throw requestError('This device is not in LostMode or the contract is no longer eligible', 409);
 
+    Object.assign(historyEntry, getLostModeFinancialSnapshot(contract, date, time));
     Object.assign(historyEntry, {
       customerNameEn: contract.data.nameEn || '',
       customerNameKh: contract.data.nameKh || '',
@@ -569,6 +605,69 @@ router.post('/devices/:id/unlost', async (req, res, next) => {
     ).select('_id data.lostMode unlostModeHistory');
     if (!updated) throw requestError('This device changed before UnlostMode could be confirmed', 409);
     return res.json({ contract: updated });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch('/devices/:id/history/:kind/:index', async (req, res, next) => {
+  try {
+    requireSuperAdmin(req);
+    if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid contract ID');
+    const historyField = getHistoryField(req.params.kind);
+    const historyIndex = parseHistoryIndex(req.params.index);
+    const { performedBy, date, time, reason } = validateActionDetails(req.body);
+    const record = {
+      performedBy,
+      date,
+      time,
+      reason,
+    };
+    const lateDays = readSnapshotValue(req.body, 'lateDays', { integer: true });
+    const principalAmount = readSnapshotValue(req.body, 'principalAmount');
+    const interestAmount = readSnapshotValue(req.body, 'interestAmount');
+    if (lateDays !== undefined) record.lateDays = lateDays;
+    if (principalAmount !== undefined) record.principalAmount = principalAmount;
+    if (interestAmount !== undefined) record.interestAmount = interestAmount;
+    const contract = await Contract.findById(req.params.id)
+      .select(`${historyField} updatedAt`)
+      .lean();
+    if (!contract) return res.status(404).json({ message: 'Contract was not found' });
+    const records = Array.isArray(contract[historyField]) ? [...contract[historyField]] : [];
+    if (!records[historyIndex]) return res.status(404).json({ message: 'Lost Mode history record was not found' });
+    records[historyIndex] = { ...records[historyIndex], ...record };
+    const updated = await Contract.findOneAndUpdate(
+      { _id: req.params.id, updatedAt: contract.updatedAt },
+      { $set: { [historyField]: records } },
+      { new: true },
+    ).select(`_id ${historyField}`);
+    if (!updated) return res.status(409).json({ message: 'The contract changed while updating this history record; refresh and retry' });
+    return res.json({ contract: updated, record: records[historyIndex] });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.delete('/devices/:id/history/:kind/:index', async (req, res, next) => {
+  try {
+    requireSuperAdmin(req);
+    if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid contract ID');
+    const historyField = getHistoryField(req.params.kind);
+    const historyIndex = parseHistoryIndex(req.params.index);
+    const contract = await Contract.findById(req.params.id)
+      .select(`${historyField} updatedAt`)
+      .lean();
+    if (!contract) return res.status(404).json({ message: 'Contract was not found' });
+    const records = Array.isArray(contract[historyField]) ? [...contract[historyField]] : [];
+    if (!records[historyIndex]) return res.status(404).json({ message: 'Lost Mode history record was not found' });
+    records.splice(historyIndex, 1);
+    const updated = await Contract.findOneAndUpdate(
+      { _id: req.params.id, updatedAt: contract.updatedAt },
+      { $set: { [historyField]: records } },
+      { new: true },
+    ).select(`_id ${historyField}`);
+    if (!updated) return res.status(409).json({ message: 'The contract changed while deleting this history record; refresh and retry' });
+    return res.json({ contract: updated, success: true });
   } catch (error) {
     return next(error);
   }

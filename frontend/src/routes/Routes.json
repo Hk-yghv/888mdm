@@ -54,7 +54,10 @@
     "report": {
         "reportActivated": "/report/activated/list",
         "reportCustomer": "/report/customer/list",
-        "reportInstallment": "/report/installment/list"
+        "reportInstallment": "/report/installment/list",
+        "reportStockPawn": "/report/stock-pawn/list",
+        "reportPaidRedeemRenew": "/report/paid-redeem-renew/list",
+        "reportLostUnlost": "/report/lost-unlost/list"
     },
     "dataManagement": {
         "dailyEntry": "/data_management/daily_entry"

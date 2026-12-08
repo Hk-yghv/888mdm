@@ -642,6 +642,14 @@ export default function Installment() {
                         await refresh();
                         setSelectedAction(null);
                     }}
+                    onRequestRenew={async (details) => {
+                        await applyContractAction(selectedAction.item.contract._id, {
+                            action: 'requestRenew',
+                            redeemedBy: details.redeemedBy,
+                        });
+                        await refresh();
+                        setSelectedAction(null);
+                    }}
                     onWaivePenalty={async (month, days) => {
                         await waiveInstallmentPenalty(selectedAction.item.contract._id, month, days);
                         await refresh();

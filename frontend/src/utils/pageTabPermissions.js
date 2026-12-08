@@ -85,6 +85,9 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
 
 export const PAGE_ROUTE_ACTIONS = {
     '/customer': [],
+    '/report/stock-pawn/list': ['export'],
+    '/report/paid-redeem-renew/list': ['export'],
+    '/report/lost-unlost/list': ['export'],
     '/contract/applicant/applicant_list': ['create', 'edit', 'submit', 'cancel'],
     '/contract/activate/activate_list': [
         'link',

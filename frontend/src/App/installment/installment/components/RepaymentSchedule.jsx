@@ -11,6 +11,7 @@ import CustomTimePicker from '../../../contract/approve/components/CustomTimePic
 import CustomSelect from '../../../contract/applicent/components/create_contract/CustomSelect';
 import NameSelect from '../../../settings/Name/components/NameSelect';
 import ReceiptLink from '../../Recipt/components/ReceiptLink';
+import { getAutoWaive, getDateDayNumber } from '../repaymentScheduleUtils';
 
 const DEFAULT_ACCOUNTS = {
     'ABA Bank': '001 234 567 (MDM HQ)',
@@ -53,15 +54,6 @@ const toIsoDate = (value) => {
     return match ? `${match[3]}-${match[2]}-${match[1]}` : '';
 };
 
-const getDateDayNumber = (value) => {
-    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!match) return null;
-    const [, year, month, day] = match.map(Number);
-    const date = new Date(Date.UTC(year, month - 1, day));
-    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
-    return Math.floor(date.getTime() / 86400000);
-};
-
 const getLatestPayment = (row) => {
     const payments = Array.isArray(row.payments) ? row.payments : [];
     return payments.filter((payment) => payment.status !== 'Rejected' && payment.kind !== 'penalty').pop() || null;
@@ -91,6 +83,7 @@ export default function RepaymentSchedule({
     onSubmitPenalty,
     onWaivePenalty,
     onRequestRedeem,
+    onRequestRenew,
 }) {
     const [activeForm, setActiveForm] = useState(() => {
         const selected = installments.find((item) => item.installment === initialMonth);
@@ -114,6 +107,7 @@ export default function RepaymentSchedule({
     const [penaltyAmount, setPenaltyAmount] = useState('');
     const [penaltyReference, setPenaltyReference] = useState('');
     const [redeemedBy, setRedeemedBy] = useState('');
+    const [redemptionType, setRedemptionType] = useState('Redeem');
     const [waiveDays, setWaiveDays] = useState('1');
     const [paymentDate, setPaymentDate] = useState(getCambodiaDate());
     const [paymentTime, setPaymentTime] = useState(getCambodiaTime());
@@ -169,6 +163,7 @@ export default function RepaymentSchedule({
 
     const tableRows = useMemo(() => installments.map((item) => {
         const latestPayment = getLatestPayment(item.row);
+        const autoWaive = getAutoWaive(latestPayment, item.dailyPenaltyAmount);
         const isConfirmedPayoff = latestPayment?.kind === 'payoff'
             && (latestPayment.status === 'Paid' || latestPayment.status === 'Paid off');
         const pending = (item.row.payments || []).some((payment) => payment.status === 'Pending Paid');
@@ -204,6 +199,7 @@ export default function RepaymentSchedule({
         return {
             ...item,
             latestPayment,
+            autoWaive,
             pending,
             status,
             isPaidOffRemainder,
@@ -386,15 +382,16 @@ export default function RepaymentSchedule({
 
     const requestRedeem = async () => {
         if (!redeemedBy.trim()) {
-            setError('សូមបញ្ចូលឈ្មោះ Redeem By');
+            setError(`សូមបញ្ចូលឈ្មោះ ${redemptionType} By`);
             return;
         }
         setSaving(true);
         setError('');
         try {
-            await onRequestRedeem({ redeemedBy: redeemedBy.trim() });
+            const requestRedemption = redemptionType === 'Renew' ? onRequestRenew : onRequestRedeem;
+            await requestRedemption({ redeemedBy: redeemedBy.trim() });
         } catch (requestError) {
-            setError(requestError.message || 'Could not request redeem');
+            setError(requestError.message || `Could not request ${redemptionType.toLowerCase()}`);
         } finally {
             setSaving(false);
         }
@@ -521,6 +518,7 @@ export default function RepaymentSchedule({
                                     <th className="px-2 py-2 text-right">Interest Due</th>
                                     <th className="px-2 py-2 text-center">Days Late</th>
                                     <th className="px-2 py-2 text-right">Late Penalty</th>
+                                    <th className="px-2 py-2 text-right">Waive</th>
                                     <th className="px-2 py-2 text-right">Total Due</th>
                                     <th className="px-2 py-2 text-right">Customer Paid</th>
                                     <th className="px-2 py-2">Payment Date</th>
@@ -550,6 +548,11 @@ export default function RepaymentSchedule({
                                             <td className="px-2 py-2 text-right">{formatMoney(item.interest)}</td>
                                             <td className="px-2 py-2 text-center">{item.lateDays}</td>
                                             <td className="px-2 py-2 text-right">{formatMoney(item.penalty)}</td>
+                                            <td className="px-2 py-2 text-right">
+                                                {item.autoWaive?.days > 0
+                                                    ? `${item.autoWaive.days} day${item.autoWaive.days === 1 ? '' : 's'} / ${formatMoney(item.autoWaive.amount)}`
+                                                    : '—'}
+                                            </td>
                                             <td className="px-2 py-2 text-right">{formatMoney(item.totalDue)}</td>
                                             <td className="px-2 py-2 text-right">{formatMoney(item.customerPaid)}</td>
                                             <td className="px-2 py-2">{item.isPaidOffRemainder ? <span className="text-gray-400"><i>Paid off</i></span> : paidDate}</td>
@@ -899,18 +902,34 @@ export default function RepaymentSchedule({
 
                 <footer className="flex justify-end border-t border-gray-200 px-5 py-3">
                     {canRequestRedeem && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setRedeemedBy('');
-                                setIsRedeemConfirmOpen(true);
-                                setError('');
-                            }}
-                            disabled={saving}
-                            className="mr-2 rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
-                        >
-                            Redeem
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setRedemptionType('Redeem');
+                                    setRedeemedBy('');
+                                    setIsRedeemConfirmOpen(true);
+                                    setError('');
+                                }}
+                                disabled={saving}
+                                className="mr-2 rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                            >
+                                Redeem
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setRedemptionType('Renew');
+                                    setRedeemedBy('');
+                                    setIsRedeemConfirmOpen(true);
+                                    setError('');
+                                }}
+                                disabled={saving}
+                                className="mr-2 rounded-md bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-50"
+                            >
+                                Renew
+                            </button>
+                        </>
                     )}
                     <button type="button" onClick={handleRequestClose} disabled={saving} className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
                         Close
@@ -925,17 +944,17 @@ export default function RepaymentSchedule({
                         aria-labelledby="confirm-redeem-title"
                         className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl"
                     >
-                        <h3 id="confirm-redeem-title" className="text-lg font-bold text-gray-800">Confirm Redeem Request</h3>
+                        <h3 id="confirm-redeem-title" className="text-lg font-bold text-gray-800">Confirm {redemptionType} Request</h3>
                         <p className="mt-2 text-sm text-gray-600">
-                            Request to redeem this fully paid contract? It will remain Pending until confirmed on the Redeem page.
+                            Request to {redemptionType.toLowerCase()} this fully paid contract? It will remain Pending until confirmed on the Redeem page.
                         </p>
                         <label className="mt-4 block text-sm font-medium text-gray-700">
-                            Redeem By
+                            {redemptionType} By
                             <NameSelect
                                 value={redeemedBy}
                                 onChange={setRedeemedBy}
                                 disabled={saving}
-                                placeholder="Select the name of the person requesting redeem"
+                                placeholder={`Select the name of the person requesting ${redemptionType.toLowerCase()}`}
                                 className="mt-1"
                             />
                         </label>
@@ -955,7 +974,7 @@ export default function RepaymentSchedule({
                                 disabled={saving}
                                 className="rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
                             >
-                                {saving ? 'Requesting…' : 'Confirm Redeem'}
+                                {saving ? 'Requesting…' : `Confirm ${redemptionType}`}
                             </button>
                         </div>
                     </section>

@@ -53,6 +53,9 @@ const SIDEBAR_ROUTE_GROUPS = [
     { menuRoute: Route.report.reportActivated, paths: [Route.report.reportActivated] },
     { menuRoute: Route.report.reportCustomer, paths: [Route.report.reportCustomer] },
     { menuRoute: Route.report.reportInstallment, paths: [Route.report.reportInstallment] },
+    { menuRoute: Route.report.reportStockPawn, paths: [Route.report.reportStockPawn] },
+    { menuRoute: Route.report.reportPaidRedeemRenew, paths: [Route.report.reportPaidRedeemRenew] },
+    { menuRoute: Route.report.reportLostUnlost, paths: [Route.report.reportLostUnlost] },
     { menuRoute: Route.dataManagement.dailyEntry, paths: [Route.dataManagement.dailyEntry] },
 ];
 
@@ -85,6 +88,9 @@ const REPORT_MENU_ROUTES = [
     Route.report.reportActivated,
     Route.report.reportCustomer,
     Route.report.reportInstallment,
+    Route.report.reportStockPawn,
+    Route.report.reportPaidRedeemRenew,
+    Route.report.reportLostUnlost,
 ];
 const DATA_MANAGEMENT_MENU_ROUTES = [Route.dataManagement.dailyEntry];
 
@@ -121,6 +127,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
         if (activeRoute === Route.team.member || activeRoute === Route.team.dayoff) setTeamOpen(true);
         if (SETTINGS_MENU_ROUTES.includes(activeRoute)) setSettingsOpen(true);
         if (activeRoute === Route.print.printID || activeRoute === Route.print.printDocument) setPrintOpen(true);
+        setReportOpen(REPORT_MENU_ROUTES.includes(activeRoute));
         if (DATA_MANAGEMENT_MENU_ROUTES.includes(activeRoute)) setDataManagementOpen(true);
     }, [activeRoute]);
 
@@ -199,7 +206,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                                 </Link>
                                 <Link to={Route.contract.redeem} className={`${submenuLinkClassName(activeRoute === Route.contract.redeem)} ${canRead(Route.contract.redeem) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
-                                        <span>Redeem</span>
+                                        <span>Redeem/Renew</span>
                                     </li>
                                 </Link>
                                 <Link to={Route.contract.reject} className={`${submenuLinkClassName(activeRoute === Route.contract.reject)} ${canRead(Route.contract.reject) ? '' : 'hidden'}`}>
@@ -340,7 +347,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                 </div>
 
                 <div className={`mb-1 ${showReportMenu ? '' : 'hidden'}`}>
-                    <button type="button" onClick={() => setReportOpen(!reportOpen)} aria-expanded={reportOpen} className={menuButtonClassName(reportOpen)}>
+                    <button type="button" onClick={() => setReportOpen(!reportOpen)} aria-expanded={reportOpen} className={menuButtonClassName(reportOpen || REPORT_MENU_ROUTES.includes(activeRoute))}>
                         <span className="flex gap-2 items-center">
                             <LuChartNoAxesCombined />
                             Report
@@ -352,40 +359,46 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                         <div className="sidebar-dropdown__inner">
                             <div className="ml-3 pl-1 pt-2">
 
-                                <Link to="" className="block">
+                                {/* <Link to="" className="block">
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Report Daily</span>
                                     </li>
-                                </Link>
+                                </Link> */}
 
-                                <Link to={Route.report.reportActivated} className={`block ${canRead(Route.report.reportActivated) ? '' : 'hidden'}`}>
+                                <Link to={Route.report.reportActivated} className={`${submenuLinkClassName(activeRoute === Route.report.reportActivated)} ${canRead(Route.report.reportActivated) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Report Activated</span>
                                     </li>
                                 </Link>
 
-                                <Link to={Route.report.reportCustomer} className={`block ${canRead(Route.report.reportCustomer) ? '' : 'hidden'}`}>
+                                <Link to={Route.report.reportCustomer} className={`${submenuLinkClassName(activeRoute === Route.report.reportCustomer)} ${canRead(Route.report.reportCustomer) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Report Customer</span>
                                     </li>
                                 </Link>
 
-                                <Link to="" className="block">
+                                <Link to={Route.report.reportPaidRedeemRenew} className={`${submenuLinkClassName(activeRoute === Route.report.reportPaidRedeemRenew)} ${canRead(Route.report.reportPaidRedeemRenew) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
-                                        <span>Report Redeem</span>
+                                        <span title="Paid/Redeem/Renew REPORT">P/R/R Report</span>
                                     </li>
                                 </Link>
 
 
-                                <Link to={Route.report.reportInstallment} className={`block ${canRead(Route.report.reportInstallment) ? '' : 'hidden'}`}>
+                                <Link to={Route.report.reportInstallment} className={`${submenuLinkClassName(activeRoute === Route.report.reportInstallment)} ${canRead(Route.report.reportInstallment) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Report Installment</span>
                                     </li>
                                 </Link>
 
-                                <Link to="" className="block">
+                                <Link to={Route.report.reportStockPawn} className={`${submenuLinkClassName(activeRoute === Route.report.reportStockPawn)} ${canRead(Route.report.reportStockPawn) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
-                                        <span>Report LostMode</span>
+                                        <span>Stock Pawn Report</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.report.reportLostUnlost} className={`${submenuLinkClassName(activeRoute === Route.report.reportLostUnlost)} ${canRead(Route.report.reportLostUnlost) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <span>Lost &amp; Unlost Report</span>
                                     </li>
                                 </Link>
 
