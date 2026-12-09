@@ -71,6 +71,20 @@ test('exports report with date before customer and grouped headers/totals', asyn
     assert.equal(sheet.pageSetup.printArea, undefined);
 });
 
+test('leaves zero Paid and Waived amounts blank on detail rows but keeps numeric totals', async () => {
+    const workbook = await buildPaidRedeemRenewReportWorkbook([{
+        ...rows[1],
+        penalty: 0,
+        waived: 0,
+    }]);
+    const sheet = workbook.getWorksheet('Paid Redeem Renew');
+
+    assert.equal(sheet.getCell('I7').value, '');
+    assert.equal(sheet.getCell('J7').value, '');
+    assert.equal(sheet.getCell('I9').value, 0);
+    assert.equal(sheet.getCell('J9').value, 0);
+});
+
 test('downloads an XLSX report using the selected payment date range', async (context) => {
     const originalWindow = globalThis.window;
     const originalDocument = globalThis.document;

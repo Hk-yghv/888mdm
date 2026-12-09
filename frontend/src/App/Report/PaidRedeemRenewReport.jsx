@@ -49,8 +49,8 @@ function ReportRows({ rows, startIndex }) {
             <td className="border border-black px-2 py-2 text-center">{row.redeemType}</td>
             <td className="border border-black px-2 py-2 text-right">{formatMoney(row.principal)}</td>
             <td className="border border-black px-2 py-2 text-right">{formatMoney(row.interest)}</td>
-            <td className="border border-black px-2 py-2 text-right">{formatMoney(row.penalty)}</td>
-            <td className="border border-black px-2 py-2 text-right">{formatMoney(row.waived)}</td>
+            <td className="border border-black px-2 py-2 text-right">{Number(row.penalty) ? formatMoney(row.penalty) : ''}</td>
+            <td className="border border-black px-2 py-2 text-right">{Number(row.waived) ? formatMoney(row.waived) : ''}</td>
             <td className="border border-black px-2 py-2 text-center">{row.paymentMethod}</td>
         </tr>
     ));

@@ -86,8 +86,8 @@ function addReportRows(worksheet, rows, startIndex) {
             reportRow.redeemType,
             reportRow.principal,
             reportRow.interest,
-            reportRow.penalty,
-            reportRow.waived,
+            Number(reportRow.penalty) ? reportRow.penalty : '',
+            Number(reportRow.waived) ? reportRow.waived : '',
             reportRow.paymentMethod,
         ]);
         row.height = 26.25;
