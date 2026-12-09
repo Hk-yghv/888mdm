@@ -43,6 +43,7 @@ export const getDueDates = (firstDueDate, periods, frequencyCode = 'Month') => {
     if (!first || !Number.isInteger(periods) || periods < 1 || periods > 600) return [];
     const unit = String(frequencyCode || 'Month').toLowerCase();
     if (!['day', 'week', 'month', 'year'].includes(unit)) return [];
+    const isEndOfMonth = first.day === new Date(first.year, first.month, 0).getDate();
 
     return Array.from({ length: periods }, (_, index) => {
         if (unit === 'day' || unit === 'week') {
@@ -60,7 +61,7 @@ export const getDueDates = (firstDueDate, periods, frequencyCode = 'Month') => {
         const year = first.year + Math.floor(monthIndex / 12);
         const month = (monthIndex % 12) + 1;
         const lastDay = new Date(year, month, 0).getDate();
-        return formatDateInput({ year, month, day: Math.min(first.day, lastDay) });
+        return formatDateInput({ year, month, day: isEndOfMonth ? lastDay : Math.min(first.day, lastDay) });
     });
 };
 
