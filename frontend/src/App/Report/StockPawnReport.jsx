@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { FaFileExcel } from 'react-icons/fa';
 import ContractNumberLink from '../contract/components/ContractNumberLink';
-import formatDateTime from '../contract/utils/formatDateTime';
+import formatReportDate from './formatReportDate';
 import useContractList from '../contract/hooks/useContractList';
 import DateFilterDropdown from '../components/DateFilterDropdown';
 import { usePageActionPermissions } from '../../utils/pageTabPermissions';
@@ -135,8 +135,8 @@ function StockPawnReport() {
                                     <td className="whitespace-nowrap border border-black px-2 py-2">
                                         System Phone:{data.deviceModel || '—'} {data.modelNumber || '—'} / {data.capacity || '—'}
                                     </td>
-                                    <td className="border border-black px-3 py-2 text-center">{formatDateTime(row.pawnDate) || '—'}</td>
-                                    <td className="border border-black px-3 py-2 text-center">{formatDateTime(row.maturityDate) || '—'}</td>
+                                    <td className="border border-black px-3 py-2 text-center">{formatReportDate(row.pawnDate) || '—'}</td>
+                                    <td className="border border-black px-3 py-2 text-center">{formatReportDate(row.maturityDate) || '—'}</td>
                                     <td className="border border-black px-3 py-2 text-center">{formatRate(row.serviceRate)}</td>
                                     <td className="border border-black px-3 py-2 text-center">{formatRate(row.interestRate)}</td>
                                     <td className="border border-black px-3 py-2 text-right">{formatMoney(row.pawnPrice)}</td>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { FaFileExcel } from 'react-icons/fa';
 import ContractNumberLink from '../contract/components/ContractNumberLink';
-import formatDateTime from '../contract/utils/formatDateTime';
+import formatReportDate from './formatReportDate';
 import useContractList from '../contract/hooks/useContractList';
 import DateFilterDropdown from '../components/DateFilterDropdown';
 import { usePageActionPermissions } from '../../utils/pageTabPermissions';
@@ -125,7 +125,7 @@ function LostUnlostReport() {
                         {!loading && !error && isDateRangeValid && filteredRows.map((row, index) => (
                             <tr key={row.id} className="hover:bg-amber-50">
                                 <td className="whitespace-nowrap border border-black px-2 py-2 text-center">{index + 1}</td>
-                                <td className="whitespace-nowrap border border-black px-2 py-2 text-center">{formatDateTime(row.eventDate) || '—'}</td>
+                                <td className="whitespace-nowrap border border-black px-2 py-2 text-center">{formatReportDate(row.eventDate) || '—'}</td>
                                 <td className="whitespace-nowrap border border-black px-2 py-2 text-center">
                                     <ContractNumberLink
                                         contractId={row.contract._id}
@@ -135,8 +135,8 @@ function LostUnlostReport() {
                                 <td className="border border-black px-2 py-2">{row.customerName}</td>
                                 <td className="whitespace-nowrap border border-black px-2 py-2">{row.assetDescription}</td>
                                 <td className="whitespace-nowrap border border-black px-2 py-2 text-center">{row.phoneNumber}</td>
-                                <td className="whitespace-nowrap border border-black px-2 py-2 text-center">{formatDateTime(row.pawnDate) || '—'}</td>
-                                <td className="whitespace-nowrap border border-black px-2 py-2 text-center">{formatDateTime(row.maturityDate) || '—'}</td>
+                                <td className="whitespace-nowrap border border-black px-2 py-2 text-center">{formatReportDate(row.pawnDate) || '—'}</td>
+                                <td className="whitespace-nowrap border border-black px-2 py-2 text-center">{formatReportDate(row.maturityDate) || '—'}</td>
                                 <td className="whitespace-nowrap border border-black px-2 py-2 text-right">
                                     {row.eventType === 'lost' ? formatMoney(row.principalAmount) : ''}
                                 </td>

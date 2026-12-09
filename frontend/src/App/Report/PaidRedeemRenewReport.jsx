@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { FaFileExcel } from 'react-icons/fa';
 import ContractNumberLink from '../contract/components/ContractNumberLink';
 import DateFilterDropdown from '../components/DateFilterDropdown';
-import formatDateTime from '../contract/utils/formatDateTime';
+import formatReportDate from './formatReportDate';
 import useContractList from '../contract/hooks/useContractList';
 import { usePageActionPermissions } from '../../utils/pageTabPermissions';
 import { getCurrentMonthRange } from './installmentReportUtils';
@@ -37,7 +37,7 @@ function ReportRows({ rows, startIndex }) {
     return rows.map((row, index) => (
         <tr key={row.id} className="text-gray-800 hover:bg-amber-50">
             <td className="border border-black px-2 py-2 text-center">{startIndex + index + 1}</td>
-            <td className="border border-black px-2 py-2 text-center">{formatDateTime(row.paymentDate) || '—'}</td>
+            <td className="border border-black px-2 py-2 text-center">{formatReportDate(row.paymentDate) || '—'}</td>
             <td className="border border-black px-3 py-2">{row.customerName}</td>
             <td className="border border-black px-3 py-2 text-center">
                 <ContractNumberLink
