@@ -138,9 +138,14 @@ function getCambodiaDate(value = new Date()) {
 }
 
 function getDateDayNumber(value) {
-  const match = typeof value === 'string' ? value.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+  const text = typeof value === 'string' ? value.trim() : '';
+  const isoMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
+  const dayFirstMatch = text.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+  const match = isoMatch || dayFirstMatch;
   if (!match) return null;
-  const [, year, month, day] = match.map(Number);
+  const year = Number(isoMatch ? match[1] : match[3]);
+  const month = Number(match[2]);
+  const day = Number(isoMatch ? match[3] : match[1]);
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
   return Math.floor(date.getTime() / 86400000);
