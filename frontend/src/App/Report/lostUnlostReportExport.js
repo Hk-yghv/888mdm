@@ -7,7 +7,7 @@ const BORDER = {
     right: { style: 'thin', color: { argb: 'FF000000' } },
 };
 
-const WIDTHS = [6, 15, 20, 26, 38, 17, 15, 18, 17, 17, 17, 17, 12, 12, 12, 30];
+const WIDTHS = [6, 15, 20, 26, 38, 17, 15, 18, 17, 17, 12, 12, 12, 30];
 const HEADERS = [
     'No',
     'ថ្ងៃ ខែ ឆ្នាំ',
@@ -17,9 +17,7 @@ const HEADERS = [
     'លេខទូរស័ព្ទ',
     'ថ្ងៃខែឆ្នាំបញ្ចាំ',
     'ថ្ងៃផុតកំណត់បង់',
-    'Principal',
-    '',
-    'Interest',
+    'Outstanding Amount',
     '',
     'ចំនួនថ្ងៃយឺត',
     'Lost',
@@ -68,7 +66,7 @@ export async function buildLostUnlostReportWorkbook(rows) {
         worksheet.getColumn(index + 1).width = width;
     });
 
-    worksheet.mergeCells('A1:P1');
+    worksheet.mergeCells('A1:N1');
     worksheet.getCell('A1').value = 'LOST & UNLOST REPORT';
     worksheet.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle', wrapText: false };
     styleRow(worksheet.getRow(1), { title: true });
@@ -77,26 +75,21 @@ export async function buildLostUnlostReportWorkbook(rows) {
 
     const headerRow = worksheet.addRow([
         ...HEADERS.slice(0, 8),
-        'Principal',
-        '',
-        'Interest',
+        'Outstanding Amount',
         '',
         'ចំនួនថ្ងៃយឺត',
         'Status',
         '',
         'មូលហេតុ',
     ]);
-    for (const column of 'ABCDEFGHMP') worksheet.mergeCells(`${column}3:${column}4`);
+    for (const column of 'ABCDEFGHKN') worksheet.mergeCells(`${column}3:${column}4`);
     worksheet.mergeCells('I3:J3');
-    worksheet.mergeCells('K3:L3');
-    worksheet.mergeCells('N3:O3');
+    worksheet.mergeCells('L3:M3');
     const subHeaderRow = worksheet.getRow(4);
     subHeaderRow.getCell(9).value = 'Lost';
     subHeaderRow.getCell(10).value = 'Unlost';
-    subHeaderRow.getCell(11).value = 'Lost';
-    subHeaderRow.getCell(12).value = 'Unlost';
-    subHeaderRow.getCell(14).value = 'Lost';
-    subHeaderRow.getCell(15).value = 'Unlost';
+    subHeaderRow.getCell(12).value = 'Lost';
+    subHeaderRow.getCell(13).value = 'Unlost';
     styleRow(headerRow, { header: true });
     styleRow(subHeaderRow, { header: true });
     headerRow.height = 25;
@@ -114,8 +107,6 @@ export async function buildLostUnlostReportWorkbook(rows) {
             toExcelDate(reportRow.maturityDate),
             reportRow.eventType === 'lost' ? reportRow.principalAmount : '',
             reportRow.eventType === 'unlost' ? reportRow.principalAmount : '',
-            reportRow.eventType === 'lost' ? reportRow.interestAmount : '',
-            reportRow.eventType === 'unlost' ? reportRow.interestAmount : '',
             reportRow.daysLate,
             reportRow.lostStatus,
             reportRow.unlostStatus,
@@ -126,7 +117,7 @@ export async function buildLostUnlostReportWorkbook(rows) {
         row.getCell(2).numFmt = 'dd/mm/yyyy';
         row.getCell(7).numFmt = 'dd/mm/yyyy';
         row.getCell(8).numFmt = 'dd/mm/yyyy';
-        [9, 10, 11, 12].forEach((column) => {
+        [9, 10].forEach((column) => {
             row.getCell(column).numFmt = '$#,##0.00;[Red]($#,##0.00);-';
         });
         row.getCell(3).alignment = {

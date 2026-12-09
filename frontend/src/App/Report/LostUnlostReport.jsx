@@ -92,7 +92,7 @@ function LostUnlostReport() {
                     The From date must be on or before the To date.
                 </p>
             )}
-            <div className="mt-4 w-full max-w-full overflow-x-auto border border-gray-300 bg-white shadow-sm">
+            <div className="mt-4 w-full max-w-full overflow-x-auto border border-gray-300 bg-white">
                 <table className="min-w-[1950px] w-full table-fixed border-collapse border border-gray-800 text-left text-xs">
                     <thead className="bg-[#f7deb0] text-gray-900">
                         <tr>
@@ -104,8 +104,7 @@ function LostUnlostReport() {
                             <th rowSpan={2} className="w-[8%] border border-black px-2 py-3 text-center">លេខទូរស័ព្ទ</th>
                             <th rowSpan={2} className="w-[9%] whitespace-nowrap border border-black px-2 py-3 text-center">ថ្ងៃខែឆ្នាំបញ្ចាំ</th>
                             <th rowSpan={2} className="w-[10%] whitespace-nowrap border border-black px-2 py-3 text-center">ថ្ងៃផុតកំណត់បង់</th>
-                            <th colSpan={2} className="border border-black px-2 py-2 text-center">Principal</th>
-                            <th colSpan={2} className="border border-black px-2 py-2 text-center">Interest</th>
+                            <th colSpan={2} className="border border-black px-2 py-2 text-center">Outstanding Amount</th>
                             <th rowSpan={2} className="w-[6%] border border-black px-1 py-3 text-center">ចំនួនថ្ងៃយឺត</th>
                             <th colSpan={2} className="border border-black px-2 py-2 text-center">Status</th>
                             <th rowSpan={2} className="w-[15%] border border-black px-2 py-3 text-center">មូលហេតុ</th>
@@ -113,17 +112,15 @@ function LostUnlostReport() {
                         <tr>
                             <th className="w-[7%] border border-black px-2 py-2 text-center">Lost</th>
                             <th className="w-[7%] border border-black px-2 py-2 text-center">Unlost</th>
-                            <th className="w-[7%] border border-black px-2 py-2 text-center">Lost</th>
-                            <th className="w-[7%] border border-black px-2 py-2 text-center">Unlost</th>
                             <th className="w-[5%] border border-black px-2 py-2 text-center">Lost</th>
                             <th className="w-[5%] border border-black px-2 py-2 text-center">Unlost</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200 text-gray-800">
-                        {loading && <tr><td colSpan={16} className="p-6 text-center text-gray-500">Loading Lost &amp; Unlost report…</td></tr>}
-                        {!loading && error && <tr><td colSpan={16} role="alert" className="p-6 text-center text-red-600">{error}</td></tr>}
+                        {loading && <tr><td colSpan={14} className="p-6 text-center text-gray-500">Loading Lost &amp; Unlost report…</td></tr>}
+                        {!loading && error && <tr><td colSpan={14} role="alert" className="p-6 text-center text-red-600">{error}</td></tr>}
                         {!loading && !error && isDateRangeValid && filteredRows.length === 0 && (
-                            <tr><td colSpan={16} className="p-6 text-center text-gray-500">No Lost or Unlost records found.</td></tr>
+                            <tr><td colSpan={14} className="p-6 text-center text-gray-500">No Lost or Unlost records found.</td></tr>
                         )}
                         {!loading && !error && isDateRangeValid && filteredRows.map((row, index) => (
                             <tr key={row.id} className="hover:bg-amber-50">
@@ -145,12 +142,6 @@ function LostUnlostReport() {
                                 </td>
                                 <td className="whitespace-nowrap border border-black px-2 py-2 text-right">
                                     {row.eventType === 'unlost' ? formatMoney(row.principalAmount) : ''}
-                                </td>
-                                <td className="whitespace-nowrap border border-black px-2 py-2 text-right">
-                                    {row.eventType === 'lost' ? formatMoney(row.interestAmount) : ''}
-                                </td>
-                                <td className="whitespace-nowrap border border-black px-2 py-2 text-right">
-                                    {row.eventType === 'unlost' ? formatMoney(row.interestAmount) : ''}
                                 </td>
                                 <td className="border border-black px-2 py-2 text-center">{row.daysLate}</td>
                                 <td className="border border-black px-2 py-2 text-center">{row.lostStatus}</td>

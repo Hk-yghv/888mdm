@@ -33,7 +33,7 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
     const canViewTelegramUid = canPerform('view_telegram_uid');
     const canViewUrlFile = canPerform('view_url_file');
     const [scheduleContract, setScheduleContract] = useState(null);
-    const tableColumnCount = 24
+    const tableColumnCount = 25
         + Number(canViewFacebookUid)
         + Number(canViewTelegramUid)
         + Number(canViewUrlFile);
@@ -62,7 +62,7 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                         <th className='py-2 px-2 text-center'>Brand</th>
                         <th className='py-2 px-2 text-center'>Sub Brand</th>
                         <th className='py-2 px-2 text-center'>Registrations</th>
-                        <th className='py-2 px-2'>Registrations Date</th>
+                        <th className='py-2 px-2'>Loan Date</th>
                         <th className='py-2 px-2 text-center'>Contract</th>
                         <th className='py-2 px-2 text-center'>ID.Customer</th>
                         <th className='py-2 px-2 text-center'>Cycle</th>
@@ -76,6 +76,7 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                         <th className='py-2 px-2 text-center'>IMEI</th>
                         <th className='py-2 px-2'>Color</th>
                         <th className='py-2 px-2 text-center'>Lost Mode</th>
+                        <th className='py-2 px-2 text-center'>Expired Date</th>
                         <th className='py-2 px-2 text-center'>Approval Date</th>
                         <th className='py-2 px-2 text-center'>Payment Date</th>
                         <th className='py-2 px-2 text-center'>Create Date</th>
@@ -97,6 +98,8 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                         const amount = data.pawnPrice ? `${data.term || ''} / ${data.pawnPrice}`.trim() : '—';
                         const created = item.createdAt ? new Date(item.createdAt).toLocaleString() : '—';
                         const approved = formatDateTime(item.approval?.date, item.approval?.time);
+                        const scheduleRows = Array.isArray(item.paymentSchedule?.rows) ? item.paymentSchedule.rows : [];
+                        const expiredDate = item.paymentSchedule?.lastDueDate || scheduleRows[scheduleRows.length - 1]?.dueDate;
                         const registration = item.registrationDate;
                         const registrationDisplay = registration && typeof registration === 'object' && !(registration instanceof Date)
                             ? formatDateTime(registration.date, registration.time)
@@ -130,6 +133,7 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                                 <td className='py-2 px-2 text-center'>{data.imei || '—'}</td>
                                 <td className='py-2 px-2'>{data.color || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{data.lostMode || 'UnlostMode'}</td>
+                                <td className='py-2 px-2 text-center'>{expiredDate ? formatDateTime(expiredDate) : '—'}</td>
                                 <td className='py-2 px-2 text-center'>{approved}</td>
                                 <td className='py-2 px-2 text-center'>{formatDateTime(item.disbursement?.date, item.disbursement?.time)}</td>
                                 <td className='py-2 px-2 text-center'>{created}</td>
