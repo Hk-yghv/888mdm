@@ -29,19 +29,35 @@ export const getPaidLateDetails = (row, dailyPenaltyAmount) => {
     if (recordedPaidDay !== null) paidDays.push(recordedPaidDay);
 
     const lateDays = Math.max(0, ...paidDays.map((day) => day - dueDay));
-    const penaltyDays = paidPayments.reduce((total, payment) => {
-        const recordedDays = Number(payment.penaltyDays);
-        if (Number.isFinite(recordedDays) && recordedDays > 0) return total + recordedDays;
+    const paidPenaltyDetails = paidPayments.map((payment) => {
         const paidDay = getDateDayNumber(payment.date) ?? recordedPaidDay;
-        return total + Math.max(0, (paidDay === null ? lateDays : paidDay - dueDay) - waivedDays);
-    }, 0) || Math.max(Number(row.penaltyDays) || 0, lateDays - waivedDays);
-    const recordedPenalty = paidPayments.reduce((total, payment) => {
-        const amount = Number(payment.penaltyAmount);
-        return Number.isFinite(amount) && amount > 0 ? total + amount : total;
-    }, 0);
-    const penalty = recordedPenalty || Number(row.penalty) || (
-        Math.round((penaltyDays * dailyPenaltyAmount + Number.EPSILON) * 100) / 100
-    );
+        const lateDaysAtPayment = Math.max(0, (paidDay === null ? lateDays : paidDay - dueDay));
+        const recordedDays = Number(payment.penaltyDays);
+        const hasRecordedDays = payment.penaltyDays !== undefined
+            && payment.penaltyDays !== null
+            && payment.penaltyDays !== ''
+            && Number.isFinite(recordedDays);
+        const penaltyDaysForPayment = hasRecordedDays
+            ? Math.max(0, recordedDays)
+            : Math.max(0, lateDaysAtPayment - waivedDays);
+        const recordedAmount = Number(payment.penaltyAmount);
+        const hasRecordedAmount = payment.penaltyAmount !== undefined
+            && payment.penaltyAmount !== null
+            && payment.penaltyAmount !== ''
+            && Number.isFinite(recordedAmount);
+        const penaltyForPayment = hasRecordedAmount
+            ? Math.max(0, recordedAmount)
+            : Math.round((penaltyDaysForPayment * dailyPenaltyAmount + Number.EPSILON) * 100) / 100;
+        return { penaltyDays: penaltyDaysForPayment, penalty: penaltyForPayment };
+    });
+    const penaltyDays = paidPenaltyDetails.length
+        ? paidPenaltyDetails.reduce((total, details) => total + details.penaltyDays, 0)
+        : Math.max(Number(row.penaltyDays) || 0, lateDays - waivedDays);
+    const penalty = paidPenaltyDetails.length
+        ? paidPenaltyDetails.reduce((total, details) => total + details.penalty, 0)
+        : Number(row.penalty) || (
+            Math.round((penaltyDays * dailyPenaltyAmount + Number.EPSILON) * 100) / 100
+        );
 
     return { lateDays, penaltyDays, penalty };
 };

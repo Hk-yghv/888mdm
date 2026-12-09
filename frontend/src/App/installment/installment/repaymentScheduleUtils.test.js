@@ -21,6 +21,21 @@ test('keeps late days and penalty visible for an installment paid after its due 
     }, 1), { lateDays: 8, penaltyDays: 8, penalty: 8 });
 });
 
+test('does not carry a stale penalty onto an installment paid on time', () => {
+    assert.deepEqual(getPaidLateDetails({
+        dueDate: '2026-10-17',
+        paidDate: '2026-10-17',
+        penaltyDays: 2,
+        penalty: 2,
+        payments: [{
+            status: 'Paid',
+            date: '2026-10-17',
+            penaltyDays: 0,
+            penaltyAmount: 0,
+        }],
+    }, 1), { lateDays: 0, penaltyDays: 0, penalty: 0 });
+});
+
 test('auto-waives one daily penalty when the payment is checked the next day', () => {
     assert.deepEqual(getAutoWaive({
         status: 'Paid',
