@@ -147,3 +147,32 @@ test('labels a completed Redeem payoff as លោះ', () => {
 
     assert.equal(row.redeemType, 'លោះ');
 });
+
+test('leaves payoff type unspecified when redemption type is unconfirmed', () => {
+    const contractsWithUnconfirmedType = ['activated', 'redeemed'].map((status, index) => ({
+        _id: `unknown-${index}`,
+        status,
+        contractNumber: `100${index + 4}`,
+        data: { nameEn: 'Unknown Type Customer' },
+        paymentSchedule: {
+            finalizedAt: '2026-01-01T00:00:00Z',
+            rows: [{
+                month: 1,
+                principal: 100,
+                interest: 10,
+                payments: [{
+                    kind: 'payoff',
+                    status: 'Paid',
+                    date: '2026-03-06',
+                    paymentAmount: 110,
+                    allocations: [{ month: 1, amount: 110 }],
+                }],
+            }],
+        },
+    }));
+
+    const rows = getPaidRedeemRenewRows(contractsWithUnconfirmedType);
+
+    assert.equal(rows.length, 2);
+    assert.deepEqual(rows.map(({ redeemType }) => redeemType), ['—', '—']);
+});

@@ -80,7 +80,7 @@ function getRedeemType(contract) {
     const type = String(contract.redemption?.type || contract.redemption?.status || '').toLowerCase();
     if (type === 'renew') return 'បង់ផ្តាច់';
     if (type === 'redeem') return 'លោះ';
-    return 'បង់ផ្តាច់';
+    return '—';
 }
 
 export function getPaidRedeemRenewRows(contracts) {
@@ -107,7 +107,7 @@ export function getPaidRedeemRenewRows(contracts) {
                     paymentDate,
                     assetDescription: 'System Phone',
                     redeemType: isPayoff
-                        ? (isCompletedRedeem ? getRedeemType(contract) : 'បង់ផ្តាច់')
+                        ? (isCompletedRedeem ? getRedeemType(contract) : '—')
                         : 'បង់ដើម',
                     paymentMethod: getPaymentMethodLabel(
                         payment.paymentMethod || payment.payBy || payment.method
@@ -118,14 +118,7 @@ export function getPaidRedeemRenewRows(contracts) {
                     ...amounts,
                 };
             })
-            .filter((reportRow) => reportRow.paymentDate)
-            .filter((reportRow) => (
-                !reportRow.isPayoff
-                || !isCompletedRedeem
-                || ['redeem', 'renew'].includes(String(
-                    contract.redemption?.type || contract.redemption?.status || '',
-                ).toLowerCase())
-            ));
+            .filter((reportRow) => reportRow.paymentDate);
     }).sort((left, right) => (
         left.paymentDate.localeCompare(right.paymentDate)
         || String(left.contract.contractNumber || '').localeCompare(String(right.contract.contractNumber || ''))
