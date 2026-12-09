@@ -1,11 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getAutoWaive, getDateDayNumber } from './repaymentScheduleUtils.js';
+import { getAutoWaive, getDateDayNumber, getPaidLateDetails } from './repaymentScheduleUtils.js';
 
 test('parses ISO and legacy day-first installment due dates consistently', () => {
     assert.equal(getDateDayNumber('2026-12-01'), getDateDayNumber('01-12-2026'));
     assert.equal(getDateDayNumber('2026-12-01T00:00:00.000Z'), getDateDayNumber('01/12/2026'));
     assert.equal(getDateDayNumber('31-02-2026'), null);
+});
+
+test('keeps late days and penalty visible for an installment paid after its due date', () => {
+    assert.deepEqual(getPaidLateDetails({
+        dueDate: '30-09-2026',
+        paidDate: '2026-10-08',
+        payments: [{
+            status: 'Paid',
+            date: '2026-10-08',
+            penaltyDays: 8,
+            penaltyAmount: 8,
+        }],
+    }, 1), { lateDays: 8, penaltyDays: 8, penalty: 8 });
 });
 
 test('auto-waives one daily penalty when the payment is checked the next day', () => {

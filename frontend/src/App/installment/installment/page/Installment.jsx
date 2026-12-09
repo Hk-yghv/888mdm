@@ -10,7 +10,7 @@ import { SubpageAccessDenied, useSubpageTabs } from '../../../../utils/pageTabPe
 import useContractList from '../../../contract/hooks/useContractList';
 import formatContractNumber from '../../../contract/utils/formatContractNumber';
 import formatDateTime from '../../../contract/utils/formatDateTime';
-import { getDateDayNumber } from '../repaymentScheduleUtils';
+import { getDateDayNumber, getPaidLateDetails } from '../repaymentScheduleUtils';
 import { applyContractAction, listContracts, submitInstallmentPayment, submitInstallmentPayoff, submitInstallmentPenalty, waiveInstallmentPenalty } from '../../../../services/contracts';
 import RepaymentSchedule from '../components/RepaymentSchedule';
 
@@ -88,14 +88,17 @@ const getInstallmentRows = (contracts) => {
             const outstandingBeforePenalty = Math.max(0, baseAmount - customerPaid);
             const dueDay = getDateDayNumber(row.dueDate);
             const daysFromDue = dueDay === null ? null : dueDay - today;
-            const lateDays = outstandingBeforePenalty > 0 && daysFromDue !== null && daysFromDue < 0
-                ? Math.abs(daysFromDue)
-                : 0;
+            const paidLateDetails = getPaidLateDetails(row, dailyPenaltyAmount);
+            const lateDays = outstandingBeforePenalty > 0
+                ? daysFromDue !== null && daysFromDue < 0 ? Math.abs(daysFromDue) : 0
+                : paidLateDetails.lateDays;
             const waivedDays = Number(row.penaltyWaivedDays) || 0;
-            const penaltyDays = outstandingBeforePenalty > 0 ? Math.max(Number(row.penaltyDays) || 0, lateDays - waivedDays) : 0;
+            const penaltyDays = outstandingBeforePenalty > 0
+                ? Math.max(Number(row.penaltyDays) || 0, lateDays - waivedDays)
+                : paidLateDetails.penaltyDays;
             const penalty = outstandingBeforePenalty > 0
                 ? roundMoney(penaltyDays * dailyPenaltyAmount)
-                : 0;
+                : paidLateDetails.penalty;
             const totalDue = roundMoney(baseAmount + penalty);
             const remainingDue = Math.max(0, totalDue - customerPaid);
             const hasPendingPayment = (row.payments || []).some((payment) => payment.status === 'Pending Paid');
