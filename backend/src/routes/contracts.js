@@ -73,84 +73,22 @@ const stageFilters = {
   all: {},
 };
 
-function getCambodiaDateKeyExpression(value) {
+function getRedeemRequestDateExpression() {
   return {
-    $dateToString: {
-      date: { $convert: { input: value, to: 'date', onError: null, onNull: null } },
-      format: '%Y-%m-%d',
-      timezone: 'Asia/Phnom_Penh',
-      onNull: null,
-    },
-  };
-}
-
-function getPaidOffRedeemDateExpression() {
-  const paidOffPaymentDate = {
     $ifNull: [
-      '$$payment.date',
-      { $ifNull: ['$$payment.checkedDate', { $ifNull: ['$$payment.checkedAt', '$$payment.recordedAt'] }] },
+      '$redemption.requestedAt',
+      { $ifNull: ['$redemption.redeemedAt', { $ifNull: ['$redeemedAt', '$createdAt'] }] },
     ],
-  };
-  const paidOffDates = {
-    $reduce: {
-      input: { $ifNull: ['$paymentSchedule.rows', []] },
-      initialValue: [],
-      in: {
-        $concatArrays: [
-          '$$value',
-          {
-            $map: {
-              input: {
-                $filter: {
-                  input: { $ifNull: ['$$this.payments', []] },
-                  as: 'payment',
-                  cond: {
-                    $and: [
-                      { $in: ['$$payment.status', ['Paid', 'Paid off']] },
-                      {
-                        $or: [
-                          { $eq: ['$$payment.kind', 'payoff'] },
-                          { $eq: ['$$payment.status', 'Paid off'] },
-                        ],
-                      },
-                    ],
-                  },
-                },
-              },
-              as: 'payment',
-              in: getCambodiaDateKeyExpression(paidOffPaymentDate),
-            },
-          },
-        ],
-      },
-    },
-  };
-
-  return {
-    $let: {
-      vars: { paidOffDates },
-      in: {
-        $ifNull: [
-          { $max: '$$paidOffDates' },
-          getCambodiaDateKeyExpression({
-            $ifNull: [
-              '$redemption.redeemedAt',
-              { $ifNull: ['$redemption.requestedAt', '$redeemedAt'] },
-            ],
-          }),
-        ],
-      },
-    },
   };
 }
 
 function getRedeemedContractSortPipeline(filter, pagination) {
   return [
     { $match: { $and: [filter, getContractTenantFilter()] } },
-    { $addFields: { _redeemDateSortKey: getPaidOffRedeemDateExpression() } },
-    { $sort: { _redeemDateSortKey: -1, _id: -1 } },
+    { $addFields: { _redeemRequestDateSortKey: getRedeemRequestDateExpression() } },
+    { $sort: { _redeemRequestDateSortKey: -1, _id: -1 } },
     ...(pagination ? [{ $skip: pagination.skip }, { $limit: pagination.limit }] : []),
-    { $project: { _redeemDateSortKey: 0 } },
+    { $project: { _redeemRequestDateSortKey: 0 } },
   ];
 }
 
