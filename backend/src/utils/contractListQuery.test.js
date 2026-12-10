@@ -64,6 +64,13 @@ test('builds Redeem and device status filters together', () => {
   });
 });
 
+test('omits Redeem filters when both statuses are set to All', () => {
+  assert.deepEqual(buildRedeemListFilter({
+    redemptionStatus: '',
+    deviceStatus: '',
+  }), {});
+});
+
 test('includes complete Cambodia-local calendar days in date filters', () => {
   const result = parseContractListQuery({
     paginate: 'true',

@@ -141,9 +141,16 @@ function getPaidOffCheckDateExpression() {
 }
 
 function getRedeemSortDateExpression() {
+  const paymentScheduleRows = {
+    $cond: [
+      { $isArray: '$paymentSchedule.rows' },
+      '$paymentSchedule.rows',
+      [],
+    ],
+  };
   const paidOffDates = {
     $reduce: {
-      input: { $ifNull: ['$paymentSchedule.rows', []] },
+      input: paymentScheduleRows,
       initialValue: [],
       in: {
         $concatArrays: [
@@ -152,7 +159,13 @@ function getRedeemSortDateExpression() {
             $map: {
               input: {
                 $filter: {
-                  input: { $ifNull: ['$$this.payments', []] },
+                  input: {
+                    $cond: [
+                      { $isArray: '$$this.payments' },
+                      '$$this.payments',
+                      [],
+                    ],
+                  },
                   as: 'payment',
                   cond: {
                     $and: [

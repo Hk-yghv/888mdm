@@ -3,12 +3,14 @@ import DateFilterDropdown from '../../components/DateFilterDropdown';
 import CustomSelect from '../applicent/components/create_contract/CustomSelect';
 
 const REDEMPTION_STATUS_OPTIONS = [
+    { value: '', label: 'All' },
     { value: 'Pending', label: 'Pending' },
     { value: 'Redeem', label: 'Redeem' },
     { value: 'Renew', label: 'Renew' },
 ];
 
 const DEVICE_STATUS_OPTIONS = [
+    { value: '', label: 'All' },
     { value: 'Pending Unenrole', label: 'Pending Unenrole' },
     { value: 'Enroled', label: 'Enroled' },
     { value: 'Unenrole', label: 'Unenrole' },
