@@ -166,7 +166,7 @@ export default function ContractActionsMenu({ contract, stage, onAction, comment
       ...(contract.paymentSchedule
         ? [['Payment Schedule', <HiMiniCalendarDateRange className="text-sm text-green-600" />, openPaymentSchedule]]
         : []),
-      ...(contract.status === 'pending_redeem'
+      ...(contract.status === 'pending_redeem' && contract.redemption?.type !== 'Renew'
         ? [
             ['Confirm Redeem', <MdCheckCircleOutline className="text-sm text-green-600" />, () => action('confirmRedeem'), 'confirm_redeem'],
             ['Reject Redeem', <MdOutlineCancel className="text-sm text-red-600" />, () => action('rejectRedeem'), 'reject_redeem'],

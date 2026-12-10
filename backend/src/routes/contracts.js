@@ -1988,6 +1988,7 @@ router.patch('/:id/actions', async (req, res, next) => {
           {
             $or: [
               { status: 'pending_unenrole' },
+              { status: 'pending_redeem', 'redemption.type': 'Renew' },
               { status: 'redeemed', deviceStatus: { $ne: 'Unenrole' } },
             ],
           },
@@ -2011,7 +2012,7 @@ router.patch('/:id/actions', async (req, res, next) => {
         if (String(contract._id) === String(currentContract._id)) {
           values['redemption.redeemedBy'] = redeemedBy;
         }
-        if (contract.status === 'pending_unenrole' && !contract.redemption?.redeemedAt) {
+        if (contract.status !== 'redeemed' && !contract.redemption?.redeemedAt) {
           values['redemption.redeemedAt'] = completedAt;
         }
         return {

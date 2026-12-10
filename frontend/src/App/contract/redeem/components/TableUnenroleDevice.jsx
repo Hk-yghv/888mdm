@@ -82,10 +82,13 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                     {!loading && !error && contracts.length === 0 && <tr><td colSpan={16} className='p-6 text-center text-gray-500'>No unenroled devices found</td></tr>}
                     {!loading && pageContracts.map((item, index) => {
                         const data = item.data || {};
+                        const redemptionStatus = item.redemption?.type === 'Renew'
+                            ? 'Renew'
+                            : item.status === 'pending_unenrole' ? 'Pending' : 'Redeem';
                         return (
                             <tr key={item._id} className='hover:bg-gray-100'>
                                 <td className='py-2 px-2 text-center'>{rowCount - ((currentPage - 1) * itemsPerPage + index)}</td>
-                                <td className='py-2 px-2 text-center'><StatusBadge value={item.status === 'pending_unenrole' ? 'Pending' : 'Redeem'} /></td>
+                                <td className='py-2 px-2 text-center'><StatusBadge value={redemptionStatus} /></td>
                                 <td className='py-2 px-2 text-center'><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
                                 <td className='py-2 px-2'>{data.nameEn || '—'} - {data.nameKh || '—'}</td>
                                 <td className='py-2 px-2'>{item.createBy || '—'}</td>
