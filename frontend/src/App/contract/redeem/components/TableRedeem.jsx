@@ -9,6 +9,7 @@ import { applyContractAction } from '../../../../services/contracts';
 import CustomerIdLink from '../../../customer/CustomerIdLink';
 import formatDateTime from '../../utils/formatDateTime';
 import { getRedeemDate } from '../redeemDateUtils';
+import { getRedeemStatus } from '../redeemStatusUtils';
 
 const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) => {
     const { contracts, totalCount, loading, error, refresh } = useContractList('redeemed', onCountChange, false, query);
@@ -88,9 +89,7 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                         const nameKh = data.nameKh || '—';
                         const amount = data.pawnPrice ? `${data.term || ''} / ${data.pawnPrice}`.trim() : '—';
                         const redeemDate = getRedeemDate(item);
-                        const redemptionStatus = item.redemption?.type === 'Renew'
-                            ? 'Renew'
-                            : item.status === 'pending_redeem' ? 'Pending' : 'Redeem';
+                        const redemptionStatus = getRedeemStatus(item);
                         return (
                             <tr key={item._id} className='hover:bg-gray-100'>
                                 <td className='py-2 px-2 text-center'>{rowCount - ((currentPage - 1) * itemsPerPage + index)}</td>
