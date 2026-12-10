@@ -73,6 +73,87 @@ const stageFilters = {
   all: {},
 };
 
+function getCambodiaDateKeyExpression(value) {
+  return {
+    $dateToString: {
+      date: { $convert: { input: value, to: 'date', onError: null, onNull: null } },
+      format: '%Y-%m-%d',
+      timezone: 'Asia/Phnom_Penh',
+      onNull: null,
+    },
+  };
+}
+
+function getPaidOffRedeemDateExpression() {
+  const paidOffPaymentDate = {
+    $ifNull: [
+      '$$payment.date',
+      { $ifNull: ['$$payment.checkedDate', { $ifNull: ['$$payment.checkedAt', '$$payment.recordedAt'] }] },
+    ],
+  };
+  const paidOffDates = {
+    $reduce: {
+      input: { $ifNull: ['$paymentSchedule.rows', []] },
+      initialValue: [],
+      in: {
+        $concatArrays: [
+          '$$value',
+          {
+            $map: {
+              input: {
+                $filter: {
+                  input: { $ifNull: ['$$this.payments', []] },
+                  as: 'payment',
+                  cond: {
+                    $and: [
+                      { $in: ['$$payment.status', ['Paid', 'Paid off']] },
+                      {
+                        $or: [
+                          { $eq: ['$$payment.kind', 'payoff'] },
+                          { $eq: ['$$payment.status', 'Paid off'] },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              },
+              as: 'payment',
+              in: getCambodiaDateKeyExpression(paidOffPaymentDate),
+            },
+          },
+        ],
+      },
+    },
+  };
+
+  return {
+    $let: {
+      vars: { paidOffDates },
+      in: {
+        $ifNull: [
+          { $max: '$$paidOffDates' },
+          getCambodiaDateKeyExpression({
+            $ifNull: [
+              '$redemption.redeemedAt',
+              { $ifNull: ['$redemption.requestedAt', '$redeemedAt'] },
+            ],
+          }),
+        ],
+      },
+    },
+  };
+}
+
+function getRedeemedContractSortPipeline(filter, pagination) {
+  return [
+    { $match: { $and: [filter, getContractTenantFilter()] } },
+    { $addFields: { _redeemDateSortKey: getPaidOffRedeemDateExpression() } },
+    { $sort: { _redeemDateSortKey: -1, _id: -1 } },
+    ...(pagination ? [{ $skip: pagination.skip }, { $limit: pagination.limit }] : []),
+    { $project: { _redeemDateSortKey: 0 } },
+  ];
+}
+
 const ACTIVATED_EDITABLE_DATA_FIELDS = [
   'nameEn',
   'nameKh',
@@ -595,8 +676,11 @@ router.get('/', async (req, res, next) => {
 
     const contractQuery = async () => {
       if (!pagination) {
+        const contracts = stage === 'redeemed'
+          ? await Contract.aggregate(getRedeemedContractSortPipeline(stageFilters[stage])).exec()
+          : await Contract.find(stageFilters[stage]).sort({ createdAt: -1 }).lean().exec();
         return {
-          contracts: await Contract.find(stageFilters[stage]).sort({ createdAt: -1 }).lean().exec(),
+          contracts,
           totalCount: null,
         };
       }
@@ -607,12 +691,14 @@ router.get('/', async (req, res, next) => {
         ? { 'comments.createdAt': -1, _id: -1 }
         : { createdAt: -1, _id: -1 };
       const [contracts, totalCount] = await Promise.all([
-        Contract.find(filter)
-          .sort(sort)
-          .skip(pagination.skip)
-          .limit(pagination.limit)
-          .lean()
-          .exec(),
+        stage === 'redeemed'
+          ? Contract.aggregate(getRedeemedContractSortPipeline(filter, pagination)).exec()
+          : Contract.find(filter)
+            .sort(sort)
+            .skip(pagination.skip)
+            .limit(pagination.limit)
+            .lean()
+            .exec(),
         Contract.countDocuments(countFilter).exec(),
       ]);
       return { contracts, totalCount };

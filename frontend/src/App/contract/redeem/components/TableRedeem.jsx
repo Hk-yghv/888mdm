@@ -7,6 +7,7 @@ import formatContractNumber from '../../utils/formatContractNumber';
 import ContractNumberLink from '../../components/ContractNumberLink';
 import { applyContractAction } from '../../../../services/contracts';
 import CustomerIdLink from '../../../customer/CustomerIdLink';
+import { getRedeemDate } from '../redeemDateUtils';
 
 const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) => {
     const { contracts, totalCount, loading, error, refresh } = useContractList('redeemed', onCountChange, false, query);
@@ -80,6 +81,7 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                         const nameEn = data.nameEn || '—';
                         const nameKh = data.nameKh || '—';
                         const amount = data.pawnPrice ? `${data.term || ''} / ${data.pawnPrice}`.trim() : '—';
+                        const redeemDate = getRedeemDate(item);
                         const redemptionStatus = item.redemption?.type === 'Renew'
                             ? 'Renew'
                             : item.status === 'pending_redeem' ? 'Pending' : 'Redeem';
@@ -91,7 +93,7 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                                 <td className='py-2 px-2 text-center'>{data.subBrand || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{item.registrations || '—'}</td>
                                 <td className='py-2 px-2'>{item.redemption?.redeemedBy || item.redeemedBy || '—'}</td>
-                                <td className='py-2 px-2 text-center'>{item.redemption?.redeemedAt || item.redemption?.requestedAt || item.redeemedAt ? new Date(item.redemption?.redeemedAt || item.redemption?.requestedAt || item.redeemedAt).toLocaleString() : '—'}</td>
+                                <td className='py-2 px-2 text-center'>{redeemDate ? new Date(redeemDate).toLocaleString() : '—'}</td>
                                 <td className='py-2 px-2 text-center'><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
                                 <td className='py-2 px-2 text-center'><CustomerIdLink customerId={data.customerId} /></td>
                                 <td className='py-2 px-2'>{nameEn} - {nameKh}</td>
