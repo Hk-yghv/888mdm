@@ -61,7 +61,7 @@ test('builds stock pawn rows from activated and renewed contracts', () => {
     assert.equal(rows[0].isRenewed, true);
 });
 
-test('marks the next contract for a customer as Renew after a Renew request on the prior contract', () => {
+test('marks the next contract as Renew when the same customer receives a new Customer ID', () => {
     const rows = getStockPawnRows([
         {
             _id: 'prior-renew',
@@ -82,7 +82,7 @@ test('marks the next contract for a customer as Renew after a Renew request on t
             createdAt: '2026-03-02T00:00:00Z',
             contractNumber: '1002',
             disbursement: { date: '2026-03-02' },
-            data: { customerId: 'cus-001', nameEn: 'Returning Customer', pawnPrice: 450 },
+            data: { customerId: 'CUS-NEW-001', nameEn: 'Returning Customer', pawnPrice: 450 },
             paymentSchedule: { finalizedAt: '2026-03-02T00:00:00Z', rows: [] },
         },
         {
@@ -100,6 +100,38 @@ test('marks the next contract for a customer as Renew after a Renew request on t
     const unrelatedContract = rows.find(({ id }) => id === 'unrelated-contract');
     assert.equal(renewedContract.isRenewed, true);
     assert.equal(unrelatedContract.isRenewed, false);
+});
+
+test('does not pair a Renew request with a same-name contract with a different ID number', () => {
+    const rows = getStockPawnRows([
+        {
+            _id: 'prior-renew',
+            status: 'redeemed',
+            createdAt: '2026-01-01T00:00:00Z',
+            disbursement: { date: '2026-01-01' },
+            data: {
+                customerId: 'CUS-001',
+                idNumber: 'ID-111',
+                nameEn: 'Same Name',
+            },
+            paymentSchedule: { finalizedAt: '2026-01-01T00:00:00Z', rows: [] },
+            redemption: { type: 'Renew', requestedAt: '2026-03-01T00:00:00Z' },
+        },
+        {
+            _id: 'different-customer',
+            status: 'activated',
+            createdAt: '2026-03-02T00:00:00Z',
+            disbursement: { date: '2026-03-02' },
+            data: {
+                customerId: 'CUS-002',
+                idNumber: 'ID-222',
+                nameEn: 'Same Name',
+            },
+            paymentSchedule: { finalizedAt: '2026-03-02T00:00:00Z', rows: [] },
+        },
+    ]);
+
+    assert.equal(rows.find(({ id }) => id === 'different-customer').isRenewed, false);
 });
 
 test('sorts stock pawn rows by contract number numerically before pawn date', () => {
