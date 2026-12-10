@@ -70,6 +70,32 @@ test('sums principal and interest across all installments allocated to a payoff 
     assert.deepEqual(amounts, { principal: 200, interest: 15, penalty: 7, other: 0, total: 222 });
 });
 
+test('sums every allocated month for a legacy Paid off receipt without a payment kind', () => {
+    const amounts = getReceiptAmounts({
+        contract: {
+            paymentSchedule: {
+                rows: [
+                    { month: 1, principal: 100, interest: 8, customerPaid: 108 },
+                    { month: 2, principal: 100, interest: 10, customerPaid: 110 },
+                    { month: 3, principal: 100, interest: 6, customerPaid: 106 },
+                ],
+            },
+        },
+        row: { month: 1, principal: 100, interest: 8 },
+        payment: {
+            status: 'Paid off',
+            paymentAmount: 324,
+            allocations: [
+                { month: 1, amount: 108 },
+                { month: 2, amount: 110 },
+                { month: 3, amount: 106 },
+            ],
+        },
+    });
+
+    assert.deepEqual(amounts, { principal: 300, interest: 24, penalty: 0, other: 0, total: 324 });
+});
+
 test('recognizes legacy Pay by Cash values including Khmer account labels', () => {
     const englishCash = getReceiptDetails({
         contract: {},

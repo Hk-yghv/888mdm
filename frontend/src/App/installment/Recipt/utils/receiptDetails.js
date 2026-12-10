@@ -1,5 +1,11 @@
 import formatContractNumber from '../../../contract/utils/formatContractNumber.js';
 
+function isPayoffPayment(payment) {
+    return payment.kind === 'payoff'
+        || payment.status === 'Paid off'
+        || (Array.isArray(payment.allocations) && payment.allocations.length > 0);
+}
+
 function getPayoffAmounts(contract, payment) {
     const rows = contract?.paymentSchedule?.rows;
     if (!Array.isArray(rows) || !Array.isArray(payment.allocations) || !payment.allocations.length) return null;
@@ -35,7 +41,7 @@ function getPayoffAmounts(contract, payment) {
 export function getReceiptAmounts(receipt) {
     const { contract = {}, row = {}, payment = {} } = receipt || {};
     const isPenalty = payment.kind === 'penalty';
-    const payoffAmounts = payment.kind === 'payoff' ? getPayoffAmounts(contract, payment) : null;
+    const payoffAmounts = isPayoffPayment(payment) ? getPayoffAmounts(contract, payment) : null;
     const principal = isPenalty ? 0 : (payoffAmounts?.principal ?? (Number(row.principal) || 0));
     const interest = isPenalty ? 0 : (payoffAmounts?.interest ?? (Number(row.interest) || 0));
     const penalty = Number(payment.penaltyAmount)
@@ -57,7 +63,7 @@ export function getReceiptDetails(receipt) {
         || /^non-compliance(?:-|$)/i.test(String(payment.paymentType || ''));
     const isErasedPhone = /\berase phone\b/i.test(comment);
     const isPaidOff = payment.status === 'Paid off'
-        || (payment.status === 'Paid' && payment.kind === 'payoff');
+        || (payment.status === 'Paid' && isPayoffPayment(payment));
 
     return {
         amounts,
