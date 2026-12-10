@@ -194,7 +194,31 @@ function getRedeemSortDateExpression() {
       vars: { paidOffDates },
       in: {
         $ifNull: [
-          { $max: '$$paidOffDates' },
+          {
+            $reduce: {
+              input: '$$paidOffDates',
+              initialValue: null,
+              in: {
+                $cond: [
+                  { $eq: ['$$this', null] },
+                  '$$value',
+                  {
+                    $cond: [
+                      { $eq: ['$$value', null] },
+                      '$$this',
+                      {
+                        $cond: [
+                          { $gt: ['$$this', '$$value'] },
+                          '$$this',
+                          '$$value',
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
           { $ifNull: ['$redemption.requestedAt', { $ifNull: ['$redemption.redeemedAt', '$createdAt'] }] },
         ],
       },
