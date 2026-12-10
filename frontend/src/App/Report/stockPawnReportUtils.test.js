@@ -61,6 +61,47 @@ test('builds stock pawn rows from activated and renewed contracts', () => {
     assert.equal(rows[0].isRenewed, true);
 });
 
+test('marks the next contract for a customer as Renew after a Renew request on the prior contract', () => {
+    const rows = getStockPawnRows([
+        {
+            _id: 'prior-renew',
+            status: 'redeemed',
+            createdAt: '2026-01-01T00:00:00Z',
+            contractNumber: '1001',
+            disbursement: { date: '2026-01-01' },
+            data: { customerId: 'CUS-001', nameEn: 'Returning Customer', pawnPrice: 300 },
+            paymentSchedule: { finalizedAt: '2026-01-01T00:00:00Z', rows: [] },
+            redemption: {
+                type: 'Renew',
+                requestedAt: '2026-03-01T00:00:00Z',
+            },
+        },
+        {
+            _id: 'renewed-contract',
+            status: 'activated',
+            createdAt: '2026-03-02T00:00:00Z',
+            contractNumber: '1002',
+            disbursement: { date: '2026-03-02' },
+            data: { customerId: 'cus-001', nameEn: 'Returning Customer', pawnPrice: 450 },
+            paymentSchedule: { finalizedAt: '2026-03-02T00:00:00Z', rows: [] },
+        },
+        {
+            _id: 'unrelated-contract',
+            status: 'activated',
+            createdAt: '2026-03-03T00:00:00Z',
+            contractNumber: '1003',
+            disbursement: { date: '2026-03-03' },
+            data: { customerId: 'CUS-002', nameEn: 'New Customer', pawnPrice: 200 },
+            paymentSchedule: { finalizedAt: '2026-03-03T00:00:00Z', rows: [] },
+        },
+    ]);
+
+    const renewedContract = rows.find(({ id }) => id === 'renewed-contract');
+    const unrelatedContract = rows.find(({ id }) => id === 'unrelated-contract');
+    assert.equal(renewedContract.isRenewed, true);
+    assert.equal(unrelatedContract.isRenewed, false);
+});
+
 test('sorts stock pawn rows by contract number numerically before pawn date', () => {
     const rows = getStockPawnRows([
         {
