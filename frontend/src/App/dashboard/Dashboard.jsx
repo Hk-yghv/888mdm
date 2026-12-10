@@ -1,778 +1,972 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-    FaArrowLeft,
-    FaArrowTrendUp,
-    FaCalendarCheck,
-    FaCalendarDays,
-    FaChartArea,
+    FaArrowDown,
+    FaArrowUp,
+    FaCalendarAlt,
     FaChartLine,
     FaCoins,
-    FaCreditCard,
-    FaFileContract,
-    FaLayerGroup,
-    FaMobileScreenButton,
-    FaPrint,
-    FaReceipt,
-    FaRotate,
-    FaWallet
-} from 'react-icons/fa6';
+    FaExclamationTriangle,
+    FaHandHoldingUsd,
+    FaMobileAlt,
+    FaRedoAlt,
+    FaSyncAlt,
+    FaUsers,
+    FaWallet,
+} from 'react-icons/fa';
+import DateFilterDropdown from '../components/DateFilterDropdown';
 import { getDashboardContracts } from '../../services/dashboard';
-import { addDays, buildDashboardMetrics, getCambodiaDate } from '../../utils/dashboardMetrics';
-import CustomDatePicker from '../contract/applicent/components/create_contract/CustomDatePicker';
-import CustomSelect from '../contract/applicent/components/create_contract/CustomSelect';
-import ContractNumberLink from '../contract/components/ContractNumberLink';
+import { buildContractBarSeries, buildDashboardMetrics, getCambodiaDate } from '../../utils/dashboardMetrics';
 import './Dashboard.css';
 
-const translations = {
-    en: {
-        dashboard: 'Dashboard',
-        description: 'Financial overview of payment schedules and customer payments.',
-        refreshed: 'Updated',
-        live: 'LIVE DATA',
-        offline: 'OFFLINE',
-        loading: 'Loading dashboard data...',
-        refresh: 'Refresh',
-        print: 'Print report',
-        totalDisbursed: 'Total Principal',
-        totalInterest: 'Scheduled Interest',
-        totalScheduled: 'Total Scheduled',
-        totalCollected: 'Total Collected',
-        outstanding: 'Outstanding Balance',
-        lostModeDevices: 'Devices in LostMode',
-        currentStatus: 'Current status',
-        contracts: 'Contracts',
-        payments: 'Payments',
-        interestCollected: 'Interest collected',
-        penalty: 'Penalty',
-        interestOutstanding: 'Interest outstanding',
-        collectionRate: 'Collection rate',
-        chartTitle: 'Collection & Disbursement Trend',
-        chartSubtitle: 'Principal disbursed, confirmed payments, and contract count.',
-        disbursed: 'Principal',
-        collected: 'Collected',
-        customers: 'Contracts',
-        contractStatus: 'Contract Pipeline',
-        cases: 'contracts',
-        application: 'Applicant',
-        approval: 'Approval',
-        schedule: 'Payment schedule',
-        activated: 'Active',
-        redeemed: 'Redeemed',
-        closed: 'Closed',
-        today: 'Today',
-        last7Days: '7 days',
-        last30Days: '30 days',
-        thisMonth: 'This month',
-        allTime: 'All time',
-        customDate: 'Custom',
-        filterDateRange: 'Choose date range',
-        from: 'From',
-        to: 'To',
-        cancel: 'Cancel',
-        apply: 'Apply',
-        selectDateRange: 'Choose both dates.',
-        invalidDateRange: 'The start date must be on or before the end date.',
-        noChartData: 'No financial activity in this period.',
-        detail: 'Details',
-        back: 'Back to dashboard',
-        noDetails: 'No records found for this metric and period.',
-        no: 'No.',
-        customer: 'Customer',
-        contract: 'Contract',
-        brand: 'Brand / Subbrand',
-        date: 'Date',
-        type: 'Type',
-        amount: 'Amount',
-        total: 'Total',
-        status: 'Status',
-        principalDetail: 'Principal',
-        interestDetail: 'Interest',
-        scheduledDetail: 'Scheduled repayment',
-        collectedDetail: 'Payment received',
-        outstandingDetail: 'Balance due',
-        paid: 'Paid',
-        due: 'Due',
-        overdue: 'Overdue',
-        note: 'Financial figures use finalized payment schedules. Penalties are estimated from each contract’s daily penalty setting; payments include confirmed transactions only.',
-        fetchError: 'Could not load dashboard data'
-    },
-    km: {
-        dashboard: 'ផ្ទាំងព័ត៌មាន',
-        description: 'សង្ខេបហិរញ្ញវត្ថុ កាលវិភាគទូទាត់ និងការទូទាត់របស់អតិថិជន។',
-        refreshed: 'ធ្វើបច្ចុប្បន្នភាព',
-        live: 'ទិន្នន័យផ្ទាល់',
-        offline: 'ក្រៅបណ្ដាញ',
-        loading: 'កំពុងទាញយកទិន្នន័យ...',
-        refresh: 'ទាញយកថ្មី',
-        print: 'បោះពុម្ពរបាយការណ៍',
-        totalDisbursed: 'ប្រាក់ដើមសរុប',
-        totalInterest: 'ការប្រាក់ត្រូវទូទាត់',
-        totalScheduled: 'ប្រាក់ត្រូវសងសរុប',
-        totalCollected: 'ប្រាក់បានទទួល',
-        outstanding: 'សមតុល្យនៅសល់',
-        lostModeDevices: 'ឧបករណ៍ដែលកំពុង LostMode',
-        currentStatus: 'ស្ថានភាពបច្ចុប្បន្ន',
-        contracts: 'កិច្ចសន្យា',
-        payments: 'ការទូទាត់',
-        interestCollected: 'ការប្រាក់បានទទួល',
-        penalty: 'ប្រាក់ពិន័យ',
-        interestOutstanding: 'ការប្រាក់នៅសល់',
-        collectionRate: 'អត្រាប្រមូលប្រាក់',
-        chartTitle: 'និន្នាការបញ្ចេញ និងប្រមូលប្រាក់',
-        chartSubtitle: 'ប្រាក់ដើមបានបញ្ចេញ ប្រាក់បានទទួល និងចំនួនកិច្ចសន្យា។',
-        disbursed: 'ប្រាក់ដើម',
-        collected: 'ប្រាក់បានទទួល',
-        customers: 'កិច្ចសន្យា',
-        contractStatus: 'ស្ថានភាពកិច្ចសន្យា',
-        cases: 'កិច្ចសន្យា',
-        application: 'ពាក្យស្នើសុំ',
-        approval: 'រង់ចាំអនុម័ត',
-        schedule: 'កាលវិភាគទូទាត់',
-        activated: 'កំពុងដំណើរការ',
-        redeemed: 'បានប្រោសលោះ',
-        closed: 'បិទ / បដិសេធ',
-        today: 'ថ្ងៃនេះ',
-        last7Days: '៧ ថ្ងៃ',
-        last30Days: '៣០ ថ្ងៃ',
-        thisMonth: 'ខែនេះ',
-        allTime: 'ទាំងអស់',
-        customDate: 'កំណត់ថ្ងៃ',
-        filterDateRange: 'ជ្រើសរើសចន្លោះថ្ងៃ',
-        from: 'ចាប់ពី',
-        to: 'ដល់',
-        cancel: 'បោះបង់',
-        apply: 'អនុវត្ត',
-        selectDateRange: 'សូមជ្រើសរើសថ្ងៃទាំងពីរ។',
-        invalidDateRange: 'ថ្ងៃចាប់ផ្តើមត្រូវតែនៅមុន ឬត្រូវនឹងថ្ងៃបញ្ចប់។',
-        noChartData: 'មិនមានសកម្មភាពហិរញ្ញវត្ថុក្នុងរយៈពេលនេះទេ។',
-        detail: 'ព័ត៌មានលម្អិត',
-        back: 'ត្រឡប់ទៅ Dashboard',
-        noDetails: 'រកមិនឃើញទិន្នន័យសម្រាប់សូចនាករនេះទេ។',
-        no: 'ល.រ',
-        customer: 'អតិថិជន',
-        contract: 'កិច្ចសន្យា',
-        brand: 'Brand / Subbrand',
-        date: 'កាលបរិច្ឆេទ',
-        type: 'ប្រភេទ',
-        amount: 'ចំនួនប្រាក់',
-        total: 'សរុប',
-        status: 'ស្ថានភាព',
-        principalDetail: 'ប្រាក់ដើម',
-        interestDetail: 'ការប្រាក់',
-        scheduledDetail: 'ប្រាក់ត្រូវសង',
-        collectedDetail: 'ប្រាក់បានទទួល',
-        outstandingDetail: 'ប្រាក់នៅសល់',
-        paid: 'បានបង់',
-        due: 'ត្រូវបង់',
-        overdue: 'ហួសកាលកំណត់',
-        note: 'ទិន្នន័យហិរញ្ញវត្ថុរាប់តែកិច្ចសន្យាដែលបានបញ្ចប់ Payment Schedule។ ប្រាក់ពិន័យគណនាតាមអត្រាប្រចាំថ្ងៃ ហើយរាប់តែការទូទាត់ដែលបានបញ្ជាក់។',
-        fetchError: 'មិនអាចទាញយកទិន្នន័យ Dashboard បានទេ'
-    }
+const toLocalDateKey = (date) => {
+    if (!(date instanceof Date) || !Number.isFinite(date.getTime())) return '';
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
 };
 
-const formatMoney = (value) => `$${Number(value || 0).toLocaleString('en-US', {
+const money = (value) => `$${Number(value || 0).toLocaleString('en-US', {
     minimumFractionDigits: 2,
-    maximumFractionDigits: 2
+    maximumFractionDigits: 2,
 })}`;
 
-const formatNumber = (value) => Number(value || 0).toLocaleString('en-US');
+const compactMoney = (value) => {
+    const num = Number(value || 0);
+    if (num >= 1000000) return `$${(num / 1000000).toFixed(1)}m`;
+    if (num >= 1000) return `$${(num / 1000).toFixed(1)}k`;
+    return `$${num.toFixed(0)}`;
+};
 
-function getRange(mode, month, year, customStart, customEnd, today) {
-    if (mode === 'all') return { start: '', end: '', isAll: true };
-    if (mode === 'today') return { start: today, end: today, isAll: false };
-    if (mode === '7d' || mode === '30d') {
-        const days = mode === '7d' ? 6 : 29;
-        return { start: addDays(today, -days), end: today, isAll: false };
-    }
-    if (mode === 'month_select') {
-        const start = `${year}-${String(month).padStart(2, '0')}-01`;
-        const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-        return { start, end: `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`, isAll: false };
-    }
-    if (mode === 'custom') return { start: customStart, end: customEnd, isAll: false };
-    const [currentYear, currentMonth] = today.split('-').map(Number);
-    const lastDay = new Date(Date.UTC(currentYear, currentMonth, 0)).getUTCDate();
-    return {
-        start: `${today.slice(0, 7)}-01`,
-        end: `${today.slice(0, 7)}-${String(lastDay).padStart(2, '0')}`,
-        isAll: false
-    };
-}
+const formatCount = (value) => Math.round(Number(value || 0)).toLocaleString('en-US');
 
-function formatChartLabel(date, granularity) {
-    return granularity === 'month' ? `${date.slice(5, 7)}/${date.slice(2, 4)}` : `${Number(date.slice(8, 10))}/${Number(date.slice(5, 7))}`;
-}
+const cards = [
+    { key: 'principalDisbursed', label: 'ប្រាក់ចេញសរុប', sublabel: 'Total money disbursed', icon: FaHandHoldingUsd, tone: 'blue', color: 'color-blue' },
+    { key: 'customerCount', label: 'អតិថិជនសរុប', sublabel: 'All contract customers', icon: FaUsers, tone: 'purple', color: 'color-purple', numeric: true },
+    { key: 'principalCollected', label: 'ប្រាក់ដើមទទួលបាន', sublabel: 'Principal collected', icon: FaCoins, tone: 'green', color: 'color-green' },
+    { key: 'interestCollected', label: 'ការប្រាក់ទទួលបាន', sublabel: 'Interest collected', icon: FaChartLine, tone: 'teal', color: 'color-teal' },
+    { key: 'latePenaltyCollected', label: 'ពិន័យយឺតទទួលបាន', sublabel: 'Late penalties collected', icon: FaExclamationTriangle, tone: 'orange', color: 'color-orange' },
+    { key: 'nonCompliancePenaltyCollected', label: 'ពិន័យខុសលក្ខខណ្ឌ', sublabel: 'Non-compliance penalties', icon: FaExclamationTriangle, tone: 'red', color: 'color-red' },
+    { key: 'principalOutstanding', label: 'ប្រាក់ដើមនៅសល់', sublabel: 'Principal outstanding', icon: FaWallet, tone: 'indigo', color: 'color-purple' },
+    { key: 'interestOutstanding', label: 'ការប្រាក់នៅសល់', sublabel: 'Interest outstanding', icon: FaChartLine, tone: 'orange', color: 'color-orange' },
+    { key: 'penaltyOutstanding', label: 'ពិន័យនៅសល់', sublabel: 'Penalties outstanding', icon: FaExclamationTriangle, tone: 'red', color: 'color-red' },
+    { key: 'lostModeDeviceCount', label: 'ឧបករណ៍ Lost បច្ចុប្បន្ន', sublabel: 'Devices currently in Lost Mode', icon: FaMobileAlt, tone: 'red', color: 'color-red', numeric: true },
+];
 
-function LineChartCanvas({ points, t }) {
-    const [hoverIndex, setHoverIndex] = useState(null);
-    const width = 800;
-    const height = 250;
-    const paddingX = 52;
-    const paddingY = 28;
-    const chartWidth = width - paddingX * 2;
-    const chartHeight = height - paddingY * 2;
-    const maxAmount = Math.max(0, ...points.flatMap((point) => [point.disbursed, point.collected])) || 100;
-    const maxContracts = Math.max(1, ...points.map((point) => point.customers));
-    const coordinates = points.map((point, index) => {
-        const x = points.length === 1 ? paddingX + chartWidth / 2 : paddingX + index / (points.length - 1) * chartWidth;
-        return {
-            ...point,
-            x,
-            yDisbursed: paddingY + chartHeight - point.disbursed / maxAmount * chartHeight,
-            yCollected: paddingY + chartHeight - point.collected / maxAmount * chartHeight,
-            yCustomers: paddingY + chartHeight - point.customers / maxContracts * chartHeight
+function AnimatedNumber({ value, numeric = false, duration = 620 }) {
+    const target = Number(value || 0);
+    const [displayValue, setDisplayValue] = useState(target);
+    const previousRef = useRef(target);
+
+    useEffect(() => {
+        const prefersReduced = typeof window !== 'undefined'
+            && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+        const start = previousRef.current;
+
+        if (prefersReduced || Math.abs(target - start) < 0.001) {
+            previousRef.current = target;
+            const rafId = window.requestAnimationFrame(() => setDisplayValue(target));
+            return () => window.cancelAnimationFrame(rafId);
+        }
+
+        let frameId = 0;
+        let startTime = 0;
+
+        const step = (timestamp) => {
+            if (!startTime) startTime = timestamp;
+            const elapsed = timestamp - startTime;
+            const progress = Math.min(1, elapsed / duration);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            const current = start + (target - start) * eased;
+            setDisplayValue(current);
+
+            if (progress < 1) {
+                frameId = window.requestAnimationFrame(step);
+            } else {
+                previousRef.current = target;
+                setDisplayValue(target);
+            }
         };
-    });
-    const pathFor = (key) => coordinates
-        .map((point, index) => `${index ? 'L' : 'M'} ${point.x.toFixed(1)} ${point[key].toFixed(1)}`)
-        .join(' ');
-    const labelsStep = Math.max(1, Math.ceil(coordinates.length / 9));
 
-    if (points.length === 0) return <div className="chart-empty">{t('noChartData')}</div>;
+        frameId = window.requestAnimationFrame(step);
+        return () => {
+            window.cancelAnimationFrame(frameId);
+            previousRef.current = target;
+        };
+    }, [target, duration]);
 
+    return <>{numeric ? formatCount(displayValue) : money(displayValue)}</>;
+}
+
+function MetricCard({ card, value, index, loading }) {
+    const Icon = card.icon;
     return (
-        <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={t('chartTitle')} onMouseLeave={() => setHoverIndex(null)}>
-            <defs>
-                <linearGradient id="dashboard-disbursed-fill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.22" />
-                    <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.01" />
-                </linearGradient>
-            </defs>
-            {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-                const y = paddingY + chartHeight * (1 - ratio);
-                return (
-                    <g key={ratio}>
-                        <line x1={paddingX} y1={y} x2={width - paddingX} y2={y} stroke="#e2e8f0" strokeDasharray="4 4" />
-                        <text x={paddingX - 8} y={y + 3} textAnchor="end" fontSize="10" fill="#94a3b8">
-                            {formatMoney(maxAmount * ratio)}
-                        </text>
-                    </g>
-                );
-            })}
-            <path
-                d={`${pathFor('yDisbursed')} L ${coordinates[coordinates.length - 1].x} ${paddingY + chartHeight} L ${coordinates[0].x} ${paddingY + chartHeight} Z`}
-                fill="url(#dashboard-disbursed-fill)"
-            />
-            <path d={pathFor('yDisbursed')} fill="none" stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-            <path d={pathFor('yCollected')} fill="none" stroke="#10b981" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-            <path d={pathFor('yCustomers')} fill="none" stroke="#8b5cf6" strokeWidth="1.8" strokeDasharray="4 4" strokeLinecap="round" strokeLinejoin="round" />
-            {coordinates.map((point, index) => (
-                <g key={point.date} onMouseEnter={() => setHoverIndex(index)}>
-                    <circle cx={point.x} cy={point.yDisbursed} r={hoverIndex === index ? 5 : 3.5} fill="white" stroke="#3b82f6" strokeWidth="2">
-                        <title>{`${point.label} · ${t('disbursed')}: ${formatMoney(point.disbursed)}`}</title>
-                    </circle>
-                    <circle cx={point.x} cy={point.yCollected} r={hoverIndex === index ? 4.5 : 3} fill="white" stroke="#10b981" strokeWidth="2">
-                        <title>{`${point.label} · ${t('collected')}: ${formatMoney(point.collected)}`}</title>
-                    </circle>
-                    <circle cx={point.x} cy={point.yCustomers} r={hoverIndex === index ? 4 : 2.5} fill="white" stroke="#8b5cf6" strokeWidth="1.5">
-                        <title>{`${point.label} · ${t('customers')}: ${point.customers}`}</title>
-                    </circle>
-                    {(coordinates.length <= 15 || index % labelsStep === 0 || index === coordinates.length - 1) && (
-                        <text x={point.x} y={height - 8} textAnchor="middle" fontSize="10" fill="#64748b">{point.label}</text>
-                    )}
-                </g>
-            ))}
-            {hoverIndex !== null && coordinates[hoverIndex] && (
-                <g transform={`translate(${coordinates[hoverIndex].x > width - 150 ? coordinates[hoverIndex].x - 146 : coordinates[hoverIndex].x + 8}, 8)`}>
-                    <rect width="138" height="72" rx="7" fill="#fff" stroke="#e2e8f0" filter="drop-shadow(0 3px 8px rgba(0,0,0,.12))" />
-                    <text x="9" y="16" fontSize="10" fontWeight="700" fill="#0f172a">{coordinates[hoverIndex].label}</text>
-                    <text x="9" y="33" fontSize="9.5" fill="#2563eb">{t('disbursed')}: {formatMoney(coordinates[hoverIndex].disbursed)}</text>
-                    <text x="9" y="49" fontSize="9.5" fill="#059669">{t('collected')}: {formatMoney(coordinates[hoverIndex].collected)}</text>
-                    <text x="9" y="65" fontSize="9.5" fill="#7c3aed">{t('customers')}: {coordinates[hoverIndex].customers}</text>
-                </g>
-            )}
-        </svg>
+        <article
+            className={`exec-card exec-card-static tone-${card.tone} dashboard-enter ${loading ? 'is-loading' : ''}`}
+            style={{ animationDelay: `${index * 45}ms` }}
+        >
+            <span className="card-accent-bar" aria-hidden="true" />
+            <span className="card-sheen" aria-hidden="true" />
+            <div className="exec-card-header">
+                <span className="card-label">{card.label}</span>
+                <span className={`exec-card-icon icon-${card.tone}`}>
+                    <Icon aria-hidden="true" />
+                </span>
+            </div>
+            <div className={`card-value ${card.color}`}>
+                {loading ? (
+                    <span className="skeleton-value" aria-hidden="true" />
+                ) : (
+                    <AnimatedNumber value={value} numeric={card.numeric} />
+                )}
+            </div>
+            <div className="exec-card-footer">
+                <span>{card.sublabel}</span>
+                <span className={`metric-dot dot-tone-${card.tone}`} aria-hidden="true" />
+            </div>
+        </article>
     );
 }
 
-function PipelineItem({ label, count, percent, color }) {
+function ChartHeading({ icon: Icon, title, subtitle, iconClass = 'green-icon', rightSlot = null }) {
     return (
-        <div className="pipeline-item">
-            <div className="pipeline-labels">
-                <span className="pipeline-title"><strong>{label}</strong></span>
-                <span className="pipeline-count"><strong>{formatNumber(count)}</strong> ({percent.toFixed(1)}%)</span>
+        <div className="c-head-row">
+            <div className="c-title-box">
+                <div className="title-icon-line">
+                    <span className={`mini-icon ${iconClass}`}><Icon aria-hidden="true" /></span>
+                    <h3>{title}</h3>
+                </div>
+                <span className="c-subtitle">{subtitle}</span>
             </div>
-            <div className="progress-track" style={{ backgroundColor: 'rgba(100, 116, 139, 0.12)' }}>
-                <div className={`progress-fill fill-${color}`} style={{ width: `${Math.min(100, Math.max(percent, count ? 3 : 0))}%` }} />
-            </div>
+            {rightSlot}
         </div>
     );
 }
 
-const Dashboard = () => {
-    const lang = localStorage.getItem('mdm_lang') || 'km';
-    const t = useCallback((key) => translations[lang]?.[key] || translations.en[key] || key, [lang]);
-    const today = useMemo(() => getCambodiaDate(), []);
-    const [selectedTimeframe, setSelectedTimeframe] = useState('monthly');
-    const [selectedMonth, setSelectedMonth] = useState(Number(today.slice(5, 7)));
-    const [selectedYear, setSelectedYear] = useState(Number(today.slice(0, 4)));
-    const [customStartDate, setCustomStartDate] = useState('');
-    const [customEndDate, setCustomEndDate] = useState('');
-    const [customDateError, setCustomDateError] = useState('');
-    const [customPopoverOpen, setCustomPopoverOpen] = useState(false);
-    const [customPopoverRendered, setCustomPopoverRendered] = useState(false);
-    const [customPopoverClosing, setCustomPopoverClosing] = useState(false);
-    const [lateFilter, setLateFilter] = useState('all');
-    const [selectedMetric, setSelectedMetric] = useState(null);
-    const [contracts, setContracts] = useState(null);
+function getPointX(index, count, left, width) {
+    return count < 2 ? left + width / 2 : left + (index / (count - 1)) * width;
+}
+
+function getPointCoords(points, key, maxValue, bounds) {
+    return points.map((point, index) => ({
+        x: getPointX(index, points.length, bounds.left, bounds.width),
+        y: bounds.top + bounds.height - ((point[key] || 0) / maxValue) * bounds.height,
+        value: point[key] || 0,
+        date: point.date,
+    }));
+}
+
+function buildSmoothPath(coords) {
+    if (!coords.length) return '';
+    if (coords.length === 1) return `M ${coords[0].x} ${coords[0].y}`;
+    if (coords.length === 2) {
+        return `M ${coords[0].x} ${coords[0].y} L ${coords[1].x} ${coords[1].y}`;
+    }
+
+    let path = `M ${coords[0].x} ${coords[0].y}`;
+    for (let i = 0; i < coords.length - 1; i += 1) {
+        const p0 = coords[Math.max(0, i - 1)];
+        const p1 = coords[i];
+        const p2 = coords[i + 1];
+        const p3 = coords[Math.min(coords.length - 1, i + 2)];
+
+        const cp1x = p1.x + (p2.x - p0.x) / 6;
+        const cp1y = p1.y + (p2.y - p0.y) / 6;
+        const cp2x = p2.x - (p3.x - p1.x) / 6;
+        const cp2y = p2.y - (p3.y - p1.y) / 6;
+
+        path += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2.x} ${p2.y}`;
+    }
+    return path;
+}
+
+function buildSmoothAreaPath(coords, baselineY) {
+    if (coords.length < 2) return '';
+    const linePath = buildSmoothPath(coords);
+    const last = coords[coords.length - 1];
+    const first = coords[0];
+    return `${linePath} L ${last.x} ${baselineY} L ${first.x} ${baselineY} Z`;
+}
+
+function formatChartDate(value, granularity) {
+    if (granularity === 'month') {
+        const [year, month] = value.split('-');
+        return `${month}/${year.slice(2)}`;
+    }
+    return value.slice(5);
+}
+
+const MONEY_FLOW_BOUNDS = { left: 54, top: 18, width: 716, height: 164 };
+
+function MoneyFlowChart({ points, granularity, animationKey }) {
+    const bounds = MONEY_FLOW_BOUNDS;
+    const baselineY = bounds.top + bounds.height;
+    const maxValue = Math.max(1, ...points.flatMap(({ disbursed, collected }) => [disbursed, collected]));
+    const labelIndexes = points.length <= 6
+        ? points.map((_, index) => index)
+        : [...new Set([0, Math.round((points.length - 1) / 3), Math.round((points.length - 1) * 2 / 3), points.length - 1])];
+    const hasData = points.some((point) => point.disbursed || point.collected);
+
+    const disbursedCoords = useMemo(() => getPointCoords(points, 'disbursed', maxValue, bounds), [points, maxValue, bounds]);
+    const collectedCoords = useMemo(() => getPointCoords(points, 'collected', maxValue, bounds), [points, maxValue, bounds]);
+    const [hoverIndex, setHoverIndex] = useState(null);
+
+    useEffect(() => {
+        setHoverIndex(null);
+    }, [points]);
+
+    const handleMouseMove = (event) => {
+        if (!points.length) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        const svgX = ((event.clientX - rect.left) / rect.width) * 800;
+        let closestIndex = 0;
+        let minDistance = Infinity;
+        for (let i = 0; i < points.length; i += 1) {
+            const x = getPointX(i, points.length, bounds.left, bounds.width);
+            const dist = Math.abs(svgX - x);
+            if (dist < minDistance) {
+                minDistance = dist;
+                closestIndex = i;
+            }
+        }
+        setHoverIndex(closestIndex);
+    };
+
+    const hoveredPoint = hoverIndex !== null ? points[hoverIndex] : null;
+    const hoveredDisbursed = hoverIndex !== null ? disbursedCoords[hoverIndex] : null;
+    const hoveredCollected = hoverIndex !== null ? collectedCoords[hoverIndex] : null;
+    const tooltipAlignRight = hoveredDisbursed && hoveredDisbursed.x > 520;
+
+    return (
+        <section className="chart-card dashboard-panel dashboard-enter" style={{ animationDelay: '180ms' }}>
+            <ChartHeading
+                icon={FaChartLine}
+                title="លំហូរប្រាក់ចេញ និងចូល"
+                subtitle="Disbursed principal compared with confirmed collections"
+                rightSlot={(
+                    <div className="custom-legend">
+                        <span className="legend-badge legend-pill-blue">
+                            <i className="legend-dot dot-blue" />
+                            <span>ប្រាក់ចេញ</span>
+                        </span>
+                        <span className="legend-badge legend-pill-green">
+                            <i className="legend-dot dot-green" />
+                            <span>ប្រាក់ចូល</span>
+                        </span>
+                    </div>
+                )}
+            />
+            <div className="line-canvas-box dashboard-line-chart">
+                {points.length === 0 ? (
+                    <div className="chart-empty">មិនមានទិន្នន័យក្នុងចន្លោះថ្ងៃនេះទេ</div>
+                ) : (
+                    <>
+                        <svg
+                            key={animationKey}
+                            viewBox="0 0 800 220"
+                            role="img"
+                            aria-label="Money out and money in over time"
+                            onMouseMove={handleMouseMove}
+                            onMouseLeave={() => setHoverIndex(null)}
+                            className="interactive-flow-svg"
+                        >
+                            <defs>
+                                <linearGradient id="dashOutArea" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.24" />
+                                    <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.01" />
+                                </linearGradient>
+                                <linearGradient id="dashInArea" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor="#10b981" stopOpacity="0.26" />
+                                    <stop offset="100%" stopColor="#10b981" stopOpacity="0.01" />
+                                </linearGradient>
+                            </defs>
+
+                            {[0, 1, 2, 3].map((step) => {
+                                const y = bounds.top + (bounds.height / 3) * step;
+                                const value = maxValue * (1 - step / 3);
+                                return (
+                                    <g key={step}>
+                                        <line x1={bounds.left} x2="782" y1={y} y2={y} className="chart-grid-line" />
+                                        <text x="46" y={y + 4} textAnchor="end" className="chart-axis-label">{compactMoney(value)}</text>
+                                    </g>
+                                );
+                            })}
+
+                            {hasData && points.length > 1 && (
+                                <>
+                                    <path d={buildSmoothAreaPath(disbursedCoords, baselineY)} fill="url(#dashOutArea)" className="chart-area-fade" />
+                                    <path d={buildSmoothAreaPath(collectedCoords, baselineY)} fill="url(#dashInArea)" className="chart-area-fade" />
+                                </>
+                            )}
+
+                            {hasData && (
+                                <>
+                                    <path
+                                        d={buildSmoothPath(disbursedCoords)}
+                                        pathLength="1"
+                                        className="chart-line chart-line-out chart-line-animated"
+                                    />
+                                    <path
+                                        d={buildSmoothPath(collectedCoords)}
+                                        pathLength="1"
+                                        className="chart-line chart-line-in chart-line-animated"
+                                    />
+                                </>
+                            )}
+
+                            {hoverIndex !== null && hoveredDisbursed && (
+                                <line
+                                    x1={hoveredDisbursed.x}
+                                    x2={hoveredDisbursed.x}
+                                    y1={bounds.top}
+                                    y2={baselineY}
+                                    className="chart-hover-guide"
+                                />
+                            )}
+
+                            {points.map((point, index) => {
+                                const dCoord = disbursedCoords[index];
+                                const cCoord = collectedCoords[index];
+                                const isActive = hoverIndex === index;
+                                return (
+                                    <g key={point.date}>
+                                        {hasData && (
+                                            <>
+                                                {isActive && (
+                                                    <>
+                                                        <circle cx={dCoord.x} cy={dCoord.y} r="9" className="chart-point-halo halo-out" />
+                                                        <circle cx={cCoord.x} cy={cCoord.y} r="9" className="chart-point-halo halo-in" />
+                                                    </>
+                                                )}
+                                                <circle
+                                                    cx={dCoord.x}
+                                                    cy={dCoord.y}
+                                                    r={isActive ? 5.5 : 3.5}
+                                                    className="chart-point chart-point-out"
+                                                >
+                                                    <title>{`${point.date}: Disbursed ${money(point.disbursed)}`}</title>
+                                                </circle>
+                                                <circle
+                                                    cx={cCoord.x}
+                                                    cy={cCoord.y}
+                                                    r={isActive ? 5.5 : 3.5}
+                                                    className="chart-point chart-point-in"
+                                                >
+                                                    <title>{`${point.date}: Collected ${money(point.collected)}`}</title>
+                                                </circle>
+                                            </>
+                                        )}
+                                        {labelIndexes.includes(index) && (
+                                            <text
+                                                x={dCoord.x}
+                                                y="207"
+                                                textAnchor="middle"
+                                                className={`chart-axis-label ${isActive ? 'chart-axis-active' : ''}`}
+                                            >
+                                                {formatChartDate(point.date, granularity)}
+                                            </text>
+                                        )}
+                                    </g>
+                                );
+                            })}
+                        </svg>
+
+                        {hoveredPoint && hoveredDisbursed && hoveredCollected && (
+                            <div
+                                className="chart-floating-tooltip"
+                                style={{
+                                    left: `${(hoveredDisbursed.x / 800) * 100}%`,
+                                    top: `${Math.max(8, Math.min(58, (Math.min(hoveredDisbursed.y, hoveredCollected.y) / 220) * 100))}%`,
+                                    transform: tooltipAlignRight
+                                        ? 'translate(calc(-100% - 14px), -18%)'
+                                        : 'translate(14px, -18%)',
+                                }}
+                            >
+                                <div className="tooltip-date">{hoveredPoint.date}</div>
+                                <div className="tooltip-row">
+                                    <span className="tooltip-label"><i className="legend-dot dot-blue" /> ប្រាក់ចេញ</span>
+                                    <strong className="tooltip-val-blue">{money(hoveredPoint.disbursed)}</strong>
+                                </div>
+                                <div className="tooltip-row">
+                                    <span className="tooltip-label"><i className="legend-dot dot-green" /> ប្រាក់ចូល</span>
+                                    <strong className="tooltip-val-green">{money(hoveredPoint.collected)}</strong>
+                                </div>
+                            </div>
+                        )}
+                    </>
+                )}
+            </div>
+        </section>
+    );
+}
+
+function StatusDonut({ groups }) {
+    const total = groups.reduce((sum, group) => sum + group.count, 0);
+    const radius = 62;
+    const circumference = 2 * Math.PI * radius;
+    const [hoveredId, setHoveredId] = useState(null);
+    let offset = 0;
+
+    const hoveredGroup = groups.find((group) => group.id === hoveredId) || null;
+    const centerValue = hoveredGroup ? hoveredGroup.count : total;
+    const centerLabel = hoveredGroup
+        ? `${hoveredGroup.label} · ${hoveredGroup.percent.toFixed(0)}%`
+        : 'Contracts';
+
+    return (
+        <section className="chart-card dashboard-panel dashboard-enter" style={{ animationDelay: '240ms' }}>
+            <ChartHeading
+                icon={FaRedoAlt}
+                title="ស្ថានភាពកិច្ចសន្យា"
+                subtitle="New · Redeem · Renew"
+                iconClass="purple-icon"
+            />
+            <div className="donut-layout">
+                <svg className="donut-chart" viewBox="0 0 180 180" role="img" aria-label="Contract status breakdown">
+                    <circle cx="90" cy="90" r={radius} className="donut-track" />
+                    {groups.filter(({ count }) => count > 0).map((group) => {
+                        const length = total > 0 ? (group.count / total) * circumference : 0;
+                        const isHovered = hoveredId === group.id;
+                        const isDimmed = hoveredId !== null && !isHovered;
+                        const segment = (
+                            <circle
+                                key={group.id}
+                                cx="90"
+                                cy="90"
+                                r={radius}
+                                className={`donut-segment ${isHovered ? 'is-hovered' : ''} ${isDimmed ? 'is-dimmed' : ''}`}
+                                stroke={group.color}
+                                strokeDasharray={`${length} ${circumference - length}`}
+                                strokeDashoffset={-offset}
+                                onMouseEnter={() => setHoveredId(group.id)}
+                                onMouseLeave={() => setHoveredId(null)}
+                            >
+                                <title>{`${group.label}: ${formatCount(group.count)}`}</title>
+                            </circle>
+                        );
+                        offset += length;
+                        return segment;
+                    })}
+                    <text x="90" y="84" textAnchor="middle" className="donut-total">{formatCount(centerValue)}</text>
+                    <text x="90" y="104" textAnchor="middle" className="donut-caption">{centerLabel}</text>
+                </svg>
+                <div className="chart-legend-list">
+                    {groups.map((group) => {
+                        const pct = total > 0 ? Math.round((group.count / total) * 100) : 0;
+                        const isHovered = hoveredId === group.id;
+                        return (
+                            <div
+                                className={`chart-legend-card ${isHovered ? 'is-active' : ''}`}
+                                key={group.id}
+                                onMouseEnter={() => setHoveredId(group.id)}
+                                onMouseLeave={() => setHoveredId(null)}
+                            >
+                                <div className="chart-legend-row">
+                                    <span className="chart-legend-name">
+                                        <i className="chart-legend-swatch" style={{ backgroundColor: group.color }} />
+                                        {group.label}
+                                    </span>
+                                    <strong>{formatCount(group.count)}</strong>
+                                </div>
+                                <div className="legend-mini-bar">
+                                    <span
+                                        className="legend-mini-fill"
+                                        style={{ width: `${pct}%`, backgroundColor: group.color }}
+                                    />
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        </section>
+    );
+}
+
+function pointOnArc(cx, cy, radius, angle) {
+    const radians = (angle * Math.PI) / 180;
+    return { x: cx + radius * Math.cos(radians), y: cy - radius * Math.sin(radians) };
+}
+
+function DeviceGauge({ groups }) {
+    const total = groups.reduce((sum, group) => sum + group.count, 0);
+    const radius = 78;
+    const [hoveredId, setHoveredId] = useState(null);
+    let consumed = 0;
+
+    const hoveredGroup = groups.find((group) => group.id === hoveredId) || null;
+    const centerCount = hoveredGroup ? hoveredGroup.count : total;
+    const centerPct = hoveredGroup && total > 0 ? Math.round((hoveredGroup.count / total) * 100) : null;
+    const centerLabel = hoveredGroup ? `${hoveredGroup.label} (${centerPct}%)` : 'Devices';
+
+    return (
+        <section className="chart-card dashboard-panel dashboard-enter" style={{ animationDelay: '300ms' }}>
+            <ChartHeading
+                icon={FaMobileAlt}
+                title="ស្ថានភាពឧបករណ៍"
+                subtitle="Device enrollment status · Current"
+                iconClass="orange-icon"
+            />
+            <div className="device-gauge-wrap">
+                <svg viewBox="0 0 240 150" role="img" aria-label="Device enrollment status">
+                    <path d="M 42 126 A 78 78 0 0 1 198 126" className="gauge-track" />
+                    {groups.filter(({ count }) => count > 0).map((group) => {
+                        const span = total > 0 ? (group.count / total) * 180 : 0;
+                        const start = pointOnArc(120, 126, radius, 180 - consumed);
+                        const end = pointOnArc(120, 126, radius, 180 - consumed - span);
+                        const path = `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${span > 180 ? 1 : 0} 1 ${end.x} ${end.y}`;
+                        consumed += span;
+                        const isHovered = hoveredId === group.id;
+                        const isDimmed = hoveredId !== null && !isHovered;
+                        return (
+                            <path
+                                key={group.id}
+                                d={path}
+                                pathLength="1"
+                                className={`gauge-segment gauge-segment-animated ${isHovered ? 'is-hovered' : ''} ${isDimmed ? 'is-dimmed' : ''}`}
+                                stroke={group.color}
+                                onMouseEnter={() => setHoveredId(group.id)}
+                                onMouseLeave={() => setHoveredId(null)}
+                            >
+                                <title>{`${group.label}: ${formatCount(group.count)}`}</title>
+                            </path>
+                        );
+                    })}
+                    <text x="120" y="98" textAnchor="middle" className="gauge-total">{formatCount(centerCount)}</text>
+                    <text x="120" y="118" textAnchor="middle" className="gauge-caption">{centerLabel}</text>
+                </svg>
+                <div className="device-legend">
+                    {groups.map((group) => (
+                        <div
+                            className={`device-legend-item ${hoveredId === group.id ? 'is-active' : ''}`}
+                            key={group.id}
+                            onMouseEnter={() => setHoveredId(group.id)}
+                            onMouseLeave={() => setHoveredId(null)}
+                        >
+                            <span className="chart-legend-name">
+                                <i className="chart-legend-swatch" style={{ backgroundColor: group.color }} />
+                                {group.label}
+                            </span>
+                            <strong>{formatCount(group.count)}</strong>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </section>
+    );
+}
+
+function formatBarPeriodLabel(value, granularity) {
+    if (granularity === 'year') return value;
+    if (granularity === 'month') {
+        const [year, month] = value.split('-');
+        return `${month}/${year}`;
+    }
+    const [, month, day] = value.split('-');
+    return `${day}/${month}`;
+}
+
+function formatBarPeriodFull(value, granularity) {
+    if (granularity === 'year') return `ឆ្នាំ ${value}`;
+    if (granularity === 'month') {
+        const [year, month] = value.split('-');
+        return `ខែ ${month}/${year}`;
+    }
+    return `ថ្ងៃ ${value}`;
+}
+
+function ContractBarChart({ series, counts, onGranularityChange, animationKey }) {
+    const { granularity, points } = series;
+    const [hoverIndex, setHoverIndex] = useState(null);
+
+    useEffect(() => {
+        setHoverIndex(null);
+    }, [points, granularity]);
+
+    const rawMax = Math.max(1, ...points.flatMap((point) => [point.total, point.new, point.renewed]));
+    const yTicks = [rawMax, Math.ceil(rawMax / 2), 0];
+    const hoveredPoint = hoverIndex !== null ? points[hoverIndex] : null;
+    const prevPoint = hoverIndex !== null && hoverIndex > 0 ? points[hoverIndex - 1] : null;
+
+    let diffPct = null;
+    if (hoveredPoint && prevPoint && prevPoint.total > 0) {
+        diffPct = Math.round(((hoveredPoint.total - prevPoint.total) / prevPoint.total) * 100);
+    }
+
+    return (
+        <section className="chart-card dashboard-panel dashboard-enter compare-chart-card" style={{ animationDelay: '340ms' }}>
+            <ChartHeading
+                icon={FaUsers}
+                title="ប្រៀបធៀបចំនួនកិច្ចសន្យាអតិថិជនតាមរយៈពេល"
+                subtitle="Compare Total, New, and Renew contracts across days, months, or years"
+                iconClass="blue-icon"
+                rightSlot={(
+                    <div className="compare-header-controls">
+                        <div className="custom-legend">
+                            <span className="legend-badge legend-pill-blue">
+                                <i className="legend-dot dot-blue" />
+                                <span>សរុប ({formatCount(counts.total)})</span>
+                            </span>
+                            <span className="legend-badge legend-pill-green">
+                                <i className="legend-dot dot-green" />
+                                <span>ថ្មី ({formatCount(counts.new)})</span>
+                            </span>
+                            <span className="legend-badge legend-pill-purple">
+                                <i className="legend-dot dot-purple" />
+                                <span>ដាក់ឡើងវិញ ({formatCount(counts.renewed)})</span>
+                            </span>
+                        </div>
+                        <div className="timeframe-switch" role="group" aria-label="Bar chart period grouping">
+                            {[
+                                { id: 'day', label: 'តាមថ្ងៃ' },
+                                { id: 'month', label: 'តាមខែ' },
+                                { id: 'year', label: 'តាមឆ្នាំ' },
+                            ].map((option) => (
+                                <button
+                                    key={option.id}
+                                    type="button"
+                                    className={`btn-timeframe ${granularity === option.id ? 'active' : ''}`}
+                                    onClick={() => onGranularityChange(option.id)}
+                                >
+                                    {option.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+            />
+
+            <div className="compare-bars-shell">
+                {points.length === 0 ? (
+                    <div className="chart-empty">មិនមានទិន្នន័យកិច្ចសន្យាក្នុងចន្លោះថ្ងៃនេះទេ</div>
+                ) : (
+                    <>
+                        <div className="compare-y-axis" aria-hidden="true">
+                            {yTicks.map((tick, idx) => (
+                                <span key={`${tick}-${idx}`}>{formatCount(tick)}</span>
+                            ))}
+                        </div>
+
+                        <div className="compare-bars-scroll">
+                            <div
+                                key={`${animationKey}-${granularity}`}
+                                className="compare-bars-plot"
+                                style={{ '--period-count': points.length }}
+                                role="img"
+                                aria-label="Comparative customer contracts bar chart"
+                            >
+                                <div className="compare-grid-lines" aria-hidden="true">
+                                    <span />
+                                    <span />
+                                    <span />
+                                </div>
+
+                                {points.map((point, index) => {
+                                    const isActive = hoverIndex === index;
+                                    const seriesBars = [
+                                        {
+                                            id: 'total',
+                                            label: 'សរុប',
+                                            value: point.total,
+                                            gradient: 'linear-gradient(180deg, #60a5fa 0%, #2563eb 100%)',
+                                            shadow: 'rgba(37, 99, 235, 0.25)',
+                                        },
+                                        {
+                                            id: 'new',
+                                            label: 'ថ្មី',
+                                            value: point.new,
+                                            gradient: 'linear-gradient(180deg, #34d399 0%, #059669 100%)',
+                                            shadow: 'rgba(5, 150, 105, 0.25)',
+                                        },
+                                        {
+                                            id: 'renewed',
+                                            label: 'ដាក់ឡើងវិញ',
+                                            value: point.renewed,
+                                            gradient: 'linear-gradient(180deg, #a78bfa 0%, #7c3aed 100%)',
+                                            shadow: 'rgba(124, 58, 237, 0.25)',
+                                        },
+                                    ];
+
+                                    return (
+                                        <div
+                                            key={point.date}
+                                            className={`compare-period-col ${isActive ? 'is-active' : ''}`}
+                                            onMouseEnter={() => setHoverIndex(index)}
+                                            onMouseLeave={() => setHoverIndex(null)}
+                                        >
+                                            <div className="compare-group-bars">
+                                                {seriesBars.map((bar, barIdx) => {
+                                                    const heightPct = bar.value > 0
+                                                        ? Math.max(6, (bar.value / rawMax) * 100)
+                                                        : 0;
+                                                    return (
+                                                        <div className="compare-bar-slot" key={bar.id}>
+                                                            {bar.value > 0 && (
+                                                                <span className="compare-bar-num">{formatCount(bar.value)}</span>
+                                                            )}
+                                                            <div className="compare-bar-track">
+                                                                <div
+                                                                    className="compare-bar-fill"
+                                                                    style={{
+                                                                        height: `${heightPct}%`,
+                                                                        background: bar.gradient,
+                                                                        boxShadow: bar.value > 0 ? `0 4px 10px -3px ${bar.shadow}` : 'none',
+                                                                        animationDelay: `${Math.min(index * 35 + barIdx * 30, 420)}ms`,
+                                                                    }}
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                            <span className="compare-period-label">
+                                                {formatBarPeriodLabel(point.date, granularity)}
+                                            </span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        {hoveredPoint && (
+                            <div className="compare-floating-summary" role="status">
+                                <div className="compare-tooltip-head">
+                                    <strong>{formatBarPeriodFull(hoveredPoint.date, granularity)}</strong>
+                                    {diffPct !== null && (
+                                        <span className={`compare-delta-badge ${diffPct >= 0 ? 'delta-up' : 'delta-down'}`}>
+                                            {diffPct >= 0 ? `+${diffPct}%` : `${diffPct}%`} ធៀបមុន
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="compare-tooltip-stats">
+                                    <span><i className="legend-dot dot-blue" /> សរុប: <strong>{formatCount(hoveredPoint.total)}</strong></span>
+                                    <span><i className="legend-dot dot-green" /> ថ្មី: <strong>{formatCount(hoveredPoint.new)}</strong></span>
+                                    <span><i className="legend-dot dot-purple" /> ដាក់ឡើងវិញ: <strong>{formatCount(hoveredPoint.renewed)}</strong></span>
+                                </div>
+                            </div>
+                        )}
+                    </>
+                )}
+            </div>
+        </section>
+    );
+}
+
+function Dashboard() {
+    const [contracts, setContracts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
-    const [lastSyncTime, setLastSyncTime] = useState('');
-    const [refreshKey, setRefreshKey] = useState(0);
-    const popoverRef = useRef(null);
+    const [refreshVersion, setRefreshVersion] = useState(0);
+    const [range, setRange] = useState({ isAll: true });
+    const [barGranularity, setBarGranularity] = useState('auto');
+    const [refreshing, setRefreshing] = useState(false);
+    const today = getCambodiaDate();
+
+    useEffect(() => {
+        const handleBrandChange = () => setRefreshVersion((version) => version + 1);
+        window.addEventListener('active-brand-changed', handleBrandChange);
+        return () => window.removeEventListener('active-brand-changed', handleBrandChange);
+    }, []);
 
     useEffect(() => {
         const controller = new AbortController();
+        let isCurrent = true;
         setLoading(true);
         setError('');
         getDashboardContracts({ signal: controller.signal })
             .then((result) => {
-                setContracts(result);
-                setLastSyncTime(new Date().toLocaleTimeString(lang === 'km' ? 'km-KH' : 'en-US', {
-                    hour: '2-digit',
-                    minute: '2-digit'
-                }));
+                if (isCurrent) setContracts(result);
             })
             .catch((requestError) => {
-                if (requestError.name !== 'AbortError') {
-                    setError(`${t('fetchError')}: ${requestError.message}`);
+                if (isCurrent && !controller.signal.aborted) {
+                    setError(requestError.message || 'Could not load dashboard data');
                 }
             })
             .finally(() => {
-                if (!controller.signal.aborted) setLoading(false);
+                if (isCurrent) {
+                    setLoading(false);
+                    setRefreshing(false);
+                }
             });
-        return () => controller.abort();
-    }, [refreshKey, t, lang]);
-
-    useEffect(() => {
-        if (customPopoverOpen) {
-            setCustomPopoverRendered(true);
-            setCustomPopoverClosing(false);
-        } else if (customPopoverRendered) {
-            setCustomPopoverClosing(true);
-            const timer = window.setTimeout(() => {
-                setCustomPopoverRendered(false);
-                setCustomPopoverClosing(false);
-            }, 160);
-            return () => window.clearTimeout(timer);
-        }
-        return undefined;
-    }, [customPopoverOpen, customPopoverRendered]);
-
-    useEffect(() => {
-        if (!customPopoverOpen) return undefined;
-        const closeOnOutsideClick = (event) => {
-            if (!popoverRef.current?.contains(event.target)) setCustomPopoverOpen(false);
-        };
-        const closeOnEscape = (event) => {
-            if (event.key === 'Escape') setCustomPopoverOpen(false);
-        };
-        document.addEventListener('mousedown', closeOnOutsideClick);
-        document.addEventListener('keydown', closeOnEscape);
         return () => {
-            document.removeEventListener('mousedown', closeOnOutsideClick);
-            document.removeEventListener('keydown', closeOnEscape);
+            isCurrent = false;
+            controller.abort();
         };
-    }, [customPopoverOpen]);
+    }, [refreshVersion]);
 
-    const dateRange = useMemo(
-        () => getRange(selectedTimeframe, selectedMonth, selectedYear, customStartDate, customEndDate, today),
-        [selectedTimeframe, selectedMonth, selectedYear, customStartDate, customEndDate, today]
-    );
     const metrics = useMemo(
-        () => buildDashboardMetrics(contracts || [], dateRange, today),
-        [contracts, dateRange, today]
+        () => buildDashboardMetrics(contracts, range, today),
+        [contracts, range, today],
     );
-    const monthNames = useMemo(() => Array.from({ length: 12 }, (_, index) => (
-        new Intl.DateTimeFormat(lang, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, index, 1)))
-    )), [lang]);
-    const timeframeLabel = useMemo(() => {
-        if (selectedTimeframe === 'all') return t('allTime');
-        if (selectedTimeframe === 'today') return `${t('today')} · ${today}`;
-        if (selectedTimeframe === '7d') return `${dateRange.start} — ${dateRange.end}`;
-        if (selectedTimeframe === '30d') return `${dateRange.start} — ${dateRange.end}`;
-        if (selectedTimeframe === 'month_select') return `${monthNames[selectedMonth - 1]} ${selectedYear}`;
-        if (selectedTimeframe === 'custom' && customStartDate && customEndDate) return `${customStartDate} — ${customEndDate}`;
-        return `${monthNames[Number(today.slice(5, 7)) - 1]} ${today.slice(0, 4)}`;
-    }, [selectedTimeframe, today, dateRange, monthNames, selectedMonth, selectedYear, customStartDate, customEndDate, t]);
 
-    const dateFilterOptions = [
-        { key: 'today', label: t('today') },
-        { key: '7d', label: t('last7Days') },
-        { key: '30d', label: t('last30Days') },
-        { key: 'monthly', label: t('thisMonth') },
-        { key: 'all', label: t('allTime') },
-        { key: 'custom', label: t('customDate') }
-    ];
-    const summary = metrics.summary;
-    const kpiCards = [
-        { id: 'principal', label: t('totalDisbursed'), value: summary.principal, footerLabel: t('contracts'), footerValue: formatNumber(summary.contractCount), icon: FaCreditCard, color: 'blue' },
-        { id: 'interest', label: t('totalInterest'), value: summary.interest, footerLabel: t('interestCollected'), footerValue: formatMoney(summary.interestCollected), icon: FaArrowTrendUp, color: 'green' },
-        { id: 'totalScheduled', label: t('totalScheduled'), value: summary.totalScheduled, footerLabel: t('penalty'), footerValue: formatMoney(summary.scheduledPenalty), icon: FaReceipt, color: 'purple' },
-        { id: 'collected', label: t('totalCollected'), value: summary.collected, footerLabel: t('payments'), footerValue: formatNumber(summary.paymentCount), icon: FaCoins, color: 'blue' },
-        { id: 'outstanding', label: t('outstanding'), value: summary.outstanding, footerLabel: t('interestOutstanding'), footerValue: formatMoney(summary.interestOutstanding), icon: FaWallet, color: 'orange' }
-    ];
-    const selectedCard = kpiCards.find((card) => card.id === selectedMetric);
-    const chartPoints = metrics.chart.map((point) => ({ ...point, label: formatChartLabel(point.date, metrics.granularity) }));
+    const contractBarSeries = useMemo(
+        () => buildContractBarSeries(contracts, range, barGranularity, today),
+        [contracts, range, barGranularity, today],
+    );
 
-    const applyDatePreset = (days) => {
-        setCustomStartDate(addDays(today, -(days - 1)));
-        setCustomEndDate(today);
-        setCustomDateError('');
-        setSelectedTimeframe('custom');
-        setCustomPopoverOpen(false);
-    };
-
-    const applyMonthPreset = (month, year) => {
-        setSelectedMonth(Number(month));
-        setSelectedYear(Number(year));
-        setSelectedTimeframe('month_select');
-        setCustomDateError('');
-        setCustomPopoverOpen(false);
-    };
-
-    const applyCustomRange = () => {
-        if (!customStartDate || !customEndDate) {
-            setCustomDateError(t('selectDateRange'));
+    const handleDateFilter = ({ start, end }) => {
+        if (!start) {
+            setBarGranularity('auto');
+            setRange({ isAll: true });
             return;
         }
-        if (customStartDate > customEndDate) {
-            setCustomDateError(t('invalidDateRange'));
-            return;
-        }
-        setCustomDateError('');
-        setSelectedTimeframe('custom');
-        setCustomPopoverOpen(false);
+        const startKey = toLocalDateKey(start);
+        const endKey = toLocalDateKey(end || start);
+        setBarGranularity('auto');
+        setRange({ isAll: false, start: startKey, end: endKey });
     };
 
-    const detailRows = selectedMetric ? metrics.detailRows[selectedMetric] || [] : [];
-    const detailLabelByMetric = {
-        principal: t('principalDetail'),
-        interest: t('interestDetail'),
-        totalScheduled: t('scheduledDetail'),
-        collected: t('collectedDetail'),
-        outstanding: t('outstandingDetail')
+    const refreshData = () => {
+        setRefreshing(true);
+        setRefreshVersion((version) => version + 1);
     };
-    const getDetailAmount = (row) => {
-        if (selectedMetric === 'principal') return row.principal;
-        if (selectedMetric === 'interest') return row.interest;
-        if (selectedMetric === 'totalScheduled') return row.totalDue;
-        if (selectedMetric === 'collected') return row.amount;
-        return row.remaining;
-    };
-    const getDetailType = (row) => {
-        if (selectedMetric === 'collected') {
-            if (row.kind === 'payoff') return 'Paid off';
-            if (row.kind === 'penalty') return t('penalty');
-        }
-        return detailLabelByMetric[selectedMetric];
-    };
-    const collectedTotals = useMemo(() => {
-        if (selectedMetric !== 'collected') return { principal: 0, interest: 0, amount: 0 };
-        return detailRows.reduce((acc, row) => ({
-            principal: acc.principal + Number(row.principal || 0),
-            interest: acc.interest + Number(row.interest || 0),
-            amount: acc.amount + Number(row.amount || 0),
-        }), { principal: 0, interest: 0, amount: 0 });
-    }, [selectedMetric, detailRows]);
-    const getDetailDate = (row) => row.finalizedAt || row.date || row.dueDate || '—';
-    const getDetailStatus = (row) => {
-        if (selectedMetric === 'collected') return t('paid');
-        return row.status === 'overdue' ? t('overdue') : row.status === 'paid' ? t('paid') : t('due');
-    };
+
+    const timeframeLabel = range.isAll ? 'គ្រប់ពេលវេលា · All time' : `${range.start} — ${range.end}`;
+    const collectionRatio = metrics.summary.principalDisbursed > 0
+        ? Math.min(100, Math.round((metrics.summary.collected / metrics.summary.principalDisbursed) * 100))
+        : 0;
+    const animationKey = `${range.isAll ? 'all' : `${range.start}-${range.end}`}-${refreshVersion}`;
 
     return (
         <main className="dashboard-root">
+            <div className="dashboard-ambient-glow glow-left" aria-hidden="true" />
+            <div className="dashboard-ambient-glow glow-right" aria-hidden="true" />
+
             <div className="dashboard-content">
-                <header className="executive-header">
+                <header className="executive-header dashboard-enter">
                     <div className="top-ticker-row">
                         <div className="brand-title">
-                            <span className="brand-badge-icon"><FaLayerGroup /></span>
-                            <h1>SYSTEM MDM</h1>
+                            <span className="brand-badge-icon"><FaChartLine aria-hidden="true" /></span>
+                            <h1>888 MDM · BUSINESS OVERVIEW</h1>
                         </div>
                         <div className="system-status-chip">
                             <span className="status-live-indicator">
-                                <span className="live-status-dot" />
-                                <span className="status-text">{contracts && !error ? t('live') : loading ? t('loading') : t('offline')}</span>
+                                <i className="live-status-dot" />
+                                <span className="status-text">LIVE DATA</span>
                             </span>
-                            {lastSyncTime && <><span className="status-divider">·</span><span className="sync-time-box">{t('refreshed')}: {lastSyncTime}</span></>}
+                            <span className="status-divider">|</span>
+                            <span className="sync-time-box"><FaCalendarAlt aria-hidden="true" /> {today}</span>
                         </div>
                     </div>
 
                     <div className="header-main-bar">
                         <div className="header-info-col">
                             <div className="title-with-badge">
-                                <span className="header-icon-box"><FaChartLine /></span>
-                                <div className="title-text-group"><h2>{t('dashboard')}</h2><span className="live-badge"><span className="pulse-dot" />{t('live')}</span></div>
+                                <span className="header-icon-box"><FaWallet aria-hidden="true" /></span>
+                                <div className="title-text-group">
+                                    <h2>ផ្ទាំងគ្រប់គ្រងសរុប</h2>
+                                    <span className="live-badge"><i className="pulse-dot" /> BUSINESS DASHBOARD</span>
+                                </div>
                             </div>
                             <div className="header-desc-row">
-                                <p className="header-desc">{t('description')}</p>
-                                <span className="desc-timeframe-tag"><FaCalendarCheck />{timeframeLabel}</span>
+                                <p className="header-desc">ទិន្នន័យហិរញ្ញវត្ថុ កិច្ចសន្យា និងឧបករណ៍ទាំងអស់</p>
+                                <span className="desc-timeframe-tag">{timeframeLabel}</span>
                             </div>
                         </div>
-                        <div className="header-actions dashboard-no-print">
-                            <button type="button" className={`btn-action btn-reload ${loading ? 'reloading' : ''}`} onClick={() => setRefreshKey((key) => key + 1)} disabled={loading}>
-                                <FaRotate />{t('refresh')}
+                        <div className="dashboard-filters dashboard-no-print">
+                            <DateFilterDropdown align="right" onFilter={handleDateFilter} />
+                            <button
+                                type="button"
+                                className={`btn-action btn-reload ${refreshing ? 'reloading' : ''}`}
+                                onClick={refreshData}
+                                disabled={loading || refreshing}
+                                aria-label="Refresh dashboard data"
+                            >
+                                <FaSyncAlt aria-hidden="true" /> Refresh
                             </button>
-                            <button type="button" className="btn-action btn-print" onClick={() => window.print()}><FaPrint />{t('print')}</button>
                         </div>
                     </div>
                 </header>
 
-                {error && <div role="alert" className="dashboard-alert">{error}</div>}
-                {loading && <div role="status" className="dashboard-loading">{t('loading')}</div>}
-
-                {selectedCard ? (
-                    <section className="detail-card">
-                        <button type="button" className="detail-back dashboard-no-print" onClick={() => setSelectedMetric(null)}>
-                            <FaArrowLeft />{t('back')}
-                        </button>
-                        <div className="c-head-row">
-                            <div className="c-title-box">
-                                <div className="title-icon-line"><span className="mini-icon orange-icon"><FaFileContract /></span><h3>{t('detail')}: {selectedCard.label}</h3></div>
-                                <span className="c-subtitle">{t('cases')}: {formatNumber(detailRows.length)}</span>
-                            </div>
-                            <strong className="card-value">{formatMoney(selectedCard.value)}</strong>
-                        </div>
-                        <div className="detail-range"><span>{timeframeLabel}</span><span>{detailLabelByMetric[selectedMetric]}</span></div>
-                        {detailRows.length === 0 ? (
-                            <div className="empty-table-cell">{t('noDetails')}</div>
-                        ) : (
-                            <div className="table-responsive">
-                                <table className="analytics-table">
-                                    <thead>
-                                        <tr>
-                                            <th>{t('no')}</th>
-                                            <th>{t('contract')}</th>
-                                            <th>{t('customer')}</th>
-                                            <th>{t('brand')}</th>
-                                            <th>{t('date')}</th>
-                                            <th>{t('type')}</th>
-                                            {selectedMetric === 'collected' ? (
-                                                <>
-                                                    <th className="num">{t('principalDetail')}</th>
-                                                    <th className="num">{t('interestDetail')}</th>
-                                                    <th className="num">{t('total')}</th>
-                                                </>
-                                            ) : (
-                                                <th className="num">{t('amount')}</th>
-                                            )}
-                                            <th>{t('status')}</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {detailRows.map((row, index) => (
-                                            <tr key={row.id || `${row.contractNumber}-${index}`}>
-                                                <td>{detailRows.length - index}</td>
-                                                <td><ContractNumberLink contractId={row.contractId || row.id} contractNumber={row.contractNumber} /></td>
-                                                <td>{lang === 'km' ? row.customerNameKh || row.customerNameEn || row.customerId : row.customerNameEn || row.customerNameKh || row.customerId}</td>
-                                                <td>{[row.brand, row.subBrand].filter(Boolean).join(' / ') || '—'}</td>
-                                                <td>{getDetailDate(row)}</td>
-                                                <td>{getDetailType(row)}</td>
-                                                {selectedMetric === 'collected' ? (
-                                                    <>
-                                                        <td className="num">{formatMoney(row.principal)}</td>
-                                                        <td className="num">{formatMoney(row.interest)}</td>
-                                                        <td className="num">{formatMoney(row.amount)}</td>
-                                                    </>
-                                                ) : (
-                                                    <td className="num">{formatMoney(getDetailAmount(row))}</td>
-                                                )}
-                                                <td>{getDetailStatus(row)}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                    {selectedMetric === 'collected' && (
-                                        <tfoot>
-                                            <tr className="bg-slate-50 font-bold text-slate-800">
-                                                <td colSpan={6} className="num">{t('total')}</td>
-                                                <td className="num">{formatMoney(collectedTotals.principal)}</td>
-                                                <td className="num">{formatMoney(collectedTotals.interest)}</td>
-                                                <td className="num">{formatMoney(collectedTotals.amount)}</td>
-                                                <td />
-                                            </tr>
-                                        </tfoot>
-                                    )}
-                                </table>
-                            </div>
-                        )}
-                    </section>
-                ) : (
-                    <>
-                        <section className="executive-kpi-grid">
-                            {kpiCards.map((card) => {
-                                const Icon = card.icon;
-                                return (
-                                    <button
-                                        key={card.id}
-                                        type="button"
-                                        className="exec-card"
-                                        disabled={loading || !contracts}
-                                        onClick={() => setSelectedMetric(card.id)}
-                                    >
-                                        <span className="exec-card-header">
-                                            <span className="card-label">{card.label}</span>
-                                            <span className={`exec-card-icon icon-${card.color}`}><Icon /></span>
-                                        </span>
-                                        <span className={`card-value ${card.color === 'green' ? 'color-green' : card.color === 'purple' ? 'color-purple' : card.color === 'orange' ? 'color-orange' : ''}`}>
-                                            {contracts ? formatMoney(card.value) : '—'}
-                                        </span>
-                                        <span className="exec-card-footer">
-                                            <span className="stacked-stat"><span>{card.footerLabel}: <strong>{card.footerValue}</strong></span></span>
-                                            <span className="badge-pill">{t('detail')} →</span>
-                                        </span>
-                                    </button>
-                                );
-                            })}
-                            <div
-                                className="exec-card exec-card-static"
-                                role="group"
-                                aria-label={`${t('lostModeDevices')}: ${contracts ? formatNumber(summary.lostModeDeviceCount) : '—'}`}
-                            >
-                                <span className="exec-card-header">
-                                    <span className="card-label">{t('lostModeDevices')}</span>
-                                    <span className="exec-card-icon icon-red"><FaMobileScreenButton /></span>
-                                </span>
-                                <span className="card-value color-red">
-                                    {contracts ? formatNumber(summary.lostModeDeviceCount) : '—'}
-                                </span>
-                                <span className="exec-card-footer">
-                                    <span className="stacked-stat"><span>{t('currentStatus')}</span></span>
-                                    <span className="lost-mode-badge">LostMode</span>
-                                </span>
-                            </div>
-                        </section>
-
-                        <section className="middle-dashboard-row">
-                            <div className="chart-card flow-trend-card">
-                                <div className="c-head-row">
-                                    <div className="c-title-box">
-                                        <div className="title-icon-line"><span className="mini-icon green-icon"><FaChartArea /></span><h3>{t('chartTitle')}</h3></div>
-                                        <span className="c-subtitle">{t('chartSubtitle')}</span>
-                                    </div>
-                                    <div className="chart-controls dashboard-no-print">
-                                        <div className="custom-legend">
-                                            <span className="legend-badge"><span className="legend-dot dot-green" />{t('collected')}</span>
-                                            <span className="legend-badge"><span className="legend-dot dot-blue" />{t('disbursed')}</span>
-                                            <span className="legend-badge"><span className="legend-dot dot-purple" />{t('customers')}</span>
-                                        </div>
-                                        <div className="timeframe-container" ref={popoverRef}>
-                                            <div className="timeframe-switch">
-                                                {dateFilterOptions.map((option) => (
-                                                    <button
-                                                        key={option.key}
-                                                        type="button"
-                                                        className={`btn-timeframe ${selectedTimeframe === option.key ? 'active' : ''}`}
-                                                        onClick={() => {
-                                                            if (option.key === 'custom') setCustomPopoverOpen((open) => !open);
-                                                            else {
-                                                                setCustomPopoverOpen(false);
-                                                                setSelectedTimeframe(option.key);
-                                                            }
-                                                        }}
-                                                    >
-                                                        {option.key === 'custom' && selectedTimeframe === 'custom' && customStartDate
-                                                            ? `${customStartDate.slice(5)} — ${customEndDate.slice(5)}`
-                                                            : option.label}
-                                                    </button>
-                                                ))}
-                                            </div>
-                                            {customPopoverRendered && (
-                                                <div className={`custom-date-popover ${customPopoverClosing ? 'animate-popup-out' : 'animate-popup'}`} ref={popoverRef}>
-                                                    <div className="popover-header">
-                                                        <span className="popover-title"><FaCalendarDays />{t('filterDateRange')}</span>
-                                                        <button type="button" className="btn-close-popover" onClick={() => setCustomPopoverOpen(false)} aria-label={t('cancel')}>×</button>
-                                                    </div>
-                                                    <div className="popover-shortcuts">
-                                                        {[7, 14, 30].map((days) => (
-                                                            <button key={days} type="button" onClick={() => applyDatePreset(days)}>{days} {lang === 'km' ? 'ថ្ងៃ' : 'days'}</button>
-                                                        ))}
-                                                        <button type="button" onClick={() => applyMonthPreset(selectedMonth, selectedYear)}>{t('thisMonth')}</button>
-                                                    </div>
-                                                    <div className="popover-inputs">
-                                                        <label className="date-input-group">
-                                                            <span className="input-label">{t('from')}</span>
-                                                            <CustomDatePicker
-                                                                value={customStartDate}
-                                                                onChange={(value) => { setCustomStartDate(value); setCustomDateError(''); }}
-                                                                valueFormat="iso"
-                                                                placeholder="DD-MM-YYYY"
-                                                                ariaLabel={t('from')}
-                                                                className="min-w-0 flex-1"
-                                                            />
-                                                        </label>
-                                                        <label className="date-input-group">
-                                                            <span className="input-label">{t('to')}</span>
-                                                            <CustomDatePicker
-                                                                value={customEndDate}
-                                                                onChange={(value) => { setCustomEndDate(value); setCustomDateError(''); }}
-                                                                valueFormat="iso"
-                                                                placeholder="DD-MM-YYYY"
-                                                                ariaLabel={t('to')}
-                                                                className="min-w-0 flex-1"
-                                                            />
-                                                        </label>
-                                                    </div>
-                                                    <div className="popover-shortcuts">
-                                                        <CustomSelect
-                                                            ariaLabel={t('thisMonth')}
-                                                            value={String(selectedMonth)}
-                                                            onChange={(value) => setSelectedMonth(Number(value))}
-                                                            options={monthNames.map((name, index) => ({ value: String(index + 1), label: name }))}
-                                                            className="min-w-0 flex-1"
-                                                            portal={false}
-                                                        />
-                                                        <CustomSelect
-                                                            ariaLabel="Year"
-                                                            value={String(selectedYear)}
-                                                            onChange={(value) => setSelectedYear(Number(value))}
-                                                            options={[2024, 2025, 2026, 2027, 2028].map((year) => ({ value: String(year), label: String(year) }))}
-                                                            className="min-w-0 flex-1"
-                                                            portal={false}
-                                                        />
-                                                        <button type="button" onClick={() => applyMonthPreset(selectedMonth, selectedYear)}>{t('apply')}</button>
-                                                    </div>
-                                                    {customDateError && <div className="date-popover-error">{customDateError}</div>}
-                                                    <div className="popover-actions">
-                                                        <button type="button" className="btn-popover-cancel" onClick={() => setCustomPopoverOpen(false)}>{t('cancel')}</button>
-                                                        <button type="button" className="btn-popover-apply" onClick={applyCustomRange}>{t('apply')}</button>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="line-canvas-box">
-                                    {contracts ? <LineChartCanvas points={chartPoints} t={t} /> : <div className="chart-empty">{error || t('loading')}</div>}
-                                </div>
-                            </div>
-
-                            <div className="chart-card contract-status-card">
-                                <div className="c-head-row">
-                                    <div className="c-title-box">
-                                        <div className="title-icon-line"><span className="mini-icon purple-icon"><FaFileContract /></span><h3>{t('contractStatus')}</h3></div>
-                                        <span className="c-subtitle">{t('cases')}: <strong>{formatNumber(metrics.statusCount)}</strong></span>
-                                    </div>
-                                </div>
-                                <div className="pipeline-list">
-                                    {metrics.statusGroups.map((group) => (
-                                        <PipelineItem key={group.id} label={t(group.label)} count={group.count} percent={group.percent} color={group.color} />
-                                    ))}
-                                </div>
-                                <div className="remote-lock-panel">
-                                    <div className="lock-header"><span>{t('totalScheduled')}</span><span className="lock-stat-badge">{formatMoney(summary.totalScheduled)}</span></div>
-                                    <div className="lock-ratio-bar"><div className="ratio-locked" style={{ width: `${summary.totalScheduled > 0 ? Math.min(100, summary.collected / summary.totalScheduled * 100) : 0}%` }} /><div className="ratio-unlocked" /></div>
-                                    <div className="lock-footer"><span className="lock-text locked">{t('collected')} · {formatMoney(summary.collected)}</span><span className="lock-text unlocked">{t('outstanding')} · {formatMoney(summary.outstanding)}</span></div>
-                                </div>
-                            </div>
-                        </section>
-
-                        <p className="dashboard-note">{t('note')}</p>
-                    </>
+                {error && <p role="alert" className="dashboard-alert">មិនអាចទាញយកទិន្នន័យ Dashboard បាន៖ {error}</p>}
+                {loading && (
+                    <div className="dashboard-loading-banner" role="status" aria-live="polite">
+                        <span className="loading-spinner-dot" aria-hidden="true" />
+                        <span>កំពុងទាញយក និងធ្វើបច្ចុប្បន្នភាពទិន្នន័យ Dashboard…</span>
+                    </div>
                 )}
+
+                <section className="executive-kpi-grid" aria-label="Financial overview">
+                    {cards.map((card, index) => (
+                        <MetricCard
+                            key={card.key}
+                            card={card}
+                            index={index}
+                            value={metrics.summary[card.key]}
+                            loading={loading && contracts.length === 0}
+                        />
+                    ))}
+                </section>
+
+                <div className="middle-dashboard-row">
+                    <MoneyFlowChart points={metrics.chart} granularity={metrics.granularity} animationKey={animationKey} />
+                    <StatusDonut groups={metrics.statusGroups} />
+                </div>
+
+                <div className="compare-dashboard-row">
+                    <ContractBarChart
+                        series={contractBarSeries}
+                        counts={metrics.contractCounts}
+                        onGranularityChange={setBarGranularity}
+                        animationKey={animationKey}
+                    />
+                </div>
+
+                <div className="dashboard-bottom-grid">
+                    <DeviceGauge groups={metrics.deviceGroups} />
+                    <aside className="detail-card dashboard-summary-card dashboard-enter" style={{ animationDelay: '400ms' }}>
+                        <div className="summary-card-heading">
+                            <span className="mini-icon green-icon"><FaCoins aria-hidden="true" /></span>
+                            <div>
+                                <h3>សង្ខេបលំហូរប្រាក់</h3>
+                                <p>FINANCIAL SNAPSHOT</p>
+                            </div>
+                        </div>
+
+                        <div className="snapshot-progress-box">
+                            <div className="snapshot-progress-header">
+                                <span>អត្រាប្រមូលប្រាក់ (Collection Ratio)</span>
+                                <strong>{collectionRatio}%</strong>
+                            </div>
+                            <div className="snapshot-progress-track">
+                                <div className="snapshot-progress-fill" style={{ width: `${collectionRatio}%` }} />
+                            </div>
+                        </div>
+
+                        <div className="summary-line">
+                            <span className="summary-line-label">
+                                <i className="summary-pill-icon pill-blue"><FaArrowUp aria-hidden="true" /></i>
+                                ប្រាក់ចេញសរុប
+                            </span>
+                            <strong><AnimatedNumber value={metrics.summary.principalDisbursed} /></strong>
+                        </div>
+                        <div className="summary-line">
+                            <span className="summary-line-label">
+                                <i className="summary-pill-icon pill-green"><FaArrowDown aria-hidden="true" /></i>
+                                ប្រាក់ចូលសរុប
+                            </span>
+                            <strong className="color-green"><AnimatedNumber value={metrics.summary.collected} /></strong>
+                        </div>
+                        <div className="summary-line">
+                            <span className="summary-line-label">
+                                <i className="summary-pill-icon pill-amber"><FaWallet aria-hidden="true" /></i>
+                                ប្រាក់នៅសល់សរុប
+                            </span>
+                            <strong className="color-orange"><AnimatedNumber value={metrics.summary.outstanding} /></strong>
+                        </div>
+                        <div className="summary-line">
+                            <span className="summary-line-label">
+                                <i className="summary-pill-icon pill-purple"><FaUsers aria-hidden="true" /></i>
+                                កិច្ចសន្យាក្នុងរយៈពេល
+                            </span>
+                            <strong><AnimatedNumber value={metrics.contractCounts.total} numeric /></strong>
+                        </div>
+                        <p className="dashboard-note">Outstanding និង Lost Mode គិតតាមស្ថានភាពបច្ចុប្បន្ន។</p>
+                    </aside>
+                </div>
             </div>
         </main>
     );
-};
+}
 
 export default Dashboard;

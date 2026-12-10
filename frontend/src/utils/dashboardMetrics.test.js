@@ -1,0 +1,264 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildContractBarSeries, buildDashboardMetrics } from './dashboardMetrics.js';
+
+const contracts = [
+    {
+        _id: 'activated-contract',
+        status: 'activated',
+        deviceStatus: 'Enroled',
+        createdAt: '2026-03-01T00:00:00.000Z',
+        dailyPenaltyAmount: 1,
+        data: { customerId: 'CUS-001', deviceModel: 'Phone', lostMode: 'LostMode' },
+        paymentSchedule: {
+            finalizedAt: '2026-03-01T00:00:00.000Z',
+            totalPrincipal: 200,
+            rows: [
+                {
+                    month: 1,
+                    dueDate: '2026-03-01',
+                    principal: 100,
+                    interest: 10,
+                    customerPaid: 115,
+                    penaltyDays: 3,
+                    payments: [
+                        { status: 'Paid', date: '2026-03-02', paymentAmount: 115, penaltyAmount: 5 },
+                        {
+                            status: 'Paid',
+                            kind: 'penalty',
+                            paymentType: 'Non-Compliance-1',
+                            date: '2026-03-03',
+                            paymentAmount: 7,
+                        },
+                    ],
+                },
+                {
+                    month: 2,
+                    dueDate: '2026-05-01',
+                    principal: 100,
+                    interest: 10,
+                    customerPaid: 0,
+                    penaltyDays: 0,
+                    payments: [],
+                },
+            ],
+        },
+    },
+    {
+        _id: 'redeemed-contract',
+        status: 'redeemed',
+        deviceStatus: 'Unenrole',
+        createdAt: '2026-02-01T00:00:00.000Z',
+        data: { customerId: 'CUS-002' },
+        paymentSchedule: {
+            finalizedAt: '2026-02-01T00:00:00.000Z',
+            totalPrincipal: 50,
+            rows: [{
+                month: 1,
+                dueDate: '2026-02-01',
+                principal: 50,
+                interest: 5,
+                customerPaid: 55,
+                payments: [{
+                    status: 'Paid',
+                    kind: 'payoff',
+                    date: '2026-02-02',
+                    paymentAmount: 55,
+                    allocations: [{ month: 1, amount: 55 }],
+                }],
+            }],
+        },
+        redemption: { type: 'Redeem', redeemedAt: '2026-02-03T00:00:00.000Z' },
+    },
+    {
+        _id: 'renewed-contract',
+        status: 'redeemed',
+        deviceStatus: 'Pending Unenrole',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        data: { customerId: 'CUS-003' },
+        paymentSchedule: { finalizedAt: '2026-01-01T00:00:00.000Z', totalPrincipal: 100, rows: [] },
+        redemption: { type: 'Renew', redeemedAt: '2026-01-02T00:00:00.000Z' },
+    },
+    {
+        _id: 'renew-follow-up',
+        status: 'activated',
+        createdAt: '2026-03-10T00:00:00.000Z',
+        data: { customerId: 'CUS-003' },
+        paymentSchedule: { finalizedAt: '2026-03-10T00:00:00.000Z', totalPrincipal: 25, rows: [] },
+    },
+];
+
+test('builds all-time financial, customer, status, device, and loss metrics', () => {
+    const metrics = buildDashboardMetrics(contracts, { isAll: true }, '2026-06-01');
+
+    assert.deepEqual(metrics.summary, {
+        principal: 375,
+        principalDisbursed: 375,
+        customerCount: 3,
+        principalCollected: 150,
+        interestCollected: 15,
+        latePenaltyCollected: 5,
+        nonCompliancePenaltyCollected: 7,
+        principalOutstanding: 100,
+        interestOutstanding: 10,
+        penaltyOutstanding: 31,
+        lostModeDeviceCount: 1,
+        collected: 177,
+        collectedPenalty: 12,
+        outstanding: 141,
+        interest: 15,
+        contractCount: 4,
+        paymentCount: 3,
+    });
+    assert.deepEqual(metrics.statusGroups.map(({ label, count }) => [label, count]), [
+        ['New', 2],
+        ['Redeem', 1],
+        ['Renew', 1],
+    ]);
+    assert.deepEqual(metrics.deviceGroups.map(({ label, count }) => [label, count]), [
+        ['Enroled', 1],
+        ['Unenrole', 1],
+        ['Pending Unenrole', 1],
+    ]);
+    assert.deepEqual(metrics.contractCounts, { total: 4, renewed: 2, new: 2 });
+});
+
+test('filters disbursement and payment totals to an inclusive custom date range', () => {
+    const metrics = buildDashboardMetrics(contracts, {
+        isAll: false,
+        start: '2026-03-01',
+        end: '2026-03-03',
+    }, '2026-06-01');
+
+    assert.equal(metrics.summary.principalDisbursed, 200);
+    assert.equal(metrics.summary.customerCount, 1);
+    assert.equal(metrics.summary.principalCollected, 100);
+    assert.equal(metrics.summary.interestCollected, 10);
+    assert.equal(metrics.summary.latePenaltyCollected, 5);
+    assert.equal(metrics.summary.nonCompliancePenaltyCollected, 7);
+    assert.equal(metrics.summary.principalOutstanding, 100);
+    assert.equal(metrics.summary.interestOutstanding, 10);
+    assert.equal(metrics.summary.penaltyOutstanding, 31);
+    assert.equal(metrics.statusGroups.find(({ id }) => id === 'activated').count, 1);
+});
+
+test('counts one customer across contracts with different Customer IDs but a shared phone', () => {
+    const sameCustomerContracts = [
+        {
+            _id: 'loan-one',
+            status: 'redeemed',
+            data: { customerId: 'CUS-001', phones: ['012345678'] },
+            paymentSchedule: { finalizedAt: '2026-01-01', totalPrincipal: 100, rows: [] },
+        },
+        {
+            _id: 'loan-two',
+            status: 'activated',
+            data: { customerId: 'CUS-002', phones: ['012 345 678'] },
+            paymentSchedule: { finalizedAt: '2026-02-01', totalPrincipal: 100, rows: [] },
+        },
+    ];
+
+    assert.equal(
+        buildDashboardMetrics(sameCustomerContracts, { isAll: true }, '2026-06-01').summary.customerCount,
+        1,
+    );
+});
+
+test('builds comparative monthly, yearly, and daily contract bar series across filtered ranges', () => {
+    const monthlyAll = buildContractBarSeries(contracts, { isAll: true }, 'auto', '2026-06-01');
+    assert.equal(monthlyAll.granularity, 'month');
+    assert.equal(monthlyAll.points.length, 12);
+    assert.deepEqual(monthlyAll.points.slice(0, 4), [
+        { date: '2026-01', total: 1, new: 0, renewed: 1 },
+        { date: '2026-02', total: 1, new: 1, renewed: 0 },
+        { date: '2026-03', total: 2, new: 1, renewed: 1 },
+        { date: '2026-04', total: 0, new: 0, renewed: 0 },
+    ]);
+    assert.equal(monthlyAll.points[11].date, '2026-12');
+
+    const customMonthly = buildContractBarSeries(
+        contracts,
+        { isAll: false, start: '2026-01-01', end: '2026-03-31' },
+        'month',
+        '2026-06-01',
+    );
+    assert.equal(customMonthly.granularity, 'month');
+    assert.deepEqual(customMonthly.points, [
+        { date: '2026-01', total: 1, new: 0, renewed: 1 },
+        { date: '2026-02', total: 1, new: 1, renewed: 0 },
+        { date: '2026-03', total: 2, new: 1, renewed: 1 },
+    ]);
+
+    const yearly = buildContractBarSeries(contracts, { isAll: true }, 'year', '2026-06-01');
+    assert.equal(yearly.granularity, 'year');
+    assert.deepEqual(yearly.points, [
+        { date: '2026', total: 4, new: 2, renewed: 2 },
+    ]);
+
+    const daily = buildContractBarSeries(
+        contracts,
+        { isAll: false, start: '2026-03-01', end: '2026-03-03' },
+        'auto',
+        '2026-06-01',
+    );
+    assert.equal(daily.granularity, 'day');
+    assert.deepEqual(daily.points, [
+        { date: '2026-03-01', total: 1, new: 1, renewed: 0 },
+        { date: '2026-03-02', total: 0, new: 0, renewed: 0 },
+        { date: '2026-03-03', total: 0, new: 0, renewed: 0 },
+    ]);
+});
+
+test('includes disbursed pending_schedule contracts and DD-MM-YYYY disbursement/payment dates', () => {
+    const sampleContracts = [
+        {
+            _id: 'pending-schedule-dec',
+            status: 'pending_schedule',
+            accountingStatus: 'Disbursed',
+            data: { customerId: 'CUS-010' },
+            disbursement: {
+                amount: 450,
+                date: '05-12-2026',
+                dvReceipt: 'DV-0010',
+            },
+        },
+        {
+            _id: 'activated-dec-dayfirst',
+            status: 'activated',
+            data: { customerId: 'CUS-011' },
+            disbursement: {
+                amount: 300,
+                date: '08-12-2026',
+                dvReceipt: 'DV-0011',
+            },
+            paymentSchedule: {
+                finalizedAt: '2026-12-09T00:00:00.000Z',
+                totalPrincipal: 300,
+                rows: [
+                    {
+                        month: 1,
+                        dueDate: '08-01-2027',
+                        principal: 100,
+                        interest: 15,
+                        customerPaid: 115,
+                        payments: [
+                            { status: 'Paid', date: '10-12-2026', paymentAmount: 115 },
+                        ],
+                    },
+                ],
+            },
+        },
+    ];
+
+    const decMetrics = buildDashboardMetrics(
+        sampleContracts,
+        { isAll: false, start: '2026-12-01', end: '2026-12-31' },
+        '2026-12-10',
+    );
+
+    assert.equal(decMetrics.summary.principalDisbursed, 750);
+    assert.equal(decMetrics.summary.customerCount, 2);
+    assert.equal(decMetrics.summary.principalCollected, 100);
+    assert.equal(decMetrics.summary.interestCollected, 15);
+    assert.equal(decMetrics.contractCounts.total, 2);
+});

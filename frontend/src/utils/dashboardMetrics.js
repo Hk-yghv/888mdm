@@ -1,3 +1,5 @@
+import { getRenewedContractIds, isRenewalMarkedContract } from './contractRenewalUtils.js';
+
 const DAY_MS = 86400000;
 
 export function getCambodiaDate(value = new Date()) {
@@ -15,8 +17,20 @@ export function getDateOnly(value) {
     if (value instanceof Date && Number.isFinite(value.getTime())) return getCambodiaDate(value);
     if (typeof value !== 'string' || !value.trim()) return '';
     const text = value.trim();
-    const match = text.match(/^(\d{4}-\d{2}-\d{2})$/);
-    if (match) return match[1];
+    const isoMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:\s|$)/);
+    if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+    const dayFirstMatch = text.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:\s|$)/);
+    if (dayFirstMatch) {
+        const [, dayText, monthText, yearText] = dayFirstMatch;
+        const day = Number(dayText);
+        const month = Number(monthText);
+        const year = Number(yearText);
+        const utc = new Date(Date.UTC(year, month - 1, day));
+        if (utc.getUTCFullYear() === year && utc.getUTCMonth() === month - 1 && utc.getUTCDate() === day) {
+            return `${yearText}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        }
+        return '';
+    }
     const parsed = new Date(text);
     return Number.isFinite(parsed.getTime()) ? getCambodiaDate(parsed) : '';
 }
@@ -43,232 +57,330 @@ export function isDateInRange(value, range) {
 }
 
 const amount = (value) => {
-    const parsed = Number(value);
+    const parsed = Number(typeof value === 'string' ? value.replace(/[$,\s]/g, '') : value);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
 
 const roundMoney = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 
-function getPaymentBreakdown(payment, currentRow, scheduleRows) {
-    if (payment.kind === 'penalty') {
-        return { principal: 0, interest: 0 };
-    }
+const normalizeIdentity = (value) => String(value || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 
-    if (payment.kind === 'payoff') {
-        const allocations = Array.isArray(payment.allocations) ? payment.allocations : [];
-        if (allocations.length) {
-            let principalTotal = 0;
-            let interestTotal = 0;
-            allocations.forEach((allocation) => {
-                const targetMonth = Number(allocation.month);
-                const targetRow = scheduleRows.find((r, idx) => Number(r.month || idx + 1) === targetMonth);
-                if (!targetRow) return;
-                const rowPrincipal = amount(targetRow.principal);
-                const rowInterest = amount(targetRow.interest);
-                const rowBaseDue = rowPrincipal + rowInterest;
-                const allocated = amount(allocation.amount);
-                if (rowBaseDue <= 0) return;
-                const ratio = Math.min(allocated, rowBaseDue) / rowBaseDue;
-                principalTotal += rowPrincipal * ratio;
-                interestTotal += rowInterest * ratio;
-            });
-            return {
-                principal: roundMoney(principalTotal),
-                interest: roundMoney(interestTotal),
-            };
-        }
-    }
-
-    const rowPrincipal = amount(currentRow.principal);
-    const rowInterest = amount(currentRow.interest);
-    const rowBaseDue = rowPrincipal + rowInterest;
-    if (rowBaseDue <= 0) return { principal: 0, interest: 0 };
-
-    const paymentTotal = amount(payment.paymentAmount);
-    const paymentPenalty = amount(payment.penaltyAmount);
-    const basePaid = Math.max(0, Math.min(paymentTotal - paymentPenalty, rowBaseDue));
-    const ratio = basePaid / rowBaseDue;
-    return {
-        principal: roundMoney(rowPrincipal * ratio),
-        interest: roundMoney(rowInterest * ratio),
-    };
-}
-
-function makeContractSummary(contract) {
-    const schedule = contract.paymentSchedule;
+function getCustomerKey(contract) {
     const data = contract.data || {};
-    const principal = amount(schedule.totalPrincipal ?? schedule.amount);
-    const rows = Array.isArray(schedule.rows) ? schedule.rows : [];
+    const idNumber = normalizeIdentity(data.idNumber).replace(/[\s-]/g, '');
+    if (idNumber) return `identity:${idNumber}`;
+    const phones = (Array.isArray(data.phones) ? data.phones : [data.phones])
+        .map((item) => String(item || '').replace(/\D/g, ''))
+        .filter(Boolean)
+        .sort();
+    if (phones.length) return `phone:${phones.join('|')}`;
+    const customerId = normalizeIdentity(data.customerId);
+    if (customerId) return `customer:${customerId}`;
+    const name = normalizeIdentity(data.nameEn || data.nameKh);
+    return name ? `name:${name}` : `contract:${contract._id || contract.id || ''}`;
+}
+
+const isConfirmedPayment = (payment) => payment?.status === 'Paid' || payment?.status === 'Paid off';
+
+function hasDisbursedRecord(contract) {
+    if (!contract || contract.status === 'cancelled') return false;
+    if (contract.paymentSchedule?.finalizedAt) return true;
+    const disbursement = contract.disbursement;
+    if (!disbursement) return false;
+    return amount(disbursement.amount) > 0
+        || Boolean(disbursement.dvReceipt)
+        || contract.accountingStatus === 'Disbursed';
+}
+
+function getDisbursementDate(contract) {
+    return getDateOnly(
+        contract?.disbursement?.date
+        || contract?.disbursement?.recordedAt
+        || contract?.paymentSchedule?.finalizedAt,
+    );
+}
+
+function getDisbursementAmount(contract) {
+    return amount(
+        contract?.paymentSchedule?.totalPrincipal
+        ?? contract?.paymentSchedule?.amount
+        ?? contract?.disbursement?.amount
+        ?? contract?.data?.pawnPrice,
+    );
+}
+
+function getStatusEventDate(contract) {
+    if (contract.status === 'activated') return getDisbursementDate(contract);
+    return getDateOnly(
+        contract.redemption?.redeemedAt
+        || contract.redemption?.requestedAt
+        || contract.createdAt,
+    );
+}
+
+function getAllocationBreakdown(payment, allocation, scheduleRows) {
+    const targetMonth = Number(allocation.month);
+    const row = scheduleRows.find((scheduleRow, index) => (
+        Number(scheduleRow.month || index + 1) === targetMonth
+    ));
+    if (!row) return { principal: 0, interest: 0, latePenalty: 0 };
+
+    const principal = amount(row.principal);
+    const interest = amount(row.interest);
+    const baseDue = principal + interest;
+    const allocatedAmount = amount(allocation.amount);
+    const customerPaid = amount(row.customerPaid);
+    const paidBeforePayoff = ['Paid', 'Paid off'].includes(payment.status)
+        ? Math.max(0, customerPaid - allocatedAmount)
+        : customerPaid;
+    const outstandingBase = Math.max(0, baseDue - paidBeforePayoff);
+    const allocatedBase = Math.min(outstandingBase, allocatedAmount);
+    const ratio = baseDue > 0 ? allocatedBase / baseDue : 0;
     return {
-        id: String(contract._id || contract.id || ''),
-        contractNumber: contract.contractNumber || data.customerId || '—',
-        customerId: data.customerId || '',
-        customerNameEn: data.nameEn || '',
-        customerNameKh: data.nameKh || '',
-        brand: data.brand || '',
-        subBrand: data.subBrand || '',
-        finalizedAt: getDateOnly(schedule.finalizedAt),
-        principal,
-        interest: amount(schedule.totalInterest),
-        totalPayment: amount(schedule.totalPayment) || principal + amount(schedule.totalInterest),
-        scheduleRows: rows,
-        dailyPenaltyAmount: amount(contract.dailyPenaltyAmount ?? 1)
+        principal: principal * ratio,
+        interest: interest * ratio,
+        latePenalty: Math.max(0, allocatedAmount - allocatedBase),
     };
 }
 
-export function buildDashboardMetrics(contracts, range, today) {
+function getPaymentBreakdown(payment, currentRow, scheduleRows) {
+    const isNonCompliance = payment.kind === 'penalty'
+        || /^non-compliance(?:-|$)/i.test(String(payment.paymentType || ''));
+    if (isNonCompliance) return { principal: 0, interest: 0, latePenalty: 0 };
+
+    if (payment.kind === 'payoff' && Array.isArray(payment.allocations) && payment.allocations.length) {
+        return payment.allocations.reduce((totals, allocation) => {
+            const breakdown = getAllocationBreakdown(payment, allocation, scheduleRows);
+            totals.principal += breakdown.principal;
+            totals.interest += breakdown.interest;
+            totals.latePenalty += breakdown.latePenalty;
+            return totals;
+        }, { principal: 0, interest: 0, latePenalty: 0 });
+    }
+
+    const principal = amount(currentRow.principal);
+    const interest = amount(currentRow.interest);
+    const baseDue = principal + interest;
+    if (baseDue <= 0) return { principal: 0, interest: 0, latePenalty: 0 };
+
+    const latePenalty = amount(payment.penaltyAmount);
+    const basePaid = Math.max(0, Math.min(amount(payment.paymentAmount) - latePenalty, baseDue));
+    const ratio = basePaid / baseDue;
+    return {
+        principal: principal * ratio,
+        interest: interest * ratio,
+        latePenalty,
+    };
+}
+
+function getUniqueCount(contracts) {
+    return new Set(contracts.map(getCustomerKey)).size;
+}
+
+export function buildDashboardMetrics(contracts, range, today = getCambodiaDate()) {
     const allContracts = Array.isArray(contracts) ? contracts : [];
-    const lostModeDeviceCount = allContracts.filter((contract) => {
-        const data = contract.data || {};
-        return Boolean(data.deviceModel || data.serialNumber)
-            && ['LostMode', 'Lost Mode'].includes(data.lostMode);
-    }).length;
-    const finalized = allContracts
-        .filter((contract) => contract.paymentSchedule?.finalizedAt)
-        .map((contract) => ({ ...makeContractSummary(contract), source: contract }));
-    const disbursedContracts = finalized.filter((contract) => isDateInRange(contract.finalizedAt, range));
+    const finalizedContracts = allContracts.filter((contract) => contract.paymentSchedule?.finalizedAt);
+    const allDisbursedPool = allContracts.filter(hasDisbursedRecord);
+    const renewedContractIds = getRenewedContractIds(allDisbursedPool, () => true);
+    const disbursedContracts = allDisbursedPool.filter((contract) => (
+        isDateInRange(getDisbursementDate(contract), range)
+    ));
     const dueRows = [];
     const paidPayments = [];
 
-    finalized.forEach((contract) => {
-        const dailyPenalty = contract.dailyPenaltyAmount;
+    finalizedContracts.forEach((contract) => {
+        const scheduleRows = Array.isArray(contract.paymentSchedule.rows)
+            ? contract.paymentSchedule.rows
+            : [];
+        const dailyPenalty = amount(contract.dailyPenaltyAmount ?? 1);
+        const allPayments = scheduleRows.flatMap((row, rowIndex) => (
+            (Array.isArray(row.payments) ? row.payments : [])
+                .filter(isConfirmedPayment)
+                .map((payment, paymentIndex) => ({
+                    payment,
+                    row,
+                    rowIndex,
+                    paymentIndex,
+                }))
+        ));
         const payoffCoveredMonths = new Set();
-        let hasConfirmedPayoffWithoutAllocations = false;
-        contract.scheduleRows.forEach((scheduleRow) => {
-            (Array.isArray(scheduleRow.payments) ? scheduleRow.payments : []).forEach((payment) => {
-                if (payment.kind === 'payoff' && payment.status === 'Paid') {
-                    if (Array.isArray(payment.allocations) && payment.allocations.length) {
-                        payment.allocations.forEach((allocation) => {
-                            payoffCoveredMonths.add(Number(allocation.month));
-                        });
-                    } else {
-                        hasConfirmedPayoffWithoutAllocations = true;
-                    }
-                }
-            });
+        allPayments.forEach(({ payment }) => {
+            if (payment.kind === 'payoff' && Array.isArray(payment.allocations)) {
+                payment.allocations.forEach((allocation) => payoffCoveredMonths.add(Number(allocation.month)));
+            }
         });
 
-        contract.scheduleRows.forEach((row, rowIndex) => {
+        scheduleRows.forEach((row, rowIndex) => {
+            const month = Number(row.month || rowIndex + 1);
             const principal = amount(row.principal);
             const interest = amount(row.interest);
             const baseDue = principal + interest;
-            const customerPaid = amount(row.customerPaid);
             const dueDate = getDateOnly(row.dueDate);
             const dueDay = dateNumber(dueDate);
             const todayDay = dateNumber(today);
-            const lateDays = customerPaid < baseDue && dueDay !== null && todayDay !== null
+            const rowPayments = allPayments.filter(({ row: paymentRow, payment }) => {
+                if (payment.kind === 'payoff') {
+                    return (payment.allocations || []).some((allocation) => Number(allocation.month) === month);
+                }
+                return paymentRow === row;
+            });
+            const paidLatePenalty = rowPayments.reduce((total, item) => {
+                const { payment } = item;
+                if (payment.kind === 'payoff') {
+                    const allocation = (payment.allocations || []).find((entry) => Number(entry.month) === month);
+                    return total + (allocation
+                        ? getAllocationBreakdown(payment, allocation, scheduleRows).latePenalty
+                        : 0);
+                }
+                return total + amount(payment.penaltyAmount);
+            }, 0);
+            const customerPaid = amount(row.customerPaid);
+            const paidBase = Math.min(baseDue, Math.max(0, customerPaid - paidLatePenalty));
+            const paidRatio = baseDue > 0 ? paidBase / baseDue : 0;
+            const unpaidBase = Math.max(0, baseDue - paidBase);
+            const lateDays = unpaidBase > 0 && dueDay !== null && todayDay !== null
                 ? Math.max(0, todayDay - dueDay)
                 : 0;
-            const penaltyDays = customerPaid < baseDue
-                ? Math.max(amount(row.penaltyDays), lateDays - amount(row.penaltyWaivedDays))
-                : 0;
-            const penalty = penaltyDays * dailyPenalty;
-            const totalDue = baseDue + penalty;
-            const remaining = Math.max(0, totalDue - customerPaid);
-            const paidBase = Math.min(customerPaid, baseDue);
-            const paidInterest = baseDue > 0 ? interest * paidBase / baseDue : 0;
-            const rowRecord = {
-                id: `${contract.id}-${row.month || rowIndex + 1}`,
-                contractId: contract.id,
-                contractNumber: contract.contractNumber,
-                customerId: contract.customerId,
-                customerNameEn: contract.customerNameEn,
-                customerNameKh: contract.customerNameKh,
-                brand: contract.brand,
-                subBrand: contract.subBrand,
-                dueDate,
-                principal,
-                interest,
-                penalty,
-                totalDue,
-                paid: customerPaid,
-                remaining,
-                paidInterest,
-                status: remaining <= 0.005 ? 'paid' : lateDays > 0 ? 'overdue' : 'due'
-            };
-            if (isDateInRange(dueDate, range)) dueRows.push(rowRecord);
+            const waivedDays = amount(row.penaltyWaivedDays);
+            const penaltyDays = Math.max(
+                amount(row.penaltyDays),
+                Math.max(0, lateDays - waivedDays),
+            );
+            const penaltyDue = penaltyDays * dailyPenalty;
+            const penaltyOutstanding = Math.max(0, penaltyDue - paidLatePenalty);
+            dueRows.push({
+                principalOutstanding: principal * (1 - paidRatio),
+                interestOutstanding: interest * (1 - paidRatio),
+                penaltyOutstanding,
+            });
 
-            const payments = Array.isArray(row.payments) ? row.payments : [];
-            const confirmedPayments = payments.filter((payment) => payment.status === 'Paid');
-            confirmedPayments.forEach((payment, paymentIndex) => {
-                const paymentDate = getDateOnly(payment.date || payment.paidDate || payment.checkedAt);
+            const payments = (Array.isArray(row.payments) ? row.payments : [])
+                .filter(isConfirmedPayment);
+            payments.forEach((payment, paymentIndex) => {
+                const paymentDate = getDateOnly(
+                    payment.checkedDate || payment.date || payment.paidDate || payment.checkedAt || payment.recordedAt,
+                );
                 if (!isDateInRange(paymentDate, range)) return;
-                const breakdown = getPaymentBreakdown(payment, row, contract.scheduleRows);
+                const breakdown = getPaymentBreakdown(payment, row, scheduleRows);
+                const isNonCompliance = payment.kind === 'penalty'
+                    || /^non-compliance(?:-|$)/i.test(String(payment.paymentType || ''));
                 paidPayments.push({
-                    id: `${rowRecord.id}-payment-${payment.paymentId || paymentIndex}`,
-                    contractId: contract.id,
-                    contractNumber: contract.contractNumber,
-                    customerId: contract.customerId,
-                    customerNameEn: contract.customerNameEn,
-                    customerNameKh: contract.customerNameKh,
-                    brand: contract.brand,
-                    subBrand: contract.subBrand,
                     date: paymentDate,
+                    amount: amount(payment.paymentAmount),
                     principal: breakdown.principal,
                     interest: breakdown.interest,
-                    amount: amount(payment.paymentAmount),
-                    penalty: payment.kind === 'penalty' ? amount(payment.paymentAmount) : amount(payment.penaltyAmount),
-                    kind: payment.kind || 'installment'
+                    latePenalty: breakdown.latePenalty,
+                    nonCompliancePenalty: isNonCompliance ? amount(payment.paymentAmount) : 0,
+                    kind: payment.kind || 'installment',
+                    key: `${contract._id || contract.id}-${month}-${payment.paymentId || paymentIndex}`,
                 });
             });
 
-            const monthNumber = Number(row.month || rowIndex + 1);
-            const isCoveredByPayoff = payoffCoveredMonths.has(monthNumber) || hasConfirmedPayoffWithoutAllocations;
-            if (payments.length === 0 && customerPaid > 0 && !isCoveredByPayoff) {
+            const hasPaymentRecord = (Array.isArray(row.payments) ? row.payments : []).length > 0;
+            if (!hasPaymentRecord && customerPaid > 0 && !payoffCoveredMonths.has(month)) {
                 const paymentDate = getDateOnly(row.paidDate || dueDate);
                 if (isDateInRange(paymentDate, range)) {
-                    const legacyBasePaid = Math.min(customerPaid, baseDue);
-                    const legacyRatio = baseDue > 0 ? legacyBasePaid / baseDue : 0;
                     paidPayments.push({
-                        id: `${rowRecord.id}-legacy-payment`,
-                        contractId: contract.id,
-                        contractNumber: contract.contractNumber,
-                        customerId: contract.customerId,
-                        customerNameEn: contract.customerNameEn,
-                        customerNameKh: contract.customerNameKh,
-                        brand: contract.brand,
-                        subBrand: contract.subBrand,
                         date: paymentDate,
-                        principal: roundMoney(principal * legacyRatio),
-                        interest: roundMoney(interest * legacyRatio),
                         amount: customerPaid,
-                        penalty: 0,
-                        kind: 'installment'
+                        principal: principal * paidRatio,
+                        interest: interest * paidRatio,
+                        latePenalty: 0,
+                        nonCompliancePenalty: 0,
+                        kind: 'installment',
+                        key: `${contract._id || contract.id}-${month}-legacy`,
                     });
                 }
             }
         });
     });
 
-    const principalDetails = disbursedContracts.map(({ source, scheduleRows, dailyPenaltyAmount, ...record }) => record);
-    const scheduledPrincipal = dueRows.reduce((total, row) => total + row.principal, 0);
-    const scheduledInterest = dueRows.reduce((total, row) => total + row.interest, 0);
-    const scheduledPenalty = dueRows.reduce((total, row) => total + row.penalty, 0);
-    const collected = paidPayments.reduce((total, payment) => total + payment.amount, 0);
-    const collectedPenalty = paidPayments.reduce((total, payment) => total + payment.penalty, 0);
-    const outstanding = dueRows.reduce((total, row) => total + row.remaining, 0);
-    const interestCollected = dueRows.reduce((total, row) => total + row.paidInterest, 0);
-    const interestOutstanding = dueRows.reduce((total, row) => total + Math.max(0, row.interest - row.paidInterest), 0);
+    const collectedPrincipal = roundMoney(paidPayments.reduce((total, payment) => total + payment.principal, 0));
+    const collectedInterest = roundMoney(paidPayments.reduce((total, payment) => total + payment.interest, 0));
+    const collectedLatePenalty = roundMoney(paidPayments.reduce((total, payment) => total + payment.latePenalty, 0));
+    const collectedNonCompliancePenalty = roundMoney(
+        paidPayments.reduce((total, payment) => total + payment.nonCompliancePenalty, 0),
+    );
+    const totalCollected = roundMoney(paidPayments.reduce((total, payment) => total + payment.amount, 0));
+    const principalOutstanding = roundMoney(
+        dueRows.reduce((total, row) => total + row.principalOutstanding, 0),
+    );
+    const interestOutstanding = roundMoney(
+        dueRows.reduce((total, row) => total + row.interestOutstanding, 0),
+    );
+    const penaltyOutstanding = roundMoney(
+        dueRows.reduce((total, row) => total + row.penaltyOutstanding, 0),
+    );
+    const principalDisbursed = roundMoney(disbursedContracts.reduce((total, contract) => (
+        total + getDisbursementAmount(contract)
+    ), 0));
+    const lostModeDeviceCount = allContracts.filter((contract) => {
+        const data = contract.data || {};
+        return Boolean(data.deviceModel || data.serialNumber || data.imei)
+            && ['LostMode', 'Lost Mode'].includes(data.lostMode);
+    }).length;
 
-    const statusContracts = allContracts.filter((contract) => isDateInRange(contract.createdAt, range));
+    const activatedStatus = new Set(['activated']);
+    const redeemedStatuses = new Set(['pending_redeem', 'pending_unenrole', 'redeemed']);
+    const statusContracts = allContracts.filter((contract) => (
+        isDateInRange(getStatusEventDate(contract), range)
+    ));
     const statusGroups = [
-        { id: 'active', label: 'activated', statuses: ['activated'], color: 'green' },
-        { id: 'application', label: 'application', statuses: ['applicant'], color: 'blue' },
-        { id: 'approval', label: 'approval', statuses: ['ceo_pending', 'ceo_approved', 'device_enroled'], color: 'cyan' },
-        { id: 'schedule', label: 'schedule', statuses: ['pending_schedule'], color: 'purple' },
-        { id: 'redeemed', label: 'redeemed', statuses: ['pending_redeem', 'pending_unenrole', 'redeemed'], color: 'green' },
-        { id: 'closed', label: 'closed', statuses: ['terminated', 'rejected', 'cancelled', 'failed_enrole'], color: 'red' }
-    ].map((group) => {
-        const count = statusContracts.filter((contract) => group.statuses.includes(contract.status)).length;
-        return { ...group, count, percent: statusContracts.length ? count / statusContracts.length * 100 : 0 };
-    });
+        {
+            id: 'activated',
+            label: 'New',
+            color: '#10b981',
+            count: statusContracts.filter((contract) => activatedStatus.has(contract.status)).length,
+        },
+        {
+            id: 'redeem',
+            label: 'Redeem',
+            color: '#3b82f6',
+            count: statusContracts.filter((contract) => (
+                redeemedStatuses.has(contract.status) && !isRenewalMarkedContract(contract)
+            )).length,
+        },
+        {
+            id: 'renew',
+            label: 'Renew',
+            color: '#8b5cf6',
+            count: statusContracts.filter((contract) => (
+                redeemedStatuses.has(contract.status) && isRenewalMarkedContract(contract)
+            )).length,
+        },
+    ].map((group) => ({
+        ...group,
+        percent: statusContracts.length ? group.count / statusContracts.length * 100 : 0,
+    }));
+
+    const deviceGroups = [
+        { id: 'enroled', label: 'Enroled', color: '#10b981' },
+        { id: 'unenrole', label: 'Unenrole', color: '#f59e0b' },
+        { id: 'pending', label: 'Pending Unenrole', color: '#3b82f6' },
+    ].map((group) => ({
+        ...group,
+        count: allContracts.filter((contract) => (
+            String(contract.deviceStatus || '').trim().toLowerCase() === group.label.toLowerCase()
+        )).length,
+    }));
+
+    const renewedContractCount = disbursedContracts.filter((contract) => (
+        renewedContractIds.has(String(contract._id || contract.id))
+    )).length;
+    const contractCounts = {
+        total: disbursedContracts.length,
+        renewed: renewedContractCount,
+        new: disbursedContracts.length - renewedContractCount,
+    };
 
     const paidDates = paidPayments.map((payment) => payment.date).filter(Boolean);
-    const eventDates = [...disbursedContracts.map((contract) => contract.finalizedAt), ...paidDates].filter(Boolean).sort();
-    const chartStart = range.isAll ? eventDates[0] : range.start;
-    const chartEnd = range.isAll ? (eventDates[eventDates.length - 1] || today) : range.end;
+    const eventDates = [...disbursedContracts.map(getDisbursementDate), ...paidDates]
+        .filter(Boolean)
+        .sort();
+    const chartStart = range?.isAll ? eventDates[0] : range?.start;
+    const chartEnd = range?.isAll ? (eventDates[eventDates.length - 1] || today) : range?.end;
     const spanDays = chartStart && chartEnd ? (dateNumber(chartEnd) - dateNumber(chartStart) + 1) : 0;
-    const granularity = range.isAll || spanDays > 180 ? 'month' : 'day';
+    const granularity = range?.isAll || spanDays > 180 ? 'month' : 'day';
     const chart = [];
 
     if (chartStart && chartEnd && spanDays > 0) {
@@ -276,25 +388,23 @@ export function buildDashboardMetrics(contracts, range, today) {
             let cursor = `${chartStart.slice(0, 7)}-01`;
             const lastMonth = chartEnd.slice(0, 7);
             while (cursor.slice(0, 7) <= lastMonth) {
-                chart.push({ date: cursor.slice(0, 7), disbursed: 0, collected: 0, customers: 0 });
+                chart.push({ date: cursor.slice(0, 7), disbursed: 0, collected: 0 });
                 const [year, month] = cursor.slice(0, 7).split('-').map(Number);
                 cursor = addDays(cursor, new Date(Date.UTC(year, month, 0)).getUTCDate());
             }
         } else {
             for (let cursor = chartStart; cursor <= chartEnd; cursor = addDays(cursor, 1)) {
-                chart.push({ date: cursor, disbursed: 0, collected: 0, customers: 0 });
+                chart.push({ date: cursor, disbursed: 0, collected: 0 });
             }
         }
     }
 
     const chartByDate = new Map(chart.map((point) => [point.date, point]));
     disbursedContracts.forEach((contract) => {
-        const key = granularity === 'month' ? contract.finalizedAt.slice(0, 7) : contract.finalizedAt;
+        const disbursedDate = getDisbursementDate(contract);
+        const key = granularity === 'month' ? disbursedDate.slice(0, 7) : disbursedDate;
         const point = chartByDate.get(key);
-        if (point) {
-            point.disbursed += contract.principal;
-            point.customers += 1;
-        }
+        if (point) point.disbursed += getDisbursementAmount(contract);
     });
     paidPayments.forEach((payment) => {
         const key = granularity === 'month' ? payment.date.slice(0, 7) : payment.date;
@@ -302,33 +412,125 @@ export function buildDashboardMetrics(contracts, range, today) {
         if (point) point.collected += payment.amount;
     });
 
+    const summary = {
+        principal: principalDisbursed,
+        principalDisbursed,
+        customerCount: getUniqueCount(disbursedContracts),
+        principalCollected: collectedPrincipal,
+        interestCollected: collectedInterest,
+        latePenaltyCollected: collectedLatePenalty,
+        nonCompliancePenaltyCollected: collectedNonCompliancePenalty,
+        principalOutstanding,
+        interestOutstanding,
+        penaltyOutstanding,
+        lostModeDeviceCount,
+        collected: totalCollected,
+        collectedPenalty: roundMoney(collectedLatePenalty + collectedNonCompliancePenalty),
+        outstanding: roundMoney(principalOutstanding + interestOutstanding + penaltyOutstanding),
+        interest: collectedInterest,
+        contractCount: disbursedContracts.length,
+        paymentCount: paidPayments.length,
+    };
+
     return {
-        summary: {
-            principal: disbursedContracts.reduce((total, contract) => total + contract.principal, 0),
-            interest: scheduledInterest,
-            scheduledPrincipal,
-            scheduledInterest,
-            scheduledPenalty,
-            totalScheduled: scheduledPrincipal + scheduledInterest + scheduledPenalty,
-            collected,
-            collectedPenalty,
-            outstanding,
-            interestCollected,
-            interestOutstanding,
-            contractCount: disbursedContracts.length,
-            paymentCount: paidPayments.length,
-            lostModeDeviceCount
-        },
+        summary,
         chart,
         granularity,
-        detailRows: {
-            principal: principalDetails,
-            interest: dueRows.filter((row) => row.interest > 0),
-            totalScheduled: dueRows,
-            collected: paidPayments,
-            outstanding: dueRows.filter((row) => row.remaining > 0.005)
-        },
         statusGroups,
-        statusCount: statusContracts.length
+        deviceGroups,
+        contractCounts,
+        statusCount: statusContracts.length,
     };
+}
+
+export function buildContractBarSeries(
+    contracts,
+    range,
+    requestedGranularity = 'auto',
+    today = getCambodiaDate(),
+) {
+    const allContracts = Array.isArray(contracts) ? contracts : [];
+    const allDisbursedPool = allContracts.filter(hasDisbursedRecord);
+    const renewedContractIds = getRenewedContractIds(allDisbursedPool, () => true);
+    const disbursedContracts = allDisbursedPool.filter((contract) => (
+        isDateInRange(getDisbursementDate(contract), range)
+    ));
+
+    const eventDates = disbursedContracts
+        .map(getDisbursementDate)
+        .filter(Boolean)
+        .sort();
+
+    const start = range?.isAll ? eventDates[0] : range?.start;
+    const end = range?.isAll ? (eventDates[eventDates.length - 1] || today) : range?.end;
+    const spanDays = start && end ? (dateNumber(end) - dateNumber(start) + 1) : 0;
+
+    let resolvedGranularity = requestedGranularity;
+    if (!['day', 'month', 'year'].includes(resolvedGranularity)) {
+        if (range?.isAll) {
+            resolvedGranularity = 'month';
+        } else if (spanDays <= 45) {
+            resolvedGranularity = 'day';
+        } else if (spanDays <= 730) {
+            resolvedGranularity = 'month';
+        } else {
+            resolvedGranularity = 'year';
+        }
+    }
+
+    if (!start || !end || spanDays <= 0 || (range?.isAll && eventDates.length === 0)) {
+        return { granularity: resolvedGranularity, points: [] };
+    }
+
+    const points = [];
+    if (resolvedGranularity === 'year') {
+        const startYear = Number(start.slice(0, 4));
+        const endYear = Math.max(
+            Number(end.slice(0, 4)),
+            range?.isAll ? Number(today.slice(0, 4)) : 0,
+        );
+        for (let year = startYear; year <= endYear; year += 1) {
+            const key = String(year);
+            points.push({ date: key, total: 0, new: 0, renewed: 0 });
+        }
+    } else if (resolvedGranularity === 'month') {
+        let cursor = range?.isAll
+            ? `${start.slice(0, 4)}-01-01`
+            : `${start.slice(0, 7)}-01`;
+        const lastMonth = range?.isAll
+            ? `${Math.max(Number(end.slice(0, 4)), Number(today.slice(0, 4)))}-12`
+            : end.slice(0, 7);
+        while (cursor.slice(0, 7) <= lastMonth) {
+            const key = cursor.slice(0, 7);
+            points.push({ date: key, total: 0, new: 0, renewed: 0 });
+            const [year, month] = key.split('-').map(Number);
+            cursor = addDays(cursor, new Date(Date.UTC(year, month, 0)).getUTCDate());
+        }
+    } else {
+        const dayStart = range?.isAll && spanDays > 60 ? addDays(end, -59) : start;
+        for (let cursor = dayStart; cursor <= end; cursor = addDays(cursor, 1)) {
+            points.push({ date: cursor, total: 0, new: 0, renewed: 0 });
+        }
+    }
+
+    const byKey = new Map(points.map((point) => [point.date, point]));
+    disbursedContracts.forEach((contract) => {
+        const disbursedDate = getDisbursementDate(contract);
+        if (!disbursedDate) return;
+        const key = resolvedGranularity === 'year'
+            ? disbursedDate.slice(0, 4)
+            : resolvedGranularity === 'month'
+                ? disbursedDate.slice(0, 7)
+                : disbursedDate;
+        const bucket = byKey.get(key);
+        if (!bucket) return;
+        bucket.total += 1;
+        if (renewedContractIds.has(String(contract._id || contract.id))) {
+            bucket.renewed += 1;
+        } else {
+            bucket.new += 1;
+        }
+    });
+
+    return { granularity: resolvedGranularity, points };
 }
