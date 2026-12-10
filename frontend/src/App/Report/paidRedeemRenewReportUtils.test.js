@@ -187,6 +187,39 @@ test('shows pending Renew as an informational payoff row without affecting total
     });
 });
 
+test('labels a paid payoff as Renew before Confirm Unenrol', () => {
+    const rows = getPaidRedeemRenewRows([{
+        _id: 'pending-renew-payoff',
+        status: 'pending_redeem',
+        contractNumber: '1006',
+        redemption: {
+            type: 'Renew',
+            requestedAt: '2026-03-20T00:00:00.000Z',
+        },
+        data: { nameEn: 'Renew Customer' },
+        paymentSchedule: {
+            finalizedAt: '2026-01-01T00:00:00.000Z',
+            rows: [{
+                month: 1,
+                principal: 100,
+                interest: 10,
+                payments: [{
+                    paymentId: 'renew-payoff',
+                    kind: 'payoff',
+                    status: 'Paid',
+                    date: '2026-03-20',
+                    paymentAmount: 110,
+                    allocations: [{ month: 1, amount: 110 }],
+                }],
+            }],
+        },
+    }]);
+
+    assert.equal(rows.length, 1);
+    const [row] = rows;
+    assert.equal(row.redeemType, 'បង់ផ្តាច់');
+});
+
 test('leaves payoff type unspecified when redemption type is unconfirmed', () => {
     const contractsWithUnconfirmedType = ['activated', 'redeemed'].map((status, index) => ({
         _id: `unknown-${index}`,

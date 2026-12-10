@@ -90,7 +90,6 @@ export function getPaidRedeemRenewRows(contracts) {
         const safeDailyPenaltyAmount = Number.isFinite(dailyPenaltyAmount) && dailyPenaltyAmount >= 0
             ? dailyPenaltyAmount
             : 1;
-        const isCompletedRedeem = contract.status === 'redeemed';
         const hasFinalizedSchedule = contract.paymentSchedule?.finalizedAt
             && Array.isArray(contract.paymentSchedule?.rows);
         const paymentRows = hasFinalizedSchedule ? getPaymentRows(contract) : [];
@@ -105,7 +104,7 @@ export function getPaidRedeemRenewRows(contracts) {
                     paymentDate,
                     assetDescription: 'System Phone',
                     redeemType: isPayoff
-                        ? (isCompletedRedeem ? getRedeemType(contract) : '—')
+                        ? getRedeemType(contract)
                         : 'បង់ដើម',
                     paymentMethod: getPaymentMethodLabel(
                         payment.paymentMethod || payment.payBy || payment.method
