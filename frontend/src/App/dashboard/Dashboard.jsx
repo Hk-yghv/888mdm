@@ -864,7 +864,22 @@ function Dashboard() {
                             </div>
                         </div>
                         <div className="dashboard-filters dashboard-no-print">
-                            <DateFilterDropdown align="right" onFilter={handleDateFilter} />
+                            <DateFilterDropdown
+                                key={range.isAll ? 'all' : 'custom'}
+                                align="right"
+                                onFilter={handleDateFilter}
+                            />
+                            <button
+                                type="button"
+                                className="btn-action"
+                                onClick={() => {
+                                    setBarGranularity('auto');
+                                    setRange({ isAll: true });
+                                }}
+                                aria-pressed={range.isAll}
+                            >
+                                <FaRedoAlt aria-hidden="true" /> បង្ហាញទាំងអស់
+                            </button>
                             <button
                                 type="button"
                                 className={`btn-action btn-reload ${refreshing ? 'reloading' : ''}`}
