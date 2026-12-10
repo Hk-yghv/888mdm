@@ -379,7 +379,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
 
                                 <Link to={Route.report.reportPaidRedeemRenew} className={`${submenuLinkClassName(activeRoute === Route.report.reportPaidRedeemRenew)} ${canRead(Route.report.reportPaidRedeemRenew) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
-                                        <span title="Paid/Redeem/Renew REPORT">P/R/R Report</span>
+                                        <span title="Paid/Redeem/Renew REPORT">PRR Report</span>
                                     </li>
                                 </Link>
 
