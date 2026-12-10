@@ -44,7 +44,7 @@ test('classifies bank payment and payoff without checking the continuation box',
 });
 
 test('sums principal and interest across all installments allocated to a payoff receipt', () => {
-    const amounts = getReceiptAmounts({
+    const receipt = {
         contract: {
             paymentSchedule: {
                 rows: [
@@ -65,9 +65,15 @@ test('sums principal and interest across all installments allocated to a payoff 
                 { month: 4, amount: 109 },
             ],
         },
-    });
+    };
+    const amounts = getReceiptAmounts(receipt);
+    const details = getReceiptDetails(receipt);
 
     assert.deepEqual(amounts, { principal: 200, interest: 15, penalty: 7, other: 0, total: 222 });
+    assert.deepEqual(details.amountBreakdown, {
+        principal: [100, 100],
+        interest: [8, 7],
+    });
 });
 
 test('sums every allocated month for a legacy Paid off receipt without a payment kind', () => {

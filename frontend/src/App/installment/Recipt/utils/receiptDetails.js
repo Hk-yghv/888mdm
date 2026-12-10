@@ -30,18 +30,21 @@ function getPayoffAmounts(contract, payment) {
         const outstandingBase = Math.max(0, scheduledBase - customerPaidBeforePayoff);
         const allocatedBase = Math.min(outstandingBase, allocatedAmount);
         const baseRatio = scheduledBase > 0 ? allocatedBase / scheduledBase : 0;
+        const allocatedPrincipal = principal * baseRatio;
+        const allocatedInterest = interest * baseRatio;
 
-        totals.principal += principal * baseRatio;
-        totals.interest += interest * baseRatio;
+        totals.principal += allocatedPrincipal;
+        totals.interest += allocatedInterest;
+        totals.principalByMonth.push(allocatedPrincipal);
+        totals.interestByMonth.push(allocatedInterest);
         totals.penalty += Math.max(0, allocatedAmount - allocatedBase);
         return totals;
-    }, { principal: 0, interest: 0, penalty: 0 });
+    }, { principal: 0, interest: 0, penalty: 0, principalByMonth: [], interestByMonth: [] });
 }
 
-export function getReceiptAmounts(receipt) {
-    const { contract = {}, row = {}, payment = {} } = receipt || {};
+function getAmountsFromPayoff(receipt, payoffAmounts) {
+    const { row = {}, payment = {} } = receipt || {};
     const isPenalty = payment.kind === 'penalty';
-    const payoffAmounts = isPayoffPayment(payment) ? getPayoffAmounts(contract, payment) : null;
     const principal = isPenalty ? 0 : (payoffAmounts?.principal ?? (Number(row.principal) || 0));
     const interest = isPenalty ? 0 : (payoffAmounts?.interest ?? (Number(row.interest) || 0));
     const penalty = Number(payment.penaltyAmount)
@@ -50,10 +53,17 @@ export function getReceiptAmounts(receipt) {
     return { principal, interest, penalty, other, total: Number(payment.paymentAmount) || 0 };
 }
 
+export function getReceiptAmounts(receipt) {
+    const { contract = {}, payment = {} } = receipt || {};
+    const payoffAmounts = isPayoffPayment(payment) ? getPayoffAmounts(contract, payment) : null;
+    return getAmountsFromPayoff(receipt, payoffAmounts);
+}
+
 export function getReceiptDetails(receipt) {
     const { contract = {}, payment = {} } = receipt || {};
     const data = contract.data || {};
-    const amounts = getReceiptAmounts(receipt);
+    const payoffAmounts = isPayoffPayment(payment) ? getPayoffAmounts(contract, payment) : null;
+    const amounts = getAmountsFromPayoff(receipt, payoffAmounts);
     const savedMethod = payment.paymentMethod || payment.payBy || payment.method || '';
     const accountMethod = payment.fromAccount || payment.toAccount || '';
     const paymentMethod = String(savedMethod || accountMethod).trim();
@@ -67,6 +77,10 @@ export function getReceiptDetails(receipt) {
 
     return {
         amounts,
+        amountBreakdown: payoffAmounts ? {
+            principal: payoffAmounts.principalByMonth,
+            interest: payoffAmounts.interestByMonth,
+        } : null,
         customerName: data.nameKh || '—',
         contractNumber: formatContractNumber(contract.contractNumber),
         product: data.product || '—',

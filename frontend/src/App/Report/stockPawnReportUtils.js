@@ -26,16 +26,6 @@ function getContractTimestamp(contract) {
     return Number.isFinite(timestamp) ? timestamp : 0;
 }
 
-function getRenewalTimestamp(contract) {
-    const timestamp = new Date(
-        contract.redemption?.requestedAt
-            || contract.redemption?.redeemedAt
-            || contract.createdAt
-            || 0,
-    ).getTime();
-    return Number.isFinite(timestamp) ? timestamp : getContractTimestamp(contract);
-}
-
 function normalizeIdentityValue(value) {
     return String(value || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 }
@@ -56,13 +46,18 @@ function isSameCustomer(left, right) {
 
     const leftIdNumber = normalizeIdentityValue(left.data?.idNumber).replace(/[\s-]/g, '');
     const rightIdNumber = normalizeIdentityValue(right.data?.idNumber).replace(/[\s-]/g, '');
-    if (leftIdNumber && rightIdNumber) return leftIdNumber === rightIdNumber;
 
     const leftPhones = getCustomerPhones(left);
     const rightPhones = new Set(getCustomerPhones(right));
-    if (leftPhones.length && rightPhones.size) {
-        return leftPhones.some((phone) => rightPhones.has(phone));
-    }
+    const hasMatchingIdNumber = Boolean(leftIdNumber && leftIdNumber === rightIdNumber);
+    const hasMatchingPhone = leftPhones.some((phone) => rightPhones.has(phone));
+    if (hasMatchingIdNumber || hasMatchingPhone) return true;
+
+    const hasConflictingIdNumbers = Boolean(leftIdNumber && rightIdNumber && leftIdNumber !== rightIdNumber);
+    const hasConflictingPhones = leftPhones.length > 0
+        && rightPhones.size > 0
+        && !hasMatchingPhone;
+    if (hasConflictingIdNumbers && hasConflictingPhones) return false;
 
     const leftNames = [left.data?.nameEn, left.data?.nameKh]
         .map(normalizeIdentityValue)
@@ -86,22 +81,16 @@ function getRenewedContractIds(contracts) {
             sensitivity: 'base',
         })
     ));
-    const matchedRenewalContractIds = new Set();
 
-    for (const renewalContract of orderedContracts.filter(isRenewedContract)) {
-        const renewalTimestamp = getRenewalTimestamp(renewalContract);
-        const nextContract = orderedContracts.find((contract) => (
-            String(contract._id) !== String(renewalContract._id)
-            && getContractTimestamp(contract) > renewalTimestamp
-            && isActivatedReportContract(contract)
-            && isSameCustomer(renewalContract, contract)
-            && !matchedRenewalContractIds.has(String(contract._id))
-        ));
-        if (nextContract) {
-            const nextContractId = String(nextContract._id);
-            renewedIds.add(nextContractId);
-            matchedRenewalContractIds.add(nextContractId);
+    const previousContracts = [];
+    for (const contract of orderedContracts) {
+        if (
+            isActivatedReportContract(contract)
+            && previousContracts.some((previousContract) => isSameCustomer(previousContract, contract))
+        ) {
+            renewedIds.add(String(contract._id));
         }
+        if (isActivatedReportContract(contract)) previousContracts.push(contract);
     }
 
     return renewedIds;

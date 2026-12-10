@@ -102,7 +102,7 @@ test('marks the next contract as Renew when the same customer receives a new Cus
     assert.equal(unrelatedContract.isRenewed, false);
 });
 
-test('does not pair a Renew request with a same-name contract with a different ID number', () => {
+test('does not pair a same-name customer when both ID number and phone conflict', () => {
     const rows = getStockPawnRows([
         {
             _id: 'prior-renew',
@@ -113,6 +113,7 @@ test('does not pair a Renew request with a same-name contract with a different I
                 customerId: 'CUS-001',
                 idNumber: 'ID-111',
                 nameEn: 'Same Name',
+                phones: ['010111111'],
             },
             paymentSchedule: { finalizedAt: '2026-01-01T00:00:00Z', rows: [] },
             redemption: { type: 'Renew', requestedAt: '2026-03-01T00:00:00Z' },
@@ -126,12 +127,37 @@ test('does not pair a Renew request with a same-name contract with a different I
                 customerId: 'CUS-002',
                 idNumber: 'ID-222',
                 nameEn: 'Same Name',
+                phones: ['010222222'],
             },
             paymentSchedule: { finalizedAt: '2026-03-02T00:00:00Z', rows: [] },
         },
     ]);
 
     assert.equal(rows.find(({ id }) => id === 'different-customer').isRenewed, false);
+});
+
+test('marks a follow-up contract as Renew after a prior completed contract even without a Renew marker', () => {
+    const rows = getStockPawnRows([
+        {
+            _id: 'prior-contract',
+            status: 'redeemed',
+            createdAt: '2026-01-01T00:00:00Z',
+            disbursement: { date: '2026-01-01' },
+            data: { customerId: 'CUS-001', nameEn: 'KHAT SOCHENDA' },
+            paymentSchedule: { finalizedAt: '2026-01-01T00:00:00Z', rows: [] },
+            redemption: { type: 'Redeem' },
+        },
+        {
+            _id: 'follow-up-contract',
+            status: 'activated',
+            createdAt: '2026-03-02T00:00:00Z',
+            disbursement: { date: '2026-03-02' },
+            data: { customerId: 'CUS-NEW-001', nameEn: 'Khat Sochenda' },
+            paymentSchedule: { finalizedAt: '2026-03-02T00:00:00Z', rows: [] },
+        },
+    ]);
+
+    assert.equal(rows.find(({ id }) => id === 'follow-up-contract').isRenewed, true);
 });
 
 test('sorts stock pawn rows by contract number numerically before pawn date', () => {

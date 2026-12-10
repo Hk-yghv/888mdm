@@ -11,6 +11,12 @@ const formatOptionalMoney = (value) => {
     return Number.isFinite(amount) && roundedAmount !== 0 ? formatMoney(amount) : '';
 };
 
+const formatReceiptAmount = (amount, breakdown) => (
+    breakdown?.length > 1
+        ? `${breakdown.map(formatMoney).join(' + ')} = ${formatMoney(amount)}`
+        : formatOptionalMoney(amount)
+);
+
 const ORRecipt = ({ receipts, selectedContractId, selectedReceipt }) => {
     const selected = receipts.find(({ contract, payment }) => (
         contract._id === selectedContractId && payment.orReceipt === selectedReceipt
@@ -67,7 +73,7 @@ const ORRecipt = ({ receipts, selectedContractId, selectedReceipt }) => {
                                 </tr>
                                 <tr className='border '>
                                     <td className='border p-2 w-70'>បង់ប្រាក់ដើម(Principal Amount)</td>
-                                    <td className='border p-2 '>{formatOptionalMoney(details.amounts.principal)}</td>
+                                    <td className='border p-2 '>{formatReceiptAmount(details.amounts.principal, details.amountBreakdown?.principal)}</td>
                                     <td className='border p-2 '>Cash</td>
                                     <td className='p-2 flex items-center justify-center'>
                                         <div className='w-5 h-5 border border-blue-300 text-center leading-5'>{details.isCash ? '✓' : ''}</div>
@@ -75,7 +81,7 @@ const ORRecipt = ({ receipts, selectedContractId, selectedReceipt }) => {
                                 </tr>
                                 <tr className='border '>
                                     <td className='border p-2 w-70'>ការប្រាក់ និងសេវ៉ា(Interest&Fee )</td>
-                                    <td className='border p-2 '>{formatOptionalMoney(details.amounts.interest)}</td>
+                                    <td className='border p-2 '>{formatReceiptAmount(details.amounts.interest, details.amountBreakdown?.interest)}</td>
                                     <td className='border p-2 '>ដាក់បញ្ចាំថ្មី</td>
                                     <td className='p-2 flex items-center justify-center'>
                                         <div className='w-5 h-5 border border-blue-300 text-center leading-5'></div>
