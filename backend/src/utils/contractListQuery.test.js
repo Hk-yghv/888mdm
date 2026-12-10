@@ -49,7 +49,7 @@ test('builds Redeem and device status filters together', () => {
     deviceStatus: 'Enroled',
   }), {
     $and: [
-      { status: 'pending_redeem', 'redemption.type': { $ne: 'Renew' } },
+      { status: 'pending_redeem', 'redemption.type': { $in: ['Redeem', null] } },
       { deviceStatus: 'Enroled' },
     ],
   });

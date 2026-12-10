@@ -31,16 +31,21 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
         setRedeemError('');
         try {
             await applyContractAction(contract._id, {
-                action: action === 'confirmRedeem' ? 'finalizeRedeem' : 'rejectRedeem',
+                action: action === 'rejectRedeem' ? 'rejectRedeem' : 'finalizeRedeem',
             });
             setSelectedAction(null);
             await refresh();
         } catch (requestError) {
-            setRedeemError(requestError.message || `Could not ${action === 'confirmRedeem' ? 'confirm' : 'reject'} redeem`);
+            setRedeemError(requestError.message || `Could not ${action === 'rejectRedeem' ? 'reject' : 'confirm'} ${action === 'confirmRenew' ? 'renew' : 'redeem'}`);
         } finally {
             setSaving(false);
         }
     };
+
+    const isRejectAction = selectedAction?.action === 'rejectRedeem';
+    const actionLabel = selectedAction?.action === 'confirmRenew'
+        ? 'Confirm Renew'
+        : isRejectAction ? 'Reject Redeem' : 'Confirm Redeem';
 
     return (
         <>
@@ -128,12 +133,14 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                         className='w-full max-w-md rounded-lg bg-white p-5 shadow-xl'
                     >
                         <h2 id='redeem-action-confirm-title' className='text-lg font-bold text-gray-800'>
-                            {selectedAction.action === 'confirmRedeem' ? 'Confirm Redeem' : 'Reject Redeem'}
+                            {actionLabel}
                         </h2>
                         <p className='mt-2 text-sm text-gray-600'>
-                            {selectedAction.action === 'confirmRedeem'
-                                ? 'Confirm this redeem request? It will move to Unenrole Device as Redeem and remain enrolled until you confirm unenrolment.'
-                                : 'Reject this redeem request and return the contract to Activate?'}
+                            {selectedAction.action === 'confirmRenew'
+                                ? 'Confirm this renew request? It will move to Unenrole Device as Renew and remain enrolled until you confirm unenrolment.'
+                                : selectedAction.action === 'confirmRedeem'
+                                    ? 'Confirm this redeem request? It will move to Unenrole Device as Redeem and remain enrolled until you confirm unenrolment.'
+                                    : 'Reject this redeem request and return the contract to Activate?'}
                         </p>
                         {redeemError && <p role='alert' className='mt-3 text-sm text-red-600'>{redeemError}</p>}
                         <div className='mt-5 flex justify-end gap-2'>
@@ -149,10 +156,10 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                                 type='submit'
                                 disabled={saving}
                                 className={`rounded-md px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${
-                                    selectedAction.action === 'confirmRedeem' ? 'bg-blue-700 hover:bg-blue-800' : 'bg-red-600 hover:bg-red-700'
+                                    isRejectAction ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-700 hover:bg-blue-800'
                                 }`}
                             >
-                                {saving ? 'Saving…' : selectedAction.action === 'confirmRedeem' ? 'Confirm Redeem' : 'Reject Redeem'}
+                                {saving ? 'Saving…' : actionLabel}
                             </button>
                         </div>
                     </form>

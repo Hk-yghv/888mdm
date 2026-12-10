@@ -167,7 +167,7 @@ export function parseContractListQuery(query, {
 export function buildRedeemListFilter({ redemptionStatus = '', deviceStatus = '' } = {}) {
   const filters = [];
   if (redemptionStatus === 'Pending') {
-    filters.push({ status: 'pending_redeem', 'redemption.type': { $ne: 'Renew' } });
+    filters.push({ status: 'pending_redeem', 'redemption.type': { $in: ['Redeem', null] } });
   } else if (redemptionStatus === 'Redeem') {
     filters.push({ status: 'redeemed', 'redemption.type': { $ne: 'Renew' } });
   } else if (redemptionStatus === 'Renew') {
