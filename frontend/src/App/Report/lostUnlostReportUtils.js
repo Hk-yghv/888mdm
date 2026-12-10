@@ -183,7 +183,7 @@ export function getLostUnlostRows(contracts) {
     }
 
     return rows.sort((left, right) => (
-        right.eventDate.localeCompare(left.eventDate)
+        left.eventDate.localeCompare(right.eventDate)
         || String(right.contract.contractNumber || '').localeCompare(String(left.contract.contractNumber || ''))
         || left.eventType.localeCompare(right.eventType)
     ));

@@ -76,11 +76,11 @@ test('uses saved event snapshots and falls back to as-of schedule balances for o
     assert.deepEqual(rows.map(({ eventType, eventDate, principalAmount, interestAmount }) => (
         [eventType, eventDate, principalAmount, interestAmount]
     )), [
-        ['lost', '2026-02-01', 0, 0],
-        ['unlost', '2026-01-22', 0, 0],
         ['lost', '2026-01-10', 200, 20],
+        ['unlost', '2026-01-22', 0, 0],
+        ['lost', '2026-02-01', 0, 0],
     ]);
-    assert.equal(rows[1].daysLate, 0);
+    assert.equal(rows[0].daysLate, 0);
     assert.equal(rows[0].lostStatus, 1);
     assert.equal(rows[1].unlostStatus, 1);
     assert.equal(rows[1].customerName, 'Customer One');
@@ -129,5 +129,5 @@ test('filters rows by inclusive event-date range', () => {
     assert.deepEqual(filterLostUnlostRows(rows, {
         fromDate: '2026-01-15',
         toDate: '2026-02-01',
-    }).map(({ eventDate }) => eventDate), ['2026-02-01', '2026-01-22']);
+    }).map(({ eventDate }) => eventDate), ['2026-01-22', '2026-02-01']);
 });

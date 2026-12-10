@@ -49,16 +49,16 @@ const contracts = [
 test('builds stock pawn rows from activated and renewed contracts', () => {
     const rows = getStockPawnRows(contracts);
 
-    assert.deepEqual(rows.map(({ id }) => id), ['new', 'renewed']);
-    assert.equal(rows[0].customerName, 'New Customer');
-    assert.equal(rows[0].pawnDate, '2026-03-02');
-    assert.equal(rows[0].maturityDate, '2026-09-02');
-    assert.equal(rows[0].serviceRate, 2);
-    assert.equal(rows[0].interestRate, 3);
-    assert.equal(rows[0].pawnPrice, 200);
-    assert.equal(rows[0].isRenewed, false);
-    assert.equal(rows[1].maturityDate, '2027-02-01');
-    assert.equal(rows[1].isRenewed, true);
+    assert.deepEqual(rows.map(({ id }) => id), ['renewed', 'new']);
+    assert.equal(rows[1].customerName, 'New Customer');
+    assert.equal(rows[1].pawnDate, '2026-03-02');
+    assert.equal(rows[1].maturityDate, '2026-09-02');
+    assert.equal(rows[1].serviceRate, 2);
+    assert.equal(rows[1].interestRate, 3);
+    assert.equal(rows[1].pawnPrice, 200);
+    assert.equal(rows[1].isRenewed, false);
+    assert.equal(rows[0].maturityDate, '2027-02-01');
+    assert.equal(rows[0].isRenewed, true);
 });
 
 test('summarizes new, renewed, and combined customers and pawn prices', () => {
