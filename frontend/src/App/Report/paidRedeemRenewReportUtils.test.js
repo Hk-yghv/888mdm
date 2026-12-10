@@ -148,6 +148,45 @@ test('labels a completed Redeem payoff as លោះ', () => {
     assert.equal(row.redeemType, 'លោះ');
 });
 
+test('shows pending Renew as an informational payoff row without affecting totals', () => {
+    const [row] = getPaidRedeemRenewRows([{
+        _id: 'renew-request',
+        status: 'pending_redeem',
+        contractNumber: '1005',
+        redemption: {
+            type: 'Renew',
+            requestedAt: '2026-03-20T00:00:00.000Z',
+        },
+        data: { nameEn: 'Renew Customer' },
+    }]);
+
+    assert.equal(row.paymentDate, '2026-03-20');
+    assert.equal(row.redeemType, 'បង់ផ្តាច់');
+    assert.equal(row.isPayoff, true);
+    assert.equal(row.isInformational, true);
+    assert.equal(row.principal, null);
+    assert.equal(row.interest, null);
+    assert.equal(row.penalty, null);
+    assert.equal(row.waived, null);
+    assert.deepEqual(summarizePaidRedeemRenewRows([row]), {
+        payoffCount: 0,
+        payoffPrincipal: 0,
+        payoffInterest: 0,
+        payoffPenalty: 0,
+        payoffWaived: 0,
+        installmentCount: 0,
+        installmentPrincipal: 0,
+        installmentInterest: 0,
+        installmentPenalty: 0,
+        installmentWaived: 0,
+        totalCount: 0,
+        totalPrincipal: 0,
+        totalInterest: 0,
+        totalPenalty: 0,
+        totalWaived: 0,
+    });
+});
+
 test('leaves payoff type unspecified when redemption type is unconfirmed', () => {
     const contractsWithUnconfirmedType = ['activated', 'redeemed'].map((status, index) => ({
         _id: `unknown-${index}`,

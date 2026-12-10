@@ -18,6 +18,8 @@ const formatMoney = (value) => `$${Number(value || 0).toLocaleString('en-US', {
     maximumFractionDigits: 2,
 })}`;
 
+const formatReportAmount = (value) => (value == null ? '' : formatMoney(value));
+
 function TotalRow({ label, count, totals, borderTop = false }) {
     return (
         <tr className={`bg-[#f7deb0] font-bold text-gray-900 ${borderTop ? 'border-t-2 border-gray-900' : ''}`}>
@@ -47,8 +49,8 @@ function ReportRows({ rows, startIndex }) {
             </td>
             <td className="whitespace-nowrap border border-black px-2 py-2">{row.assetDescription}</td>
             <td className="border border-black px-2 py-2 text-center">{row.redeemType}</td>
-            <td className="border border-black px-2 py-2 text-right">{formatMoney(row.principal)}</td>
-            <td className="border border-black px-2 py-2 text-right">{formatMoney(row.interest)}</td>
+            <td className="border border-black px-2 py-2 text-right">{formatReportAmount(row.principal)}</td>
+            <td className="border border-black px-2 py-2 text-right">{formatReportAmount(row.interest)}</td>
             <td className="border border-black px-2 py-2 text-right">{Number(row.penalty) ? formatMoney(row.penalty) : ''}</td>
             <td className="border border-black px-2 py-2 text-right">{Number(row.waived) ? formatMoney(row.waived) : ''}</td>
             <td className="border border-black px-2 py-2 text-center">{row.paymentMethod}</td>
@@ -117,7 +119,7 @@ function PaidRedeemRenewReport() {
                         </button>
                     )}
                     <div className="text-xs font-semibold text-gray-700">
-                        <p>Payment date range</p>
+                        <p>Payment/request date range</p>
                         <DateFilterDropdown
                             align="right"
                             initialRange={initialDateRange}

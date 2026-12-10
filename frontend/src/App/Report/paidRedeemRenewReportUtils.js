@@ -85,18 +85,16 @@ function getRedeemType(contract) {
 
 export function getPaidRedeemRenewRows(contracts) {
     return contracts.flatMap((contract) => {
-        if (!contract.paymentSchedule?.finalizedAt || !Array.isArray(contract.paymentSchedule?.rows)) {
-            return [];
-        }
-
         const data = contract.data || {};
         const dailyPenaltyAmount = Number(contract.dailyPenaltyAmount ?? 1);
         const safeDailyPenaltyAmount = Number.isFinite(dailyPenaltyAmount) && dailyPenaltyAmount >= 0
             ? dailyPenaltyAmount
             : 1;
         const isCompletedRedeem = contract.status === 'redeemed';
-
-        return getPaymentRows(contract)
+        const hasFinalizedSchedule = contract.paymentSchedule?.finalizedAt
+            && Array.isArray(contract.paymentSchedule?.rows);
+        const paymentRows = hasFinalizedSchedule ? getPaymentRows(contract) : [];
+        const reportRows = paymentRows
             .map(({ row, payment, installment, isPayoff }) => {
                 const paymentDate = getPaymentDate(contract, payment, isPayoff);
                 const amounts = getPaymentAmounts(contract, row, payment, safeDailyPenaltyAmount, isPayoff);
@@ -119,6 +117,32 @@ export function getPaidRedeemRenewRows(contracts) {
                 };
             })
             .filter((reportRow) => reportRow.paymentDate);
+
+        const isRenew = String(contract.redemption?.type || '').toLowerCase() === 'renew';
+        if (isRenew && !paymentRows.some(({ isPayoff }) => isPayoff)) {
+            const paymentDate = getLocalDateKey(
+                contract.redemption?.requestedAt || contract.redemption?.redeemedAt,
+            );
+            if (paymentDate) {
+                reportRows.push({
+                    id: `${contract._id}-renew-marker`,
+                    contract,
+                    customerName: String(data.nameEn || data.nameKh || '').trim() || '—',
+                    paymentDate,
+                    assetDescription: 'System Phone',
+                    redeemType: getRedeemType(contract),
+                    paymentMethod: '—',
+                    isPayoff: true,
+                    isInformational: true,
+                    principal: null,
+                    interest: null,
+                    penalty: null,
+                    waived: null,
+                });
+            }
+        }
+
+        return reportRows;
     }).sort((left, right) => (
         left.paymentDate.localeCompare(right.paymentDate)
         || String(left.contract.contractNumber || '').localeCompare(String(right.contract.contractNumber || ''))
@@ -135,6 +159,7 @@ export function filterPaidRedeemRenewRows(rows, { fromDate, toDate } = {}) {
 
 export function summarizePaidRedeemRenewRows(rows) {
     return rows.reduce((summary, row) => {
+        if (row.isInformational) return summary;
         const category = row.isPayoff ? 'payoff' : 'installment';
         summary[`${category}Count`] += 1;
         ['principal', 'interest', 'penalty', 'waived'].forEach((key) => {
