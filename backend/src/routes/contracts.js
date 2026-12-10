@@ -11,6 +11,7 @@ import {
   runWithTenantContext,
 } from '../middleware/tenantContext.js';
 import { buildRedeemListFilter, parseContractListQuery } from '../utils/contractListQuery.js';
+import { sortRedeemedContracts } from '../utils/redeemSort.js';
 import { nextSequenceValue, releaseSequenceValue } from '../utils/sequence.js';
 import { prepareActivatedScheduleEdit } from '../utils/activatedScheduleEdit.js';
 import { validateContractActionDates } from '../utils/contractActionDates.js';
@@ -73,173 +74,35 @@ const stageFilters = {
   all: {},
 };
 
-function getPaidOffCheckDateExpression() {
-  const checkedDate = { $convert: { input: '$$payment.checkedDate', to: 'string', onError: '', onNull: '' } };
-  const checkedTime = { $convert: { input: '$$payment.checkedTime', to: 'string', onError: '', onNull: '' } };
-  const dateTimeString = { $concat: [checkedDate, ' ', checkedTime] };
-  const hasCheckDateAndTime = {
-    $and: [
-      { $ne: [checkedDate, ''] },
-      { $ne: [checkedTime, ''] },
-    ],
-  };
-  const fallbackDate = {
-    $ifNull: [
-      '$$payment.checkedDate',
-      { $ifNull: ['$$payment.checkedAt', { $ifNull: ['$$payment.date', '$$payment.recordedAt'] }] },
-    ],
-  };
-
-  return {
-    $switch: {
-      branches: [
-        {
-          case: {
-            $and: [
-              hasCheckDateAndTime,
-              { $regexMatch: { input: checkedTime, regex: '^(0?[1-9]|1[0-2]):[0-5][0-9] (AM|PM)$' } },
-            ],
-          },
-          then: {
-            $dateFromString: {
-              dateString: dateTimeString,
-              format: '%Y-%m-%d %I:%M %p',
-              timezone: 'Asia/Phnom_Penh',
-              onError: null,
-              onNull: null,
-            },
-          },
-        },
-        {
-          case: {
-            $and: [
-              hasCheckDateAndTime,
-              { $regexMatch: { input: checkedTime, regex: '^([01][0-9]|2[0-3]):[0-5][0-9]$' } },
-            ],
-          },
-          then: {
-            $dateFromString: {
-              dateString: dateTimeString,
-              format: '%Y-%m-%d %H:%M',
-              timezone: 'Asia/Phnom_Penh',
-              onError: null,
-              onNull: null,
-            },
-          },
-        },
-      ],
-      default: {
-        $convert: {
-          input: fallbackDate,
-          to: 'date',
-          onError: null,
-          onNull: null,
-        },
-      },
-    },
-  };
-}
-
-function getRedeemSortDateExpression() {
-  const paymentScheduleRows = {
-    $cond: [
-      { $isArray: '$paymentSchedule.rows' },
-      '$paymentSchedule.rows',
-      [],
-    ],
-  };
-  const paidOffDates = {
-    $reduce: {
-      input: paymentScheduleRows,
-      initialValue: [],
-      in: {
-        $concatArrays: [
-          '$$value',
-          {
-            $map: {
-              input: {
-                $filter: {
-                  input: {
-                    $cond: [
-                      { $isArray: '$$this.payments' },
-                      '$$this.payments',
-                      [],
-                    ],
-                  },
-                  as: 'payment',
-                  cond: {
-                    $and: [
-                      { $in: ['$$payment.status', ['Paid', 'Paid off']] },
-                      {
-                        $or: [
-                          { $eq: ['$$payment.kind', 'payoff'] },
-                          { $eq: ['$$payment.status', 'Paid off'] },
-                        ],
-                      },
-                    ],
-                  },
-                },
-              },
-              as: 'payment',
-              in: getPaidOffCheckDateExpression(),
-            },
-          },
-        ],
-      },
-    },
-  };
-
-  return {
-    $let: {
-      vars: { paidOffDates },
-      in: {
-        $ifNull: [
-          {
-            $reduce: {
-              input: '$$paidOffDates',
-              initialValue: null,
-              in: {
-                $cond: [
-                  { $eq: ['$$this', null] },
-                  '$$value',
-                  {
-                    $cond: [
-                      { $eq: ['$$value', null] },
-                      '$$this',
-                      {
-                        $cond: [
-                          { $gt: ['$$this', '$$value'] },
-                          '$$this',
-                          '$$value',
-                        ],
-                      },
-                    ],
-                  },
-                ],
-              },
-            },
-          },
-          { $ifNull: ['$redemption.requestedAt', { $ifNull: ['$redemption.redeemedAt', '$createdAt'] }] },
-        ],
-      },
-    },
-  };
-}
-
-function getRedeemedContractSortPipeline(filter, pagination) {
-  return [
-    { $match: { $and: [filter, getContractTenantFilter()] } },
-    { $addFields: { _redeemDateSortKey: getRedeemSortDateExpression() } },
-    { $sort: { _redeemDateSortKey: -1, _id: -1 } },
-    ...(pagination ? [{ $skip: pagination.skip }, { $limit: pagination.limit }] : []),
-    { $project: { _redeemDateSortKey: 0 } },
-  ];
-}
-
 function getContractListFilter(stage, pagination) {
   const filters = [stageFilters[stage], pagination.filter];
   if (stage === 'redeemed') filters.push(buildRedeemListFilter(pagination));
   return { $and: filters };
+}
+
+async function getRedeemedContracts(filter, pagination) {
+  if (!pagination) {
+    const contracts = await Contract.find(filter).lean().exec();
+    return { contracts: sortRedeemedContracts(contracts), totalCount: null };
+  }
+
+  const contractsForSort = await Contract.find(filter)
+    .select('_id createdAt redemption.requestedAt redemption.redeemedAt paymentSchedule.rows.payments')
+    .lean()
+    .exec();
+  const sortedContracts = sortRedeemedContracts(contractsForSort);
+  const totalCount = sortedContracts.length;
+  const pageIds = sortedContracts
+    .slice(pagination.skip, pagination.skip + pagination.limit)
+    .map(({ _id }) => _id);
+  if (!pageIds.length) return { contracts: [], totalCount };
+
+  const pageContracts = await Contract.find({ _id: { $in: pageIds } }).lean().exec();
+  const contractsById = new Map(pageContracts.map((contract) => [String(contract._id), contract]));
+  return {
+    contracts: pageIds.map((id) => contractsById.get(String(id))).filter(Boolean),
+    totalCount,
+  };
 }
 
 const ACTIVATED_EDITABLE_DATA_FIELDS = [
@@ -769,7 +632,7 @@ router.get('/', async (req, res, next) => {
     const contractQuery = async () => {
       if (!pagination) {
         const contracts = stage === 'redeemed'
-          ? await Contract.aggregate(getRedeemedContractSortPipeline(stageFilters[stage])).exec()
+          ? (await getRedeemedContracts(stageFilters[stage], null)).contracts
           : await Contract.find(stageFilters[stage]).sort({ createdAt: -1 }).lean().exec();
         return {
           contracts,
@@ -778,19 +641,19 @@ router.get('/', async (req, res, next) => {
       }
 
       const filter = getContractListFilter(stage, pagination);
+      if (stage === 'redeemed') return getRedeemedContracts(filter, pagination);
+
       const countFilter = { $and: [filter, getContractTenantFilter()] };
       const sort = stage === 'comments'
         ? { 'comments.createdAt': -1, _id: -1 }
         : { createdAt: -1, _id: -1 };
       const [contracts, totalCount] = await Promise.all([
-        stage === 'redeemed'
-          ? Contract.aggregate(getRedeemedContractSortPipeline(filter, pagination)).exec()
-          : Contract.find(filter)
-            .sort(sort)
-            .skip(pagination.skip)
-            .limit(pagination.limit)
-            .lean()
-            .exec(),
+        Contract.find(filter)
+          .sort(sort)
+          .skip(pagination.skip)
+          .limit(pagination.limit)
+          .lean()
+          .exec(),
         Contract.countDocuments(countFilter).exec(),
       ]);
       return { contracts, totalCount };
