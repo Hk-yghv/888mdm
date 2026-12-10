@@ -129,7 +129,7 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                         </h2>
                         <p className='mt-2 text-sm text-gray-600'>
                             {selectedAction.action === 'confirmRedeem'
-                                ? 'Confirm this redeem request? The contract will move to Unenrole Device and remain pending until final confirmation.'
+                                ? 'Confirm this redeem request? It will move to Unenrole Device as Redeem and remain enrolled until you confirm unenrolment.'
                                 : 'Reject this redeem request and return the contract to Activate?'}
                         </p>
                         {redeemError && <p role='alert' className='mt-3 text-sm text-red-600'>{redeemError}</p>}

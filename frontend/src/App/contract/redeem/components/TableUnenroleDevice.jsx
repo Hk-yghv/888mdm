@@ -117,6 +117,9 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                         <p className='mt-1 text-sm text-gray-600'>
                             {selectedContract.data?.nameEn || selectedContract.data?.nameKh || 'Customer'} · Contract {formatContractNumber(selectedContract.contractNumber)}
                         </p>
+                        <p className='mt-2 text-sm text-gray-600'>
+                            Confirming unenrolment updates all Redeem contracts with the same IMEI. Active contracts are not affected.
+                        </p>
                         <form onSubmit={confirmUnenrole} className='mt-4 space-y-3'>
                             {!selectedContract.redemption?.redeemedBy && (
                                 <label className='block text-sm font-medium text-gray-700'>

@@ -179,6 +179,7 @@ export default function ContractActionsMenu({ contract, stage, onAction, comment
         ? [['Payment Schedule', <HiMiniCalendarDateRange className="text-sm text-green-600" />, openPaymentSchedule]]
         : []),
       ...(contract.status === 'pending_unenrole'
+        || (contract.status === 'redeemed' && contract.deviceStatus === 'Pending Unenrole')
         ? [['Confirm Unenrole', <MdCheckCircleOutline className="text-sm text-green-600" />, () => action('confirmRedeemUnenrole'), 'confirm_unenrole']]
         : []),
     ];

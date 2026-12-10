@@ -63,7 +63,7 @@ const stageFilters = {
   redeemed_unenroled: {
     $or: [
       { status: 'pending_unenrole' },
-      { status: 'redeemed', deviceStatus: 'Unenrole' },
+      { status: 'redeemed', deviceStatus: { $in: ['Pending Unenrole', 'Unenrole'] } },
     ],
   },
   terminated_unenroled: { status: 'terminated', deviceStatus: 'Unenrole' },
@@ -1921,14 +1921,22 @@ router.patch('/:id/actions', async (req, res, next) => {
         { new: true, runValidators: true },
       );
     } else if (action === 'finalizeRedeem') {
+      const currentContract = await Contract.findOne({ _id: req.params.id, status: 'pending_redeem' })
+        .select('redemption.type updatedAt')
+        .lean();
+      if (!currentContract) {
+        return res.status(409).json({ message: 'Contract is not in the required stage for this action' });
+      }
+      const completedAt = new Date();
       updated = await Contract.findOneAndUpdate(
-        { _id: req.params.id, status: 'pending_redeem' },
+        { _id: req.params.id, status: 'pending_redeem', updatedAt: currentContract.updatedAt },
         {
           $set: {
-            status: 'pending_unenrole',
+            status: 'redeemed',
             deviceStatus: 'Pending Unenrole',
-            'redemption.status': 'Pending Unenrole',
-            'redemption.redeemConfirmedAt': new Date(),
+            'redemption.status': currentContract.redemption?.type === 'Renew' ? 'Renew' : 'Redeem',
+            'redemption.redeemConfirmedAt': completedAt,
+            'redemption.redeemedAt': completedAt,
           },
         },
         { new: true, runValidators: true },
@@ -1949,29 +1957,80 @@ router.patch('/:id/actions', async (req, res, next) => {
       const redeemedBy = requiredText(details.redeemedBy, 'Redeem By');
       const unenroledBy = requiredText(details.unenroledBy, 'Unenrole By');
       const confirmedUnenroledBy = requiredText(details.confirmedUnenroledBy, 'Confirm Unenrole By');
-      const currentContract = await Contract.findOne({ _id: req.params.id, status: 'pending_unenrole' })
-        .select('redemption.type')
+      const tenantFilter = getContractTenantFilter();
+      const currentContract = await Contract.findOne({
+        $and: [
+          tenantFilter,
+          { _id: req.params.id },
+          {
+            $or: [
+              { status: 'pending_unenrole' },
+              { status: 'redeemed', deviceStatus: 'Pending Unenrole' },
+            ],
+          },
+        ],
+      })
+        .select('data.imei')
         .lean();
       if (!currentContract) {
         return res.status(409).json({ message: 'Contract is not in the required stage for this action' });
       }
-      const completedAt = new Date();
-      updated = await Contract.findOneAndUpdate(
-        { _id: req.params.id, status: 'pending_unenrole', updatedAt: currentContract.updatedAt },
-        {
-          $set: {
-            status: 'redeemed',
-            deviceStatus: 'Unenrole',
-            'redemption.status': currentContract.redemption?.type === 'Renew' ? 'Renew' : 'Redeem',
-            'redemption.redeemedBy': redeemedBy,
-            'redemption.unenroledBy': unenroledBy,
-            'redemption.confirmedUnenroledBy': confirmedUnenroledBy,
-            'redemption.unenroledAt': completedAt,
-            'redemption.redeemedAt': completedAt,
+      const imei = String(currentContract.data?.imei || '').replace(/\D/g, '');
+      if (!/^\d{15}$/.test(imei)) {
+        return res.status(409).json({ message: 'A valid IMEI is required to confirm device unenrolment' });
+      }
+
+      const imeiPattern = new RegExp(`^\\s*${imei.split('').join('\\s*')}\\s*$`);
+      const linkedContracts = await Contract.find({
+        $and: [
+          tenantFilter,
+          { 'data.imei': imeiPattern },
+          {
+            $or: [
+              { status: 'pending_unenrole' },
+              { status: 'redeemed', deviceStatus: { $ne: 'Unenrole' } },
+            ],
           },
-        },
-        { new: true, runValidators: true },
-      );
+        ],
+      })
+        .select('_id status updatedAt redemption.type redemption.redeemedAt')
+        .lean();
+      if (!linkedContracts.some((contract) => String(contract._id) === String(currentContract._id))) {
+        return res.status(409).json({ message: 'One or more linked contracts changed before unenrolment was confirmed' });
+      }
+      const completedAt = new Date();
+      const result = await Contract.bulkWrite(linkedContracts.map((contract) => {
+        const values = {
+          status: 'redeemed',
+          deviceStatus: 'Unenrole',
+          'redemption.status': contract.redemption?.type === 'Renew' ? 'Renew' : 'Redeem',
+          'redemption.unenroledBy': unenroledBy,
+          'redemption.confirmedUnenroledBy': confirmedUnenroledBy,
+          'redemption.unenroledAt': completedAt,
+        };
+        if (String(contract._id) === String(currentContract._id)) {
+          values['redemption.redeemedBy'] = redeemedBy;
+        }
+        if (contract.status === 'pending_unenrole' && !contract.redemption?.redeemedAt) {
+          values['redemption.redeemedAt'] = completedAt;
+        }
+        return {
+          updateOne: {
+            filter: {
+              _id: contract._id,
+              status: contract.status,
+              updatedAt: contract.updatedAt,
+              'data.imei': imeiPattern,
+              ...tenantFilter,
+            },
+            update: { $set: values },
+          },
+        };
+      }), { ordered: true });
+      if (result.modifiedCount !== linkedContracts.length) {
+        return res.status(409).json({ message: 'One or more linked contracts changed before unenrolment was confirmed' });
+      }
+      updated = await Contract.findOne({ _id: req.params.id, ...tenantFilter }).lean().exec();
     } else if (action === 'requestTerminate') {
       const officerName = requiredText(details.officerName, 'Terminate By');
       const date = requiredText(details.date, 'Terminate Date');
