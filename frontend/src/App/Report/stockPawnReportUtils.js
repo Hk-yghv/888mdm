@@ -44,8 +44,12 @@ export function getStockPawnRows(contracts) {
             };
         })
         .sort((left, right) => (
-            left.pawnDate.localeCompare(right.pawnDate)
-            || String(right.contract.contractNumber || '').localeCompare(String(left.contract.contractNumber || ''))
+            String(left.contract.contractNumber || '').localeCompare(
+                String(right.contract.contractNumber || ''),
+                undefined,
+                { numeric: true, sensitivity: 'base' },
+            )
+            || left.pawnDate.localeCompare(right.pawnDate)
         ));
 }
 

@@ -61,6 +61,23 @@ test('builds stock pawn rows from activated and renewed contracts', () => {
     assert.equal(rows[0].isRenewed, true);
 });
 
+test('sorts stock pawn rows by contract number numerically before pawn date', () => {
+    const rows = getStockPawnRows([
+        {
+            ...contracts[0],
+            contractNumber: '10',
+            disbursement: { date: '2026-01-01' },
+        },
+        {
+            ...contracts[1],
+            contractNumber: '2',
+            disbursement: { date: '2026-12-01' },
+        },
+    ]);
+
+    assert.deepEqual(rows.map(({ id }) => id), ['renewed', 'new']);
+});
+
 test('summarizes new, renewed, and combined customers and pawn prices', () => {
     assert.deepEqual(summarizeStockPawnRows(getStockPawnRows(contracts)), {
         newCount: 1,

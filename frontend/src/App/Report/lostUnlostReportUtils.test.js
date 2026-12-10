@@ -103,8 +103,8 @@ test('uses confirmed payments only by the event date when deriving a legacy snap
 
 test('reads overdue days and financial snapshots captured at Lost and Unlost time', () => {
     const contract = makeContract();
-    contract.lostModeHistory = [{ date: '07-12-2026', time: '10:00 AM' }];
-    contract.unlostModeHistory = [{ date: '07-12-2026', time: '11:00 AM' }];
+    contract.lostModeHistory = [{ date: '07-12-2026', time: '11:00 AM' }];
+    contract.unlostModeHistory = [{ date: '07-12-2026', time: '10:00 AM' }];
     contract.lostModeHistory[0].reason = 'Could not contact customer';
     contract.lostModeHistory[0].lateDays = 12;
     contract.lostModeHistory[0].principalAmount = 125;
@@ -118,8 +118,29 @@ test('reads overdue days and financial snapshots captured at Lost and Unlost tim
     assert.deepEqual(rows.map(({ eventType, reason, daysLate, principalAmount, interestAmount }) => (
         [eventType, reason, daysLate, principalAmount, interestAmount]
     )), [
-        ['lost', 'Could not contact customer', 12, 125, 25],
         ['unlost', 'Customer paid', 13, 100, 20],
+        ['lost', 'Could not contact customer', 12, 125, 25],
+    ]);
+});
+
+test('sorts Lost and Unlost events by time within the same date', () => {
+    const contract = makeContract();
+    contract.lostModeHistory = [
+        { date: '07-12-2026', time: '12:00 PM' },
+        { date: '07-12-2026', time: '12:00 AM' },
+    ];
+    contract.unlostModeHistory = [
+        { date: '07-12-2026', time: '11:00 AM' },
+        { date: '07-12-2026', time: '01:00 PM' },
+    ];
+
+    const rows = getLostUnlostRows([contract]);
+
+    assert.deepEqual(rows.map(({ eventType, eventTime }) => [eventType, eventTime]), [
+        ['lost', 0],
+        ['unlost', 660],
+        ['lost', 720],
+        ['unlost', 780],
     ]);
 });
 

@@ -16,6 +16,21 @@ function getEventDate(record) {
     return getLocalDateKey(record?.date || record?.createdAt);
 }
 
+function getEventTimeMinutes(record) {
+    const match = String(record?.time || '').trim().match(/^(\d{1,2}):([0-5]\d)\s*(AM|PM)$/i);
+    if (!match) return null;
+
+    const hour = Number(match[1]);
+    if (hour < 1 || hour > 12) return null;
+    return (hour % 12 + (match[3].toUpperCase() === 'PM' ? 12 : 0)) * 60 + Number(match[2]);
+}
+
+function compareEventTimes(leftTime, rightTime) {
+    if (leftTime === null) return rightTime === null ? 0 : 1;
+    if (rightTime === null) return -1;
+    return leftTime - rightTime;
+}
+
 function getPaymentDate(payment) {
     return getLocalDateKey(payment?.checkedDate || payment?.date || payment?.recordedAt);
 }
@@ -124,6 +139,7 @@ function createEvent(contract, eventType, record, index) {
         eventType,
         record,
         eventDate,
+        eventTime: getEventTimeMinutes(record),
         sourceIndex: index,
     };
 }
@@ -139,6 +155,7 @@ export function getLostUnlostRows(contracts) {
                 .map((record, index) => createEvent(contract, 'unlost', record, index)),
         ].filter((event) => event.eventDate).sort((left, right) => (
             left.eventDate.localeCompare(right.eventDate)
+            || compareEventTimes(left.eventTime, right.eventTime)
             || (left.eventType === right.eventType
                 ? left.sourceIndex - right.sourceIndex
                 : left.eventType === 'lost' ? -1 : 1)
@@ -158,6 +175,7 @@ export function getLostUnlostRows(contracts) {
                 contract,
                 eventType: event.eventType,
                 eventDate: event.eventDate,
+                eventTime: event.eventTime,
                 reason: String(event.record?.reason || '').trim(),
                 customerName: String(data.nameEn || '').trim() || '—',
                 phoneNumber: getCustomerPhone(data),
@@ -184,6 +202,7 @@ export function getLostUnlostRows(contracts) {
 
     return rows.sort((left, right) => (
         left.eventDate.localeCompare(right.eventDate)
+        || compareEventTimes(left.eventTime, right.eventTime)
         || String(right.contract.contractNumber || '').localeCompare(String(left.contract.contractNumber || ''))
         || left.eventType.localeCompare(right.eventType)
     ));
