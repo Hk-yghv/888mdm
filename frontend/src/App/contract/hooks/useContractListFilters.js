@@ -14,17 +14,49 @@ export function getInitialContractDateRange(defaultToday, now = new Date()) {
     return { start: today, end: new Date(today) };
 }
 
+export function getCurrentContractMonthRange(now = new Date()) {
+    return {
+        start: new Date(now.getFullYear(), now.getMonth(), 1),
+        end: new Date(now.getFullYear(), now.getMonth() + 1, 0),
+    };
+}
+
 export default function useContractListFilters(
     currentPage,
     itemsPerPage,
     setCurrentPage,
-    { defaultToday = false, dateField = 'createdAt' } = {},
+    { defaultToday = false, defaultCurrentMonth = false, dateField = 'createdAt' } = {},
 ) {
-    const [initialRange] = useState(() => getInitialContractDateRange(defaultToday));
+    const [initialRange, setInitialRange] = useState(() => (
+        defaultCurrentMonth
+            ? getCurrentContractMonthRange()
+            : getInitialContractDateRange(defaultToday)
+    ));
     const [search, setSearch] = useState('');
     const [appliedSearch, setAppliedSearch] = useState('');
     const [fromDate, setFromDate] = useState(() => toDateKey(initialRange?.start));
     const [toDate, setToDate] = useState(() => toDateKey(initialRange?.end));
+
+    useEffect(() => {
+        if (!defaultCurrentMonth) return undefined;
+
+        let timeout;
+        const scheduleMonthRefresh = () => {
+            const now = new Date();
+            const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+            timeout = window.setTimeout(() => {
+                const range = getCurrentContractMonthRange();
+                setInitialRange(range);
+                setFromDate(toDateKey(range.start));
+                setToDate(toDateKey(range.end));
+                setCurrentPage(1);
+                scheduleMonthRefresh();
+            }, Math.max(1, nextMonth.getTime() - now.getTime()));
+        };
+
+        scheduleMonthRefresh();
+        return () => window.clearTimeout(timeout);
+    }, [defaultCurrentMonth, setCurrentPage]);
 
     useEffect(() => {
         const timeout = window.setTimeout(() => {

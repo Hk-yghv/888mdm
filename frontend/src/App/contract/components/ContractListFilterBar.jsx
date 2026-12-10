@@ -18,7 +18,11 @@ export default function ContractListFilterBar({ search, onSearchChange, onDateFi
                     className="w-56 bg-transparent text-sm outline-none placeholder:text-gray-400"
                 />
             </form>
-            <DateFilterDropdown onFilter={onDateFilter} initialRange={initialRange} />
+            <DateFilterDropdown
+                key={initialRange ? `${initialRange.start?.getTime()}-${initialRange.end?.getTime()}` : 'unset'}
+                onFilter={onDateFilter}
+                initialRange={initialRange}
+            />
         </div>
     );
 }
