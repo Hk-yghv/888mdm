@@ -136,7 +136,7 @@ test('does not pair a same-name customer when both ID number and phone conflict'
     assert.equal(rows.find(({ id }) => id === 'different-customer').isRenewed, false);
 });
 
-test('marks a follow-up contract as Renew after a prior completed contract even without a Renew marker', () => {
+test('keeps a follow-up contract New when the prior completed contract was Redeem', () => {
     const rows = getStockPawnRows([
         {
             _id: 'prior-contract',
@@ -157,7 +157,38 @@ test('marks a follow-up contract as Renew after a prior completed contract even 
         },
     ]);
 
-    assert.equal(rows.find(({ id }) => id === 'follow-up-contract').isRenewed, true);
+    assert.equal(rows.find(({ id }) => id === 'follow-up-contract').isRenewed, false);
+});
+
+test('keeps a same-name new submission New when the prior contract was Redeem and identifiers conflict', () => {
+    const rows = getStockPawnRows([
+        {
+            _id: 'older-redeemed-contract',
+            status: 'redeemed',
+            createdAt: '2026-01-01T00:00:00Z',
+            redemption: { type: 'Redeem' },
+            data: {
+                customerId: 'CUS-001',
+                idNumber: 'ID-111',
+                nameEn: 'Returning Customer',
+                phones: ['010111111'],
+            },
+        },
+        {
+            _id: 'later-loan',
+            status: 'activated',
+            createdAt: '2026-03-02T00:00:00Z',
+            data: {
+                customerId: 'CUS-002',
+                idNumber: 'ID-222',
+                nameEn: 'Returning Customer',
+                phones: ['010222222'],
+            },
+            paymentSchedule: { finalizedAt: '2026-03-02T00:00:00Z', rows: [] },
+        },
+    ]);
+
+    assert.equal(rows.find(({ id }) => id === 'later-loan').isRenewed, false);
 });
 
 test('sorts stock pawn rows by contract number numerically before pawn date', () => {

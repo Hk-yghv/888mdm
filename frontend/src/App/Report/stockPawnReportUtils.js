@@ -59,6 +59,10 @@ function isSameCustomer(left, right) {
         && !hasMatchingPhone;
     if (hasConflictingIdNumbers && hasConflictingPhones) return false;
 
+    return hasSameCustomerName(left, right);
+}
+
+function hasSameCustomerName(left, right) {
     const leftNames = [left.data?.nameEn, left.data?.nameKh]
         .map(normalizeIdentityValue)
         .filter(Boolean);
@@ -66,6 +70,11 @@ function isSameCustomer(left, right) {
         .map(normalizeIdentityValue)
         .filter(Boolean));
     return leftNames.some((name) => rightNames.has(name));
+}
+
+function isCompletedRenewContract(contract) {
+    return contract.status === 'redeemed'
+        && isRenewedContract(contract);
 }
 
 function getRenewedContractIds(contracts) {
@@ -82,15 +91,17 @@ function getRenewedContractIds(contracts) {
         })
     ));
 
-    const previousContracts = [];
+    const previousRenewContracts = [];
     for (const contract of orderedContracts) {
         if (
             isActivatedReportContract(contract)
-            && previousContracts.some((previousContract) => isSameCustomer(previousContract, contract))
+            && previousRenewContracts.some((previousContract) => isSameCustomer(previousContract, contract))
         ) {
             renewedIds.add(String(contract._id));
         }
-        if (isActivatedReportContract(contract)) previousContracts.push(contract);
+        if (isCompletedRenewContract(contract)) {
+            previousRenewContracts.push(contract);
+        }
     }
 
     return renewedIds;
