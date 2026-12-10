@@ -26,6 +26,8 @@ const toLocalDateKey = (date) => {
     return `${year}-${month}-${day}`;
 };
 
+const ALL_DATA_RANGE = { isAll: false, start: '2000-01-01', end: '4000-12-31' };
+
 const money = (value) => `$${Number(value || 0).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -189,6 +191,7 @@ function buildSmoothAreaPath(coords, baselineY) {
 }
 
 function formatChartDate(value, granularity) {
+    if (granularity === 'year') return value;
     if (granularity === 'month') {
         const [year, month] = value.split('-');
         return `${month}/${year.slice(2)}`;
@@ -626,6 +629,7 @@ function ContractBarChart({ series, counts, onGranularityChange, animationKey })
                                     key={option.id}
                                     type="button"
                                     className={`btn-timeframe ${granularity === option.id ? 'active' : ''}`}
+                                    disabled={points.length > 730 && option.id !== 'year'}
                                     onClick={() => onGranularityChange(option.id)}
                                 >
                                     {option.label}
@@ -822,6 +826,15 @@ function Dashboard() {
     };
 
     const timeframeLabel = range.isAll ? 'គ្រប់ពេលវេលា · All time' : `${range.start} — ${range.end}`;
+    const dateFilterRange = range.isAll
+        ? undefined
+        : {
+            start: new Date(`${range.start}T00:00:00`),
+            end: new Date(`${range.end}T00:00:00`),
+        };
+    const isFullDateRange = !range.isAll
+        && range.start === ALL_DATA_RANGE.start
+        && range.end === ALL_DATA_RANGE.end;
     const collectionRatio = metrics.summary.principalDisbursed > 0
         ? Math.min(100, Math.round((metrics.summary.collected / metrics.summary.principalDisbursed) * 100))
         : 0;
@@ -865,8 +878,9 @@ function Dashboard() {
                         </div>
                         <div className="dashboard-filters dashboard-no-print">
                             <DateFilterDropdown
-                                key={range.isAll ? 'all' : 'custom'}
+                                key={range.isAll ? 'all' : `${range.start}-${range.end}`}
                                 align="right"
+                                initialRange={dateFilterRange}
                                 onFilter={handleDateFilter}
                             />
                             <button
@@ -874,9 +888,9 @@ function Dashboard() {
                                 className="btn-action"
                                 onClick={() => {
                                     setBarGranularity('auto');
-                                    setRange({ isAll: true });
+                                    setRange(ALL_DATA_RANGE);
                                 }}
-                                aria-pressed={range.isAll}
+                                aria-pressed={isFullDateRange}
                             >
                                 <FaRedoAlt aria-hidden="true" /> បង្ហាញទាំងអស់
                             </button>

@@ -1055,6 +1055,11 @@
     color: #0f172a;
 }
 
+.btn-timeframe:disabled {
+    color: #cbd5e1;
+    cursor: not-allowed;
+}
+
 .btn-timeframe.active {
     background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
     color: white;

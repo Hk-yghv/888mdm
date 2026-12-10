@@ -142,6 +142,49 @@ test('filters disbursement and payment totals to an inclusive custom date range'
     assert.equal(metrics.statusGroups.find(({ id }) => id === 'activated').count, 1);
 });
 
+test('filters all dashboard metrics and charts across the 2000-4000 date range by year', () => {
+    const allDataRange = { isAll: false, start: '2000-01-01', end: '4000-12-31' };
+    const metrics = buildDashboardMetrics(contracts, allDataRange, '2026-06-01');
+    const series = buildContractBarSeries(contracts, allDataRange, 'day', '2026-06-01');
+
+    assert.equal(metrics.summary.principalDisbursed, 375);
+    assert.equal(metrics.summary.principalCollected, 150);
+    assert.equal(metrics.granularity, 'year');
+    assert.equal(metrics.chart.length, 2001);
+    assert.deepEqual(metrics.chart.find(({ date }) => date === '2026'), {
+        date: '2026',
+        disbursed: 375,
+        collected: 177,
+    });
+    assert.equal(series.granularity, 'year');
+    assert.equal(series.points.length, 2001);
+    assert.deepEqual(series.points.find(({ date }) => date === '2026'), {
+        date: '2026',
+        total: 4,
+        new: 2,
+        renewed: 2,
+    });
+});
+
+test('includes the 2000 and 4000 boundary dates but excludes adjacent years', () => {
+    const boundaryContracts = ['1999-12-31', '2000-01-01', '4000-12-31', '4001-01-01'].map(
+        (date, index) => ({
+            _id: `boundary-${index}`,
+            status: 'activated',
+            paymentSchedule: { finalizedAt: date, totalPrincipal: 100 },
+        }),
+    );
+    const metrics = buildDashboardMetrics(
+        boundaryContracts,
+        { isAll: false, start: '2000-01-01', end: '4000-12-31' },
+        '2026-06-01',
+    );
+
+    assert.equal(metrics.summary.principalDisbursed, 200);
+    assert.equal(metrics.summary.contractCount, 2);
+    assert.equal(metrics.statusCount, 2);
+});
+
 test('counts one customer across contracts with different Customer IDs but a shared phone', () => {
     const sameCustomerContracts = [
         {

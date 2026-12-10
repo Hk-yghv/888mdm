@@ -380,11 +380,21 @@ export function buildDashboardMetrics(contracts, range, today = getCambodiaDate(
     const chartStart = range?.isAll ? eventDates[0] : range?.start;
     const chartEnd = range?.isAll ? (eventDates[eventDates.length - 1] || today) : range?.end;
     const spanDays = chartStart && chartEnd ? (dateNumber(chartEnd) - dateNumber(chartStart) + 1) : 0;
-    const granularity = range?.isAll || spanDays > 180 ? 'month' : 'day';
+    const granularity = range?.isAll
+        ? 'month'
+        : spanDays > 730
+            ? 'year'
+            : spanDays > 180
+                ? 'month'
+                : 'day';
     const chart = [];
 
     if (chartStart && chartEnd && spanDays > 0) {
-        if (granularity === 'month') {
+        if (granularity === 'year') {
+            for (let year = Number(chartStart.slice(0, 4)); year <= Number(chartEnd.slice(0, 4)); year += 1) {
+                chart.push({ date: String(year), disbursed: 0, collected: 0 });
+            }
+        } else if (granularity === 'month') {
             let cursor = `${chartStart.slice(0, 7)}-01`;
             const lastMonth = chartEnd.slice(0, 7);
             while (cursor.slice(0, 7) <= lastMonth) {
@@ -402,12 +412,20 @@ export function buildDashboardMetrics(contracts, range, today = getCambodiaDate(
     const chartByDate = new Map(chart.map((point) => [point.date, point]));
     disbursedContracts.forEach((contract) => {
         const disbursedDate = getDisbursementDate(contract);
-        const key = granularity === 'month' ? disbursedDate.slice(0, 7) : disbursedDate;
+        const key = granularity === 'year'
+            ? disbursedDate.slice(0, 4)
+            : granularity === 'month'
+                ? disbursedDate.slice(0, 7)
+                : disbursedDate;
         const point = chartByDate.get(key);
         if (point) point.disbursed += getDisbursementAmount(contract);
     });
     paidPayments.forEach((payment) => {
-        const key = granularity === 'month' ? payment.date.slice(0, 7) : payment.date;
+        const key = granularity === 'year'
+            ? payment.date.slice(0, 4)
+            : granularity === 'month'
+                ? payment.date.slice(0, 7)
+                : payment.date;
         const point = chartByDate.get(key);
         if (point) point.collected += payment.amount;
     });
@@ -466,7 +484,9 @@ export function buildContractBarSeries(
     const spanDays = start && end ? (dateNumber(end) - dateNumber(start) + 1) : 0;
 
     let resolvedGranularity = requestedGranularity;
-    if (!['day', 'month', 'year'].includes(resolvedGranularity)) {
+    if (spanDays > 730) {
+        resolvedGranularity = 'year';
+    } else if (!['day', 'month', 'year'].includes(resolvedGranularity)) {
         if (range?.isAll) {
             resolvedGranularity = 'month';
         } else if (spanDays <= 45) {
