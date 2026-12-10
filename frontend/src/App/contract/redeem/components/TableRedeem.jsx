@@ -7,6 +7,7 @@ import formatContractNumber from '../../utils/formatContractNumber';
 import ContractNumberLink from '../../components/ContractNumberLink';
 import { applyContractAction } from '../../../../services/contracts';
 import CustomerIdLink from '../../../customer/CustomerIdLink';
+import formatDateTime from '../../utils/formatDateTime';
 import { getRedeemDate } from '../redeemDateUtils';
 
 const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) => {
@@ -93,7 +94,7 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                                 <td className='py-2 px-2 text-center'>{data.subBrand || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{item.registrations || '—'}</td>
                                 <td className='py-2 px-2'>{item.redemption?.redeemedBy || item.redeemedBy || '—'}</td>
-                                <td className='py-2 px-2 text-center'>{redeemDate ? new Date(redeemDate).toLocaleString() : '—'}</td>
+                                <td className='py-2 px-2 text-center'>{formatDateTime(redeemDate?.date, redeemDate?.time) || '—'}</td>
                                 <td className='py-2 px-2 text-center'><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
                                 <td className='py-2 px-2 text-center'><CustomerIdLink customerId={data.customerId} /></td>
                                 <td className='py-2 px-2'>{nameEn} - {nameKh}</td>

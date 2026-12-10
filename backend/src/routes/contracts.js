@@ -73,22 +73,129 @@ const stageFilters = {
   all: {},
 };
 
-function getRedeemRequestDateExpression() {
-  return {
-    $ifNull: [
-      '$redemption.requestedAt',
-      { $ifNull: ['$redemption.redeemedAt', { $ifNull: ['$redeemedAt', '$createdAt'] }] },
+function getPaidOffCheckDateExpression() {
+  const checkedDate = { $convert: { input: '$$payment.checkedDate', to: 'string', onError: '', onNull: '' } };
+  const checkedTime = { $convert: { input: '$$payment.checkedTime', to: 'string', onError: '', onNull: '' } };
+  const dateTimeString = { $concat: [checkedDate, ' ', checkedTime] };
+  const hasCheckDateAndTime = {
+    $and: [
+      { $ne: [checkedDate, ''] },
+      { $ne: [checkedTime, ''] },
     ],
+  };
+  const fallbackDate = {
+    $ifNull: [
+      '$$payment.checkedDate',
+      { $ifNull: ['$$payment.checkedAt', { $ifNull: ['$$payment.date', '$$payment.recordedAt'] }] },
+    ],
+  };
+
+  return {
+    $switch: {
+      branches: [
+        {
+          case: {
+            $and: [
+              hasCheckDateAndTime,
+              { $regexMatch: { input: checkedTime, regex: '^(0?[1-9]|1[0-2]):[0-5][0-9] (AM|PM)$' } },
+            ],
+          },
+          then: {
+            $dateFromString: {
+              dateString: dateTimeString,
+              format: '%Y-%m-%d %I:%M %p',
+              timezone: 'Asia/Phnom_Penh',
+              onError: null,
+              onNull: null,
+            },
+          },
+        },
+        {
+          case: {
+            $and: [
+              hasCheckDateAndTime,
+              { $regexMatch: { input: checkedTime, regex: '^([01][0-9]|2[0-3]):[0-5][0-9]$' } },
+            ],
+          },
+          then: {
+            $dateFromString: {
+              dateString: dateTimeString,
+              format: '%Y-%m-%d %H:%M',
+              timezone: 'Asia/Phnom_Penh',
+              onError: null,
+              onNull: null,
+            },
+          },
+        },
+      ],
+      default: {
+        $convert: {
+          input: fallbackDate,
+          to: 'date',
+          onError: null,
+          onNull: null,
+        },
+      },
+    },
+  };
+}
+
+function getRedeemSortDateExpression() {
+  const paidOffDates = {
+    $reduce: {
+      input: { $ifNull: ['$paymentSchedule.rows', []] },
+      initialValue: [],
+      in: {
+        $concatArrays: [
+          '$$value',
+          {
+            $map: {
+              input: {
+                $filter: {
+                  input: { $ifNull: ['$$this.payments', []] },
+                  as: 'payment',
+                  cond: {
+                    $and: [
+                      { $in: ['$$payment.status', ['Paid', 'Paid off']] },
+                      {
+                        $or: [
+                          { $eq: ['$$payment.kind', 'payoff'] },
+                          { $eq: ['$$payment.status', 'Paid off'] },
+                        ],
+                      },
+                    ],
+                  },
+                },
+              },
+              as: 'payment',
+              in: getPaidOffCheckDateExpression(),
+            },
+          },
+        ],
+      },
+    },
+  };
+
+  return {
+    $let: {
+      vars: { paidOffDates },
+      in: {
+        $ifNull: [
+          { $max: '$$paidOffDates' },
+          { $ifNull: ['$redemption.requestedAt', { $ifNull: ['$redemption.redeemedAt', '$createdAt'] }] },
+        ],
+      },
+    },
   };
 }
 
 function getRedeemedContractSortPipeline(filter, pagination) {
   return [
     { $match: { $and: [filter, getContractTenantFilter()] } },
-    { $addFields: { _redeemRequestDateSortKey: getRedeemRequestDateExpression() } },
-    { $sort: { _redeemRequestDateSortKey: -1, _id: -1 } },
+    { $addFields: { _redeemDateSortKey: getRedeemSortDateExpression() } },
+    { $sort: { _redeemDateSortKey: -1, _id: -1 } },
     ...(pagination ? [{ $skip: pagination.skip }, { $limit: pagination.limit }] : []),
-    { $project: { _redeemRequestDateSortKey: 0 } },
+    { $project: { _redeemDateSortKey: 0 } },
   ];
 }
 
