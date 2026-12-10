@@ -1921,7 +1921,6 @@ router.patch('/:id/actions', async (req, res, next) => {
         { new: true, runValidators: true },
       );
     } else if (action === 'finalizeRedeem') {
-      const unenroledBy = requiredText(details.unenroledBy, 'Unenrole By');
       updated = await Contract.findOneAndUpdate(
         { _id: req.params.id, status: 'pending_redeem' },
         {
@@ -1929,7 +1928,6 @@ router.patch('/:id/actions', async (req, res, next) => {
             status: 'pending_unenrole',
             deviceStatus: 'Pending Unenrole',
             'redemption.status': 'Pending Unenrole',
-            'redemption.unenroledBy': unenroledBy,
             'redemption.redeemConfirmedAt': new Date(),
           },
         },

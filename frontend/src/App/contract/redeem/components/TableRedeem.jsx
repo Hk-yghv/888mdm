@@ -6,7 +6,6 @@ import StatusBadge from '../../components/StatusBadge';
 import formatContractNumber from '../../utils/formatContractNumber';
 import ContractNumberLink from '../../components/ContractNumberLink';
 import { applyContractAction } from '../../../../services/contracts';
-import NameSelect from '../../../settings/Name/components/NameSelect';
 import CustomerIdLink from '../../../customer/CustomerIdLink';
 
 const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) => {
@@ -14,13 +13,11 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
     const pageContracts = query ? contracts : contracts.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
     const rowCount = query ? totalCount : contracts.length;
     const [selectedAction, setSelectedAction] = useState(null);
-    const [unenroledBy, setUnenroledBy] = useState('');
     const [saving, setSaving] = useState(false);
     const [redeemError, setRedeemError] = useState('');
 
     const handleRedeemAction = (contract, action) => {
         setSelectedAction({ contract, action });
-        setUnenroledBy('');
         setRedeemError('');
     };
 
@@ -28,18 +25,11 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
         event.preventDefault();
         if (!selectedAction || saving) return;
         const { contract, action } = selectedAction;
-        if (action === 'confirmRedeem' && !unenroledBy.trim()) {
-            setRedeemError('Please select Unenrole By');
-            return;
-        }
         setSaving(true);
         setRedeemError('');
         try {
             await applyContractAction(contract._id, {
                 action: action === 'confirmRedeem' ? 'finalizeRedeem' : 'rejectRedeem',
-                ...(action === 'confirmRedeem' ? {
-                    unenroledBy: unenroledBy.trim(),
-                } : {}),
             });
             setSelectedAction(null);
             await refresh();
@@ -142,20 +132,6 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                                 ? 'Confirm this redeem request? The contract will move to Unenrole Device and remain pending until final confirmation.'
                                 : 'Reject this redeem request and return the contract to Activate?'}
                         </p>
-                        {selectedAction.action === 'confirmRedeem' && (
-                            <div className='mt-4 space-y-3'>
-                                <label className='block text-sm font-medium text-gray-700'>
-                                    Unenrole By
-                                    <NameSelect
-                                        value={unenroledBy}
-                                        onChange={setUnenroledBy}
-                                        disabled={saving}
-                                        placeholder='Select unenrole by'
-                                        className='mt-1'
-                                    />
-                                </label>
-                            </div>
-                        )}
                         {redeemError && <p role='alert' className='mt-3 text-sm text-red-600'>{redeemError}</p>}
                         <div className='mt-5 flex justify-end gap-2'>
                             <button
