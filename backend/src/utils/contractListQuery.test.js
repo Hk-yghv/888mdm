@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseContractListQuery } from './contractListQuery.js';
+import { buildRedeemListFilter, parseContractListQuery } from './contractListQuery.js';
 
 test('builds a bounded prefix-search query and page window', () => {
   const result = parseContractListQuery({
@@ -15,6 +15,53 @@ test('builds a bounded prefix-search query and page window', () => {
   assert.equal(result.skip, 50);
   assert.deepEqual(result.filter.$or[0], { contractNumber: /^ID-10/ });
   assert.deepEqual(result.filter.$or.at(-1), { 'data.serialNumber': /^ID-10/ });
+});
+
+test('validates Redeem list status filters', () => {
+  const result = parseContractListQuery({
+    paginate: 'true',
+    redemptionStatus: 'Pending',
+    deviceStatus: 'Enroled',
+  }, {
+    allowedRedemptionStatuses: ['Pending', 'Redeem', 'Renew'],
+    allowedDeviceStatuses: ['Pending Unenrole', 'Enroled', 'Unenrole'],
+  });
+
+  assert.equal(result.redemptionStatus, 'Pending');
+  assert.equal(result.deviceStatus, 'Enroled');
+  assert.throws(() => parseContractListQuery({
+    paginate: 'true',
+    redemptionStatus: 'Unknown',
+  }, {
+    allowedRedemptionStatuses: ['Pending', 'Redeem', 'Renew'],
+  }), /redemptionStatus is not supported/);
+  assert.throws(() => parseContractListQuery({
+    paginate: 'true',
+    deviceStatus: 'Unknown',
+  }, {
+    allowedDeviceStatuses: ['Pending Unenrole', 'Enroled', 'Unenrole'],
+  }), /deviceStatus is not supported/);
+});
+
+test('builds Redeem and device status filters together', () => {
+  assert.deepEqual(buildRedeemListFilter({
+    redemptionStatus: 'Pending',
+    deviceStatus: 'Enroled',
+  }), {
+    $and: [
+      { status: 'pending_redeem', 'redemption.type': { $ne: 'Renew' } },
+      { deviceStatus: 'Enroled' },
+    ],
+  });
+  assert.deepEqual(buildRedeemListFilter({
+    redemptionStatus: 'Renew',
+    deviceStatus: 'Pending Unenrole',
+  }), {
+    $and: [
+      { 'redemption.type': 'Renew' },
+      { deviceStatus: 'Pending Unenrole' },
+    ],
+  });
 });
 
 test('includes complete Cambodia-local calendar days in date filters', () => {

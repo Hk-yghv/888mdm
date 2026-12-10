@@ -17,6 +17,8 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
   const fromDate = query?.fromDate;
   const toDate = query?.toDate;
   const dateField = query?.dateField;
+  const redemptionStatus = query?.redemptionStatus;
+  const deviceStatus = query?.deviceStatus;
   const isPaginated = Boolean(query);
 
   const refresh = useCallback(async () => {
@@ -34,6 +36,8 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
           fromDate,
           toDate,
           dateField,
+          redemptionStatus,
+          deviceStatus,
         });
         if (requestId !== requestIdRef.current) return;
         cursorRef.current = result.cursor;
@@ -53,7 +57,19 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [stage, includeAllSubBrands, isPaginated, page, limit, search, fromDate, toDate, dateField]);
+  }, [
+    stage,
+    includeAllSubBrands,
+    isPaginated,
+    page,
+    limit,
+    search,
+    fromDate,
+    toDate,
+    dateField,
+    redemptionStatus,
+    deviceStatus,
+  ]);
 
   useEffect(() => { refresh(); }, [refresh]);
 
@@ -72,6 +88,8 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
           fromDate,
           toDate,
           dateField,
+          redemptionStatus,
+          deviceStatus,
           cursor: previousCursor,
         });
         if (!isCurrent) return;
@@ -107,6 +125,8 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
     fromDate,
     toDate,
     dateField,
+    redemptionStatus,
+    deviceStatus,
   ]);
 
   return { contracts, totalCount, loading, error, refresh };

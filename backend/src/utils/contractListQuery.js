@@ -89,7 +89,11 @@ function getRegistrationDateExpression() {
   };
 }
 
-export function parseContractListQuery(query, { allowedDateFields = ['createdAt'] } = {}) {
+export function parseContractListQuery(query, {
+  allowedDateFields = ['createdAt'],
+  allowedRedemptionStatuses = [],
+  allowedDeviceStatuses = [],
+} = {}) {
   if (query.paginate !== 'true') return null;
 
   const page = parsePositiveInteger(query.page, 1, 1000000, 'page');
@@ -105,6 +109,20 @@ export function parseContractListQuery(query, { allowedDateFields = ['createdAt'
   const dateField = query.dateField === undefined ? 'createdAt' : query.dateField;
   if (typeof dateField !== 'string' || !allowedDateFields.includes(dateField)) {
     throw requestError('dateField is not supported');
+  }
+  const redemptionStatus = query.redemptionStatus === undefined ? '' : query.redemptionStatus;
+  if (
+    typeof redemptionStatus !== 'string'
+    || (redemptionStatus && !allowedRedemptionStatuses.includes(redemptionStatus))
+  ) {
+    throw requestError('redemptionStatus is not supported');
+  }
+  const deviceStatus = query.deviceStatus === undefined ? '' : query.deviceStatus;
+  if (
+    typeof deviceStatus !== 'string'
+    || (deviceStatus && !allowedDeviceStatuses.includes(deviceStatus))
+  ) {
+    throw requestError('deviceStatus is not supported');
   }
   if (fromDate && toDate && fromDate > toDate) {
     throw requestError('fromDate must be on or before toDate');
@@ -140,6 +158,21 @@ export function parseContractListQuery(query, { allowedDateFields = ['createdAt'
     page,
     limit,
     skip: (page - 1) * limit,
+    redemptionStatus,
+    deviceStatus,
     filter: filters.length === 1 ? filters[0] : filters.length ? { $and: filters } : {},
   };
+}
+
+export function buildRedeemListFilter({ redemptionStatus = '', deviceStatus = '' } = {}) {
+  const filters = [];
+  if (redemptionStatus === 'Pending') {
+    filters.push({ status: 'pending_redeem', 'redemption.type': { $ne: 'Renew' } });
+  } else if (redemptionStatus === 'Redeem') {
+    filters.push({ status: 'redeemed', 'redemption.type': { $ne: 'Renew' } });
+  } else if (redemptionStatus === 'Renew') {
+    filters.push({ 'redemption.type': 'Renew' });
+  }
+  if (deviceStatus) filters.push({ deviceStatus });
+  return filters.length ? { $and: filters } : {};
 }

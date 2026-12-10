@@ -24,6 +24,8 @@ export async function listContractsPage(stage, {
   fromDate = '',
   toDate = '',
   dateField = '',
+  redemptionStatus = '',
+  deviceStatus = '',
 } = {}) {
   const params = new URLSearchParams({
     stage,
@@ -36,6 +38,8 @@ export async function listContractsPage(stage, {
   if (fromDate) params.set('fromDate', fromDate);
   if (toDate) params.set('toDate', toDate);
   if (dateField) params.set('dateField', dateField);
+  if (redemptionStatus) params.set('redemptionStatus', redemptionStatus);
+  if (deviceStatus) params.set('deviceStatus', deviceStatus);
 
   const [payload, names] = await Promise.all([
     request(`/contracts?${params}`),
@@ -68,6 +72,8 @@ export async function listContractChanges(stage, {
   fromDate = '',
   toDate = '',
   dateField = '',
+  redemptionStatus = '',
+  deviceStatus = '',
 } = {}) {
   if (!cursor || !Number.isFinite(Date.parse(cursor))) {
     throw new Error('A valid contract update cursor is required');
@@ -84,6 +90,8 @@ export async function listContractChanges(stage, {
   if (fromDate) params.set('fromDate', fromDate);
   if (toDate) params.set('toDate', toDate);
   if (dateField) params.set('dateField', dateField);
+  if (redemptionStatus) params.set('redemptionStatus', redemptionStatus);
+  if (deviceStatus) params.set('deviceStatus', deviceStatus);
 
   const [payload, names] = await Promise.all([
     request(`/contracts?${params}`),

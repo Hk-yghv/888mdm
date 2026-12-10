@@ -17,12 +17,15 @@ const Redeem = () => {
     );
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage, setItemsPerPage] = useState(10);
+    const [redemptionStatus, setRedemptionStatus] = useState('Pending');
+    const [deviceStatus, setDeviceStatus] = useState('Enroled');
     const { query, search, setSearch, handleDateFilter, initialRange } = useContractListFilters(
         currentPage,
         itemsPerPage,
         setCurrentPage,
         { defaultCurrentMonth: true },
     );
+    const redeemQuery = { ...query, redemptionStatus, deviceStatus };
 
     useEffect(() => {
         setCurrentPage(1);
@@ -57,6 +60,17 @@ const Redeem = () => {
                             onSearchChange={setSearch}
                             onDateFilter={handleDateFilter}
                             initialRange={initialRange}
+                            showRedeemFilters={activeTab === 'redeem'}
+                            redemptionStatus={redemptionStatus}
+                            onRedemptionStatusChange={(value) => {
+                                setRedemptionStatus(value);
+                                setCurrentPage(1);
+                            }}
+                            deviceStatus={deviceStatus}
+                            onDeviceStatusChange={(value) => {
+                                setDeviceStatus(value);
+                                setCurrentPage(1);
+                            }}
                         />
                     </div>
                 </header>
@@ -101,7 +115,7 @@ const Redeem = () => {
                     className='mt-3 border border-gray-200 rounded-[5px] overflow-auto flex-1 min-h-0 shadow-sm bg-white'
                 >
                     {activeTab === 'redeem' ? (
-                        <TableRedeem onCountChange={(count) => setCounts((current) => ({ ...current, redeem: count }))} currentPage={currentPage} itemsPerPage={itemsPerPage} query={query} />
+                        <TableRedeem onCountChange={(count) => setCounts((current) => ({ ...current, redeem: count }))} currentPage={currentPage} itemsPerPage={itemsPerPage} query={redeemQuery} />
                     ) : (
                         <TableUnenroleDevice onCountChange={(count) => setCounts((current) => ({ ...current, unenrole: count }))} currentPage={currentPage} itemsPerPage={itemsPerPage} query={query} />
                     )}

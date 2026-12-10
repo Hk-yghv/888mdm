@@ -10,7 +10,7 @@ import {
   getTenantContext,
   runWithTenantContext,
 } from '../middleware/tenantContext.js';
-import { parseContractListQuery } from '../utils/contractListQuery.js';
+import { buildRedeemListFilter, parseContractListQuery } from '../utils/contractListQuery.js';
 import { nextSequenceValue, releaseSequenceValue } from '../utils/sequence.js';
 import { prepareActivatedScheduleEdit } from '../utils/activatedScheduleEdit.js';
 import { validateContractActionDates } from '../utils/contractActionDates.js';
@@ -197,6 +197,12 @@ function getRedeemedContractSortPipeline(filter, pagination) {
     ...(pagination ? [{ $skip: pagination.skip }, { $limit: pagination.limit }] : []),
     { $project: { _redeemDateSortKey: 0 } },
   ];
+}
+
+function getContractListFilter(stage, pagination) {
+  const filters = [stageFilters[stage], pagination.filter];
+  if (stage === 'redeemed') filters.push(buildRedeemListFilter(pagination));
+  return { $and: filters };
 }
 
 const ACTIVATED_EDITABLE_DATA_FIELDS = [
@@ -657,6 +663,10 @@ router.get('/', async (req, res, next) => {
     ]);
     const pagination = parseContractListQuery(req.query, {
       allowedDateFields: ['createdAt', 'registrationDate'],
+      allowedRedemptionStatuses: stage === 'redeemed' ? ['Pending', 'Redeem', 'Renew'] : [],
+      allowedDeviceStatuses: stage === 'redeemed'
+        ? ['Pending Unenrole', 'Enroled', 'Unenrole']
+        : [],
     });
     const cursor = new Date();
     if (req.query.changesSince !== undefined) {
@@ -679,7 +689,7 @@ router.get('/', async (req, res, next) => {
           getContractTenantFilter(),
         ],
       }).distinct('_id').exec();
-      const filter = { $and: [stageFilters[stage], pagination.filter] };
+      const filter = getContractListFilter(stage, pagination);
       const [contracts, totalCount] = await Promise.all([
         changedIds.length
           ? Contract.find({
@@ -730,7 +740,7 @@ router.get('/', async (req, res, next) => {
         };
       }
 
-      const filter = { $and: [stageFilters[stage], pagination.filter] };
+      const filter = getContractListFilter(stage, pagination);
       const countFilter = { $and: [filter, getContractTenantFilter()] };
       const sort = stage === 'comments'
         ? { 'comments.createdAt': -1, _id: -1 }
