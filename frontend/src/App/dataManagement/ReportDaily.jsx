@@ -422,7 +422,7 @@ export default function ReportDaily() {
                                     <tr><td colSpan={columnCount} className="p-6 text-center text-gray-500">មិនទាន់មានទិន្នន័យទេ។</td></tr>
                                 ) : entries.map((entry) => (
                                     <tr key={entry._id}>
-                                        <td className="px-3 py-2">{formatKhmerDate(entry.date)}</td>
+                                        <td className="px-3 py-2 border">{formatKhmerDate(entry.date)}</td>
                                         {groups.map((group) => (
                                             <FragmentRow
                                                 key={group.countKey}
@@ -430,7 +430,7 @@ export default function ReportDaily() {
                                                 amount={entry[group.amountKey]}
                                             />
                                         ))}
-                                        <td className="px-3 py-2">
+                                        <td className="px-3 py-2 border">
                                             <div className="flex justify-center gap-2">
                                                 <button
                                                     type="button"
