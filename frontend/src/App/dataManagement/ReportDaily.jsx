@@ -417,9 +417,9 @@ export default function ReportDaily() {
                             </thead>
                             <tbody className="divide-y divide-slate-100 text-gray-800">
                                 {entriesLoading ? (
-                                    <tr><td colSpan={columnCount} className="p-6 text-center text-gray-500">កំពុងផ្ទុកទិន្នន័យ...</td></tr>
+                                    <tr><td colSpan={columnCount} className="p-6 text-center text-gray-500 border">កំពុងផ្ទុកទិន្នន័យ...</td></tr>
                                 ) : entries.length === 0 ? (
-                                    <tr><td colSpan={columnCount} className="p-6 text-center text-gray-500">មិនទាន់មានទិន្នន័យទេ។</td></tr>
+                                    <tr><td colSpan={columnCount} className="p-6 text-center text-gray-500 border">មិនទាន់មានទិន្នន័យទេ។</td></tr>
                                 ) : entries.map((entry) => (
                                     <tr key={entry._id}>
                                         <td className="px-3 py-2 border">{formatKhmerDate(entry.date)}</td>
@@ -621,8 +621,8 @@ export default function ReportDaily() {
 function FragmentRow({ count, amount }) {
     return (
         <>
-            <td className="px-3 py-2 text-center">{formatCount(count)}</td>
-            <td className="px-3 py-2 text-center">{formatMoney(amount)}</td>
+            <td className="px-3 py-2 text-center border">{formatCount(count)}</td>
+            <td className="px-3 py-2 text-center border">{formatMoney(amount)}</td>
         </>
     );
 }
