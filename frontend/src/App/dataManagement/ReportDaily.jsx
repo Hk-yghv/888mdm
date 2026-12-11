@@ -470,7 +470,7 @@ export default function ReportDaily() {
                             {!entriesLoading && !entriesError && (
                                 <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-gray-800">
                                     <tr>
-                                        <td className="px-3 py-2">សរុប</td>
+                                        <td className="px-3 py-2 border">សរុប</td>
                                         {groups.map((group) => (
                                             <FragmentRow
                                                 key={group.countKey}
