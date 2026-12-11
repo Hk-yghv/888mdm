@@ -611,8 +611,8 @@ export default function ReportDaily() {
 function FragmentRow({ count, amount }) {
     return (
         <>
-            <td className="px-3 py-2 text-right">{formatCount(count)}</td>
-            <td className="px-3 py-2 text-right">{formatMoney(amount)}</td>
+            <td className="px-3 py-2 text-center">{formatCount(count)}</td>
+            <td className="px-3 py-2 text-center">{formatMoney(amount)}</td>
         </>
     );
 }
