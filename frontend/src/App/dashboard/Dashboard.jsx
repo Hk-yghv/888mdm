@@ -26,8 +26,6 @@ const toLocalDateKey = (date) => {
     return `${year}-${month}-${day}`;
 };
 
-const ALL_DATA_RANGE = { isAll: false, start: '2000-01-01', end: '4000-12-31' };
-
 const money = (value) => `$${Number(value || 0).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -832,9 +830,6 @@ function Dashboard() {
             start: new Date(`${range.start}T00:00:00`),
             end: new Date(`${range.end}T00:00:00`),
         };
-    const isFullDateRange = !range.isAll
-        && range.start === ALL_DATA_RANGE.start
-        && range.end === ALL_DATA_RANGE.end;
     const collectionRatio = metrics.summary.principalDisbursed > 0
         ? Math.min(100, Math.round((metrics.summary.collected / metrics.summary.principalDisbursed) * 100))
         : 0;
@@ -888,9 +883,9 @@ function Dashboard() {
                                 className="btn-action"
                                 onClick={() => {
                                     setBarGranularity('auto');
-                                    setRange(ALL_DATA_RANGE);
+                                    setRange({ isAll: true });
                                 }}
-                                aria-pressed={isFullDateRange}
+                                aria-pressed={range.isAll}
                             >
                                 <FaRedoAlt aria-hidden="true" /> បង្ហាញទាំងអស់
                             </button>

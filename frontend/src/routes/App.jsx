@@ -39,6 +39,7 @@ import Role from "../App/settings/Role/page/Role.jsx";
 import CreateRole from "../App/settings/Role/components/CreateRole.jsx";
 import ProductDevice from "../App/settings/ProductDevice/page/ProductDevice.jsx";
 import Name from "../App/settings/Name/page/Name.jsx";
+import CambodiaGeographicalList from "../App/settings/CambodiaGeographicalList.jsx";
 import LostMode from "../App/deviceCustomer/page/LostMode.jsx";
 import LostModeSettings from "../App/settings/LostMode/page/LostMode.jsx";
 import Member from "../App/teams/page/Member.jsx";
@@ -58,6 +59,7 @@ import LostUnlostReport from "../App/Report/LostUnlostReport.jsx";
 import KhmerCalender from "../App/calender/KhmerCalendarPage.jsx";
 import Customer from "../App/customer/Customer.jsx";
 import DailyEntry from "../App/dataManagement/DailyEntry.jsx";
+import ReportDaily from "../App/dataManagement/ReportDaily.jsx";
 
 const sidebarRouteOrder = [
   json.dashboard,
@@ -86,6 +88,7 @@ const sidebarRouteOrder = [
   json.report.reportPaidRedeemRenew,
   json.report.reportLostUnlost,
   json.dataManagement.dailyEntry,
+  json.dataManagement.reportDaily,
   json.team.member,
   json.team.dayoff,
   json.settings.brandSubbrand,
@@ -94,7 +97,8 @@ const sidebarRouteOrder = [
   json.settings.productDevice,
   json.settings.printDocument,
   json.settings.lostMode,
-  json.settings.name
+  json.settings.name,
+  json.settings.cambodiaGeographicalList,
 ];
 const ROUTE_TRANSITION_MS = 360;
 
@@ -294,6 +298,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.settings.productDevice} element={<Container><ProductDevice /></Container>} />
       <Route path={json.settings.printDocument} element={<Container><PrintDocumentPresets /></Container>} />
       <Route path={json.settings.name} element={<Container><Name /></Container>} />
+      <Route path={json.settings.cambodiaGeographicalList} element={<Container><CambodiaGeographicalList /></Container>} />
       <Route path={json.deviceCustomer.lostMode} element={<Container><LostMode /></Container>} />
       <Route path={json.settings.lostMode} element={<Container><LostModeSettings /></Container>} />
       <Route path={json.team.member} element={<Container><Member /></Container>} />
@@ -308,6 +313,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.report.reportPaidRedeemRenew} element={<Container><PaidRedeemRenewReport /></Container>} />
       <Route path={json.report.reportLostUnlost} element={<Container><LostUnlostReport /></Container>} />
       <Route path={json.dataManagement.dailyEntry} element={<Container><DailyEntry /></Container>} />
+      <Route path={json.dataManagement.reportDaily} element={<Container><ReportDaily /></Container>} />
     </Routes>
   );
 

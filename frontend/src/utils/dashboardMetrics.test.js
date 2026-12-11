@@ -99,13 +99,13 @@ test('builds all-time financial, customer, status, device, and loss metrics', ()
         interestCollected: 15,
         latePenaltyCollected: 5,
         nonCompliancePenaltyCollected: 7,
-        principalOutstanding: 100,
+        principalOutstanding: 225,
         interestOutstanding: 10,
         penaltyOutstanding: 31,
         lostModeDeviceCount: 1,
         collected: 177,
         collectedPenalty: 12,
-        outstanding: 141,
+        outstanding: 266,
         interest: 15,
         contractCount: 4,
         paymentCount: 3,
@@ -123,6 +123,31 @@ test('builds all-time financial, customer, status, device, and loss metrics', ()
     assert.deepEqual(metrics.contractCounts, { total: 4, renewed: 2, new: 2 });
 });
 
+test('all-time range includes contracts and payments before the old artificial date boundary', () => {
+    const metrics = buildDashboardMetrics([{
+        _id: 'older-contract',
+        status: 'activated',
+        disbursement: { amount: 80, date: '1999-12-31' },
+        paymentSchedule: {
+            finalizedAt: '1999-12-31',
+            totalPrincipal: 80,
+            rows: [{
+                month: 1,
+                dueDate: '2000-01-31',
+                principal: 80,
+                interest: 8,
+                customerPaid: 88,
+                payments: [{ status: 'Paid', date: '1999-12-31', paymentAmount: 88 }],
+            }],
+        },
+    }], { isAll: true }, '2026-06-01');
+
+    assert.equal(metrics.summary.principalDisbursed, 80);
+    assert.equal(metrics.summary.principalCollected, 80);
+    assert.equal(metrics.summary.interestCollected, 8);
+    assert.equal(metrics.contractCounts.total, 1);
+});
+
 test('filters disbursement and payment totals to an inclusive custom date range', () => {
     const metrics = buildDashboardMetrics(contracts, {
         isAll: false,
@@ -136,10 +161,59 @@ test('filters disbursement and payment totals to an inclusive custom date range'
     assert.equal(metrics.summary.interestCollected, 10);
     assert.equal(metrics.summary.latePenaltyCollected, 5);
     assert.equal(metrics.summary.nonCompliancePenaltyCollected, 7);
-    assert.equal(metrics.summary.principalOutstanding, 100);
+    assert.equal(metrics.summary.principalOutstanding, 225);
     assert.equal(metrics.summary.interestOutstanding, 10);
     assert.equal(metrics.summary.penaltyOutstanding, 31);
     assert.equal(metrics.statusGroups.find(({ id }) => id === 'activated').count, 1);
+});
+
+test('sums unpaid scheduled principal across contracts and includes disbursed contracts without a schedule', () => {
+    const balanceContracts = [
+        {
+            _id: 'four-month-contract',
+            status: 'activated',
+            disbursement: { amount: 400, date: '2026-01-01' },
+            paymentSchedule: {
+                finalizedAt: '2026-01-01',
+                totalPrincipal: 400,
+                rows: [
+                    { month: 1, principal: 100, interest: 10, customerPaid: 110, payments: [{ status: 'Paid', date: '2026-02-01', paymentAmount: 110 }] },
+                    { month: 2, principal: 100, interest: 10, customerPaid: 0, payments: [] },
+                    { month: 3, principal: 100, interest: 10, customerPaid: 0, payments: [] },
+                    { month: 4, principal: 100, interest: 10, customerPaid: 0, payments: [] },
+                ],
+            },
+        },
+        {
+            _id: 'two-month-contract',
+            status: 'activated',
+            disbursement: { amount: 100, date: '2026-01-02' },
+            paymentSchedule: {
+                finalizedAt: '2026-01-02',
+                totalPrincipal: 100,
+                rows: [
+                    { month: 1, principal: 50, interest: 5, customerPaid: 55, payments: [{ status: 'Paid', date: '2026-02-02', paymentAmount: 55 }] },
+                    { month: 2, principal: 50, interest: 5, customerPaid: 0, payments: [] },
+                ],
+            },
+        },
+        {
+            _id: 'pending-schedule-contract',
+            status: 'pending_schedule',
+            accountingStatus: 'Disbursed',
+            disbursement: { amount: 75, date: '2026-01-03', dvReceipt: 'DV-001' },
+        },
+    ];
+
+    const allTime = buildDashboardMetrics(balanceContracts, { isAll: true }, '2026-06-01');
+    const filtered = buildDashboardMetrics(balanceContracts, {
+        isAll: false,
+        start: '2026-02-01',
+        end: '2026-02-28',
+    }, '2026-06-01');
+
+    assert.equal(allTime.summary.principalOutstanding, 425);
+    assert.equal(filtered.summary.principalOutstanding, 425);
 });
 
 test('filters all dashboard metrics and charts across the 2000-4000 date range by year', () => {

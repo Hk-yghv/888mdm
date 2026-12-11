@@ -293,7 +293,33 @@ export function buildDashboardMetrics(contracts, range, today = getCambodiaDate(
                 }
             }
         });
+
+        const scheduledPrincipal = scheduleRows.reduce(
+            (total, row) => total + amount(row.principal),
+            0,
+        );
+        const unallocatedPrincipal = Math.max(
+            0,
+            getDisbursementAmount(contract) - scheduledPrincipal,
+        );
+        if (unallocatedPrincipal > 0) {
+            dueRows.push({
+                principalOutstanding: unallocatedPrincipal,
+                interestOutstanding: 0,
+                penaltyOutstanding: 0,
+            });
+        }
     });
+
+    allDisbursedPool
+        .filter((contract) => !contract.paymentSchedule?.finalizedAt)
+        .forEach((contract) => {
+            dueRows.push({
+                principalOutstanding: getDisbursementAmount(contract),
+                interestOutstanding: 0,
+                penaltyOutstanding: 0,
+            });
+        });
 
     const collectedPrincipal = roundMoney(paidPayments.reduce((total, payment) => total + payment.principal, 0));
     const collectedInterest = roundMoney(paidPayments.reduce((total, payment) => total + payment.interest, 0));

@@ -50,13 +50,17 @@ const SIDEBAR_ROUTE_GROUPS = [
     { menuRoute: Route.settings.printDocument, paths: [Route.settings.printDocument] },
     { menuRoute: Route.settings.lostMode, paths: [Route.settings.lostMode] },
     { menuRoute: Route.settings.name, paths: [Route.settings.name] },
+    { menuRoute: Route.settings.cambodiaGeographicalList, paths: [Route.settings.cambodiaGeographicalList] },
     { menuRoute: Route.report.reportActivated, paths: [Route.report.reportActivated] },
     { menuRoute: Route.report.reportCustomer, paths: [Route.report.reportCustomer] },
     { menuRoute: Route.report.reportInstallment, paths: [Route.report.reportInstallment] },
     { menuRoute: Route.report.reportStockPawn, paths: [Route.report.reportStockPawn] },
     { menuRoute: Route.report.reportPaidRedeemRenew, paths: [Route.report.reportPaidRedeemRenew] },
     { menuRoute: Route.report.reportLostUnlost, paths: [Route.report.reportLostUnlost] },
-    { menuRoute: Route.dataManagement.dailyEntry, paths: [Route.dataManagement.dailyEntry] },
+    {
+        menuRoute: Route.dataManagement.dailyEntry,
+        paths: [Route.dataManagement.dailyEntry, Route.dataManagement.reportDaily],
+    },
 ];
 
 const CONTRACT_MENU_ROUTES = [
@@ -83,6 +87,7 @@ const SETTINGS_MENU_ROUTES = [
     Route.settings.printDocument,
     Route.settings.lostMode,
     Route.settings.name,
+    Route.settings.cambodiaGeographicalList,
 ];
 const REPORT_MENU_ROUTES = [
     Route.report.reportActivated,
@@ -92,7 +97,10 @@ const REPORT_MENU_ROUTES = [
     Route.report.reportPaidRedeemRenew,
     Route.report.reportLostUnlost,
 ];
-const DATA_MANAGEMENT_MENU_ROUTES = [Route.dataManagement.dailyEntry];
+const DATA_MANAGEMENT_MENU_ROUTES = [
+    Route.dataManagement.dailyEntry,
+    Route.dataManagement.reportDaily,
+];
 
 function getActiveMenuRoute(pathname) {
     return SIDEBAR_ROUTE_GROUPS.find(({ paths }) => paths.some((path) => matchesRoute(pathname, path)))?.menuRoute || '';
@@ -425,10 +433,18 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                             <div className="ml-3 pl-1 pt-2">
                                 <Link
                                     to={Route.dataManagement.dailyEntry}
-                                    className={`${submenuLinkClassName(activeRoute === Route.dataManagement.dailyEntry)} ${canRead(Route.dataManagement.dailyEntry) ? '' : 'hidden'}`}
+                                    className={`${submenuLinkClassName(matchesRoute(pathname, Route.dataManagement.dailyEntry))} ${canRead(Route.dataManagement.dailyEntry) ? '' : 'hidden'}`}
                                 >
                                     <li className="flex w-full items-center gap-2 rounded-[5px] border-l-4 border-transparent p-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Daily Entry</span>
+                                    </li>
+                                </Link>
+                                <Link
+                                    to={Route.dataManagement.reportDaily}
+                                    className={`${submenuLinkClassName(matchesRoute(pathname, Route.dataManagement.reportDaily))} ${canRead(Route.dataManagement.reportDaily) ? '' : 'hidden'}`}
+                                >
+                                    <li className="flex w-full items-center gap-2 rounded-[5px] border-l-4 border-transparent p-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <span>Report Daily</span>
                                     </li>
                                 </Link>
                             </div>
@@ -519,6 +535,12 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                                 <Link to={Route.settings.name} className={`${submenuLinkClassName(activeRoute === Route.settings.name)} ${canRead(Route.settings.name) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Name</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.settings.cambodiaGeographicalList} className={`${submenuLinkClassName(activeRoute === Route.settings.cambodiaGeographicalList)} ${canRead(Route.settings.cambodiaGeographicalList) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <span>CambodiaGeographicalList</span>
                                     </li>
                                 </Link>
 

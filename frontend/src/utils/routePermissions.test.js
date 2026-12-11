@@ -30,6 +30,7 @@ test('restricts unlisted routes when any route permissions are configured', () =
 
     assert.equal(canReadRoute('/dashboard', permissions), true);
     assert.equal(canReadRoute('/settings/account/list', permissions), false);
+    assert.equal(canReadRoute('/settings/cambodia_geographical_list/list', permissions), false);
 });
 
 test('matches dynamic route patterns and finds the first readable fallback', () => {
@@ -141,6 +142,26 @@ test('exposes only action permissions supported by each page and tab', () => {
     ]);
     assert.deepEqual(getPagePermissionActions('/settings/brand_subbrand/list', 'subbrands'), ['create', 'edit', 'delete']);
     assert.deepEqual(getPagePermissionActions('/installment/history_payment/histroy_list'), []);
+    assert.deepEqual(getPagePermissionActions('/data_management/report_daily', 'stock'), [
+        'create', 'edit', 'delete',
+    ]);
+    assert.deepEqual(getPagePermissionActions('/data_management/report_daily', 'redeem'), [
+        'create', 'edit', 'delete',
+    ]);
+});
+
+test('grants Report Daily access only to configured subpages', () => {
+    const route = '/data_management/report_daily';
+    const permissions = {
+        [route]: { read: true },
+        [getSubpagePermissionKey(route, 'stock')]: { read: true, create: true, edit: true, delete: true },
+        [getSubpagePermissionKey(route, 'redeem')]: { read: false },
+    };
+
+    assert.equal(canReadRoute(route, permissions), true);
+    assert.deepEqual(filterSubpageTabs(route, [{ id: 'stock' }, { id: 'redeem' }], permissions), [{ id: 'stock' }]);
+    assert.equal(canPerformPageAction(route, 'create', permissions, false, 'stock'), true);
+    assert.equal(canPerformPageAction(route, 'create', permissions, false, 'redeem'), false);
 });
 
 test('allows actions only when their page and tab permissions grant them', () => {

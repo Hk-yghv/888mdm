@@ -48,6 +48,7 @@
         "printDocument": "/settings/print_document/list",
         "name": "/settings/name/list",
         "lostMode": "/settings/lost_mode/list",
+        "cambodiaGeographicalList": "/settings/cambodia_geographical_list/list",
         "address": "/settings/address/list",
         "account": "/settings/account/list"
     },
@@ -60,6 +61,7 @@
         "reportLostUnlost": "/report/lost-unlost/list"
     },
     "dataManagement": {
-        "dailyEntry": "/data_management/daily_entry"
+        "dailyEntry": "/data_management/daily_entry",
+        "reportDaily": "/data_management/report_daily"
     }
 }

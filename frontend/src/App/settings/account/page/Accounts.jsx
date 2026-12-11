@@ -149,6 +149,7 @@ const PERMISSION_GROUPS = [
             Route.settings.printDocument,
             Route.settings.lostMode,
             Route.settings.name,
+            Route.settings.cambodiaGeographicalList,
         ],
         defaultPaths: [
             Route.settings.brandSubbrand,
@@ -158,6 +159,7 @@ const PERMISSION_GROUPS = [
             Route.settings.printDocument,
             Route.settings.lostMode,
             Route.settings.name,
+            Route.settings.cambodiaGeographicalList,
         ],
     },
 ];
@@ -199,6 +201,7 @@ const PERMISSION_ROUTE_LABELS = {
     [Route.settings.printDocument]: 'Print Document',
     [Route.settings.lostMode]: 'Code Alert / Send Settings',
     [Route.settings.name]: 'Name',
+    [Route.settings.cambodiaGeographicalList]: 'Cambodia Geographical List',
     [Route.report.reportActivated]: 'Report Activated',
     [Route.report.reportCustomer]: 'Report Customer',
     [Route.report.reportInstallment]: 'Report Installment',
@@ -206,6 +209,7 @@ const PERMISSION_ROUTE_LABELS = {
     [Route.report.reportPaidRedeemRenew]: 'Paid/Redeem/Renew REPORT',
     [Route.report.reportLostUnlost]: 'Lost & Unlost Report',
     [Route.dataManagement.dailyEntry]: 'Daily Entry',
+    [Route.dataManagement.reportDaily]: 'Report Daily',
 };
 const DEFAULT_PAGE_OPTIONS = PERMISSION_GROUPS.flatMap((group) => group.defaultPaths.map((path) => ({
     path,

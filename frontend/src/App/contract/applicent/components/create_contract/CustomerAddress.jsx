@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { FaMapMarkerAlt, FaHome, FaCopy } from 'react-icons/fa';
 import { MdClose } from 'react-icons/md';
-import { getLocations } from '../../../../../services/locations';
 import CustomSelect from './CustomSelect';
+import { loadCambodiaGeographyIndex } from '../../../../../utils/cambodiaGeography';
 
 const inputClass = "w-full bg-gray-50 border border-gray-200 rounded-[5px] px-3.5 py-2 text-sm text-gray-800 transition focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none font-khmer placeholder:text-gray-400";
 const labelClass = "block text-xs font-semibold text-gray-700 mb-1.5";
@@ -35,39 +35,18 @@ const ADDRESS_LEVELS = [
     { level: 'village', suffix: 'Village', label: 'ភូមិ', placeholder: 'ជ្រើសរើស ភូមិ' },
 ];
 
-const getDefaultCountry = (locations) => {
-    const countries = locations.filter((location) => location.level === 'country');
-    const cambodia = countries.find((location) => {
-        const name = location.name?.trim().toLowerCase();
-        return name === 'cambodia' || name === 'កម្ពុជា';
-    });
-    return cambodia || (countries.length === 1 ? countries[0] : null);
-};
-
 const AddressLocationFields = ({ prefix, formData, updateFormData }) => {
-    const [locations, setLocations] = useState([]);
-    const [loading, setLoading] = useState(true);
+    const [locationIndex, setLocationIndex] = useState(null);
     const [loadError, setLoadError] = useState('');
 
     useEffect(() => {
         let isMounted = true;
-
-        getLocations()
+        loadCambodiaGeographyIndex()
             .then((result) => {
-                if (!isMounted) return;
-                if (!result.length) {
-                    setLoadError('មិនមានទិន្នន័យទីតាំងនៅក្នុង MongoDB collection "locations" ទេ។');
-                    return;
-                }
-                setLocations(result);
+                if (isMounted) setLocationIndex(result);
             })
             .catch((error) => {
-                if (isMounted) {
-                    setLoadError(`មិនអាចទាញទិន្នន័យអាសយដ្ឋានពី MongoDB បានទេ៖ ${error.message}`);
-                }
-            })
-            .finally(() => {
-                if (isMounted) setLoading(false);
+                if (isMounted) setLoadError(error.message || 'Could not load local address data');
             });
 
         return () => {
@@ -75,36 +54,30 @@ const AddressLocationFields = ({ prefix, formData, updateFormData }) => {
         };
     }, []);
 
-    const country = getDefaultCountry(locations);
-    let parent = country;
+    const { locationById, locationsByParentId, provinceLocations } = locationIndex || {};
+    let parent = null;
     const selectedLocations = ADDRESS_LEVELS.map(({ level, suffix }) => {
         const name = formData[`${prefix}${suffix}`] || '';
-        const match = locations.find((location) => (
+        const options = parent
+            ? locationsByParentId?.get(parent.id) || []
+            : provinceLocations || [];
+        const match = options.find((location) => (
             location.level === level
-            && location.name === name
-            && (!parent || location.parentId === parent.id)
+            && (location.name === name || location.nameEn === name)
         ));
         parent = match || null;
         return match || null;
     });
 
-    const provinceLocations = locations.filter((location) => (
-        location.level === 'province'
-        && (!country || location.parentId === country.id)
-    ));
-
     const getOptions = (index) => {
-        if (index === 0) return provinceLocations;
+        if (index === 0) return provinceLocations || [];
         const selectedParent = selectedLocations[index - 1];
         if (!selectedParent) return [];
-        return locations.filter((location) => (
-            location.level === ADDRESS_LEVELS[index].level
-            && location.parentId === selectedParent.id
-        ));
+        return locationsByParentId?.get(selectedParent.id) || [];
     };
 
     const updateAddress = (index, selectedValue) => {
-        const selectedLocation = locations.find((location) => location.id === selectedValue);
+        const selectedLocation = locationById?.get(selectedValue);
         const changes = {};
 
         ADDRESS_LEVELS.slice(index).forEach(({ suffix }, relativeIndex) => {
@@ -141,7 +114,7 @@ const AddressLocationFields = ({ prefix, formData, updateFormData }) => {
         if (storedName && !selectedLocation) {
             dropdownOptions.push({ value: `__saved__:${storedName}`, label: storedName });
         }
-        const isDisabled = loading || (index > 0 && !selectedLocations[index - 1]);
+        const isDisabled = !locationIndex || (index > 0 && !selectedLocations[index - 1]);
 
         return (
             <div key={fieldName}>
@@ -162,14 +135,16 @@ const AddressLocationFields = ({ prefix, formData, updateFormData }) => {
                         value={selectValue}
                         onChange={(value) => updateAddress(index, value)}
                         options={dropdownOptions}
-                        placeholder={loading ? 'កំពុងផ្ទុកទីតាំង...' : placeholder}
+                        placeholder={locationIndex ? placeholder : 'កំពុងផ្ទុកទីតាំង...'}
                         disabled={isDisabled}
                         clearable
                         showArrow={false}
                     />
                 )}
                 {index === 0 && loadError && (
-                    <p className="mt-1 text-xs text-red-600" role="alert">{loadError}</p>
+                    <p className="mt-1 text-xs text-red-600" role="alert">
+                        មិនអាចផ្ទុកទិន្នន័យអាសយដ្ឋានពីឯកសារមូលដ្ឋានបាន៖ {loadError}
+                    </p>
                 )}
             </div>
         );

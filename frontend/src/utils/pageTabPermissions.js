@@ -46,6 +46,10 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
         { id: 'renewal', label: 'បន្តកុងត្រា', actions: ['create'] },
         { id: 'non_compliance', label: 'ធ្វើខុសលក្ខខណ្ឌ', actions: ['create'] },
     ],
+    '/data_management/report_daily': [
+        { id: 'stock', label: 'Stock Report', actions: ['create', 'edit', 'delete'] },
+        { id: 'redeem', label: 'Redeem Report', actions: ['create', 'edit', 'delete'] },
+    ],
     '/installment/recipt/recipt_list': [
         { id: 'or', label: 'OR.Receipt' },
         { id: 'dv', label: 'DV.Receipt' },
