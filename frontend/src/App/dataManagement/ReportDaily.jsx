@@ -131,7 +131,7 @@ function createEmptyForm(type, date = getToday()) {
     };
 }
 
-function buildReportText(type, entries, totals, dateRange) {
+function buildReportText(type, entries, totals, dateRange, periodTotals = totals) {
     const groups = REPORT_GROUPS[type];
     const reportDate = entries[0]?.date || dateRange.toDate;
     const period = formatPeriod(dateRange.fromDate, dateRange.toDate);
@@ -150,13 +150,13 @@ function buildReportText(type, entries, totals, dateRange) {
             `-ចំនួនអតិថិជន = ${formatCount(totals.newCustomerCount)} នាក់`,
             `-ទឹកប្រាក់បញ្ចាំ = ${formatMoney(totals.newAmount)}`,
             '',
-            `Total ដាក់បញ្ចាំថ្មី (${period}) = ${formatMoney(totals.newAmount)}`,
-            `Total ស្នើរដាក់ឡើងវិញ (${period}) = ${formatMoney(totals.renewalAmount)}`,
-            `Grand Total (${period}) = ${formatMoney(getDailyReportCombinedAmount(type, totals))}`,
+            `Total ដាក់បញ្ចាំថ្មី (${period}) = ${formatMoney(periodTotals.newAmount)}`,
+            `Total ស្នើរដាក់ឡើងវិញ (${period}) = ${formatMoney(periodTotals.renewalAmount)}`,
+            `Grand Total (${period}) = ${formatMoney(getDailyReportCombinedAmount(type, periodTotals))}`,
         ].join('\n');
     }
 
-    const combinedPrincipal = getDailyReportCombinedAmount(type, totals);
+    const combinedPrincipal = getDailyReportCombinedAmount(type, periodTotals);
     const periodType = dateRange.fromDate === dateRange.toDate ? 'ក្នុងថ្ងៃ' : 'ក្នុងខែ';
     return [
         'Dear CEO:',
@@ -206,11 +206,8 @@ export default function ReportDaily() {
     const reportText = useMemo(() => {
         if (!activeTab || !reportEntry) return '';
         const reportTotals = sumDailyReportEntries([reportEntry], groups);
-        return buildReportText(activeTab, [reportEntry], reportTotals, {
-            fromDate: reportEntry.date,
-            toDate: reportEntry.date,
-        });
-    }, [activeTab, groups, reportEntry]);
+        return buildReportText(activeTab, [reportEntry], reportTotals, dateFilter, totals);
+    }, [activeTab, dateFilter, groups, reportEntry, totals]);
 
     useEffect(() => {
         if (!activeTab) return undefined;
