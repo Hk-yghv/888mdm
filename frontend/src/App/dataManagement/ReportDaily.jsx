@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FaCopy, FaEdit, FaTrashAlt } from 'react-icons/fa';
+import { FaCopy, FaEdit, FaFileAlt, FaTrashAlt } from 'react-icons/fa';
 import { SubpageAccessDenied, usePageActionPermissions, useSubpageTabs } from '../../utils/pageTabPermissions';
 import {
     createDailyReport,
@@ -104,6 +104,7 @@ function formatPeriod(fromDate, toDate) {
     const from = String(fromDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
     const to = String(toDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!from || !to) return `${formatKhmerDate(fromDate)} - ${formatKhmerDate(toDate)}`;
+    if (fromDate === toDate) return formatKhmerDate(fromDate);
     if (from[1] === to[1] && from[2] === to[2]) {
         return `${Number(from[3])}-${Number(to[3])} ${KHMER_MONTHS[Number(from[2]) - 1]}-${from[1]}`;
     }
@@ -156,6 +157,7 @@ function buildReportText(type, entries, totals, dateRange) {
     }
 
     const combinedPrincipal = getDailyReportCombinedAmount(type, totals);
+    const periodType = dateRange.fromDate === dateRange.toDate ? 'ក្នុងថ្ងៃ' : 'ក្នុងខែ';
     return [
         'Dear CEO:',
         'Redeem Report (MDM)',
@@ -169,7 +171,7 @@ function buildReportText(type, entries, totals, dateRange) {
         `-ចំនួនអតិថិជន = ${formatCount(totals.principalPaymentCustomerCount)} នាក់`,
         `-ទឹកប្រាក់បង់ដើមសរុប = ${formatMoney(totals.principalPaymentAmount)}`,
         '',
-        `**ទឹកប្រាក់លោះ បង់ផ្ដាច់ និងទម្លាក់ដើមសរុបក្នុងខែ (${period}) = ${formatMoney(combinedPrincipal)}`,
+        `**ទឹកប្រាក់លោះ បង់ផ្ដាច់ និងទម្លាក់ដើមសរុប${periodType} (${period}) = ${formatMoney(combinedPrincipal)}`,
     ].join('\n');
 }
 
@@ -191,6 +193,7 @@ export default function ReportDaily() {
     const [formError, setFormError] = useState('');
     const [successMessage, setSuccessMessage] = useState('');
     const [isReportOpen, setIsReportOpen] = useState(false);
+    const [reportEntry, setReportEntry] = useState(null);
     const [copyMessage, setCopyMessage] = useState('');
 
     const dateFilter = dateFilters[activeTab] || getCurrentMonthRange();
@@ -200,10 +203,14 @@ export default function ReportDaily() {
         { key: group.amountKey, label: `${group.title} · ${group.amountLabel}`, kind: 'amount' },
     ]), [groups]);
     const totals = useMemo(() => sumDailyReportEntries(entries, groups), [entries, groups]);
-    const reportText = useMemo(
-        () => activeTab ? buildReportText(activeTab, entries, totals, dateFilter) : '',
-        [activeTab, entries, totals, dateFilter],
-    );
+    const reportText = useMemo(() => {
+        if (!activeTab || !reportEntry) return '';
+        const reportTotals = sumDailyReportEntries([reportEntry], groups);
+        return buildReportText(activeTab, [reportEntry], reportTotals, {
+            fromDate: reportEntry.date,
+            toDate: reportEntry.date,
+        });
+    }, [activeTab, groups, reportEntry]);
 
     useEffect(() => {
         if (!activeTab) return undefined;
@@ -268,6 +275,12 @@ export default function ReportDaily() {
         });
         setFormError('');
         setIsFormOpen(true);
+    };
+
+    const openReport = (entry) => {
+        setReportEntry(entry);
+        setCopyMessage('');
+        setIsReportOpen(true);
     };
 
     const handleSubmit = async (event) => {
@@ -337,16 +350,6 @@ export default function ReportDaily() {
             <header className="flex shrink-0 items-center justify-between gap-4">
                 <h1 className="text-2xl font-bold leading-tight text-gray-800">Data Management / Report Daily</h1>
                 <div className="flex shrink-0 gap-2">
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setCopyMessage('');
-                            setIsReportOpen(true);
-                        }}
-                        className="rounded-md border border-blue-950 px-5 py-2 text-sm font-semibold text-blue-950 shadow-sm transition hover:bg-blue-50"
-                    >
-                        Report
-                    </button>
                     {canPerform('create') && (
                         <button
                             type="button"
@@ -432,6 +435,15 @@ export default function ReportDaily() {
                                         ))}
                                         <td className="px-3 py-2">
                                             <div className="flex justify-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openReport(entry)}
+                                                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50"
+                                                    aria-label={`Report ${formatKhmerDate(entry.date)}`}
+                                                >
+                                                    <FaFileAlt aria-hidden="true" />
+                                                    <span>Report</span>
+                                                </button>
                                                 {canPerform('edit') && (
                                                     <button
                                                         type="button"
@@ -453,7 +465,6 @@ export default function ReportDaily() {
                                                         <FaTrashAlt aria-hidden="true" />
                                                     </button>
                                                 )}
-                                                {!canPerform('edit') && !canPerform('delete') && <span>—</span>}
                                             </div>
                                         </td>
                                     </tr>
@@ -575,7 +586,9 @@ export default function ReportDaily() {
                         className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white shadow-2xl"
                     >
                         <header className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
-                            <h2 id="daily-report-preview-title" className="text-lg font-bold text-gray-800">Report Preview</h2>
+                            <h2 id="daily-report-preview-title" className="text-lg font-bold text-gray-800">
+                                Report Preview · {formatKhmerDate(reportEntry?.date)}
+                            </h2>
                             <button
                                 type="button"
                                 onClick={() => setIsReportOpen(false)}
