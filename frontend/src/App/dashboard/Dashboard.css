@@ -850,6 +850,29 @@
     gap: 8px;
 }
 
+.model-legend-list {
+    max-height: 250px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.device-model-filter {
+    max-width: 190px;
+    border: 1px solid rgba(148, 163, 184, 0.45);
+    border-radius: 8px;
+    padding: 6px 8px;
+    color: #475569;
+    background: #fff;
+    font-size: 11px;
+}
+
+.model-empty-state {
+    flex: 1;
+    color: #64748b;
+    font-size: 12px;
+    text-align: center;
+}
+
 .chart-legend-card {
     padding: 7px 10px;
     border-radius: 10px;
@@ -1299,7 +1322,7 @@
 
 .dashboard-bottom-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
     margin-bottom: 14px;
 }

@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildContractBarSeries, buildDashboardMetrics } from './dashboardMetrics.js';
+import {
+    buildContractBarSeries,
+    buildDashboardMetrics,
+    buildDeviceModelGroups,
+} from './dashboardMetrics.js';
 
 const contracts = [
     {
@@ -121,6 +125,29 @@ test('builds all-time financial, customer, status, device, and loss metrics', ()
         ['Pending Unenrole', 1],
     ]);
     assert.deepEqual(metrics.contractCounts, { total: 4, renewed: 2, new: 2 });
+});
+
+test('groups phone models for Activated only or Activated and Redeem contracts', () => {
+    const modelContracts = [
+        { status: 'activated', data: { deviceModel: 'Phone A' } },
+        { status: 'activated', data: { deviceModel: 'phone a' } },
+        { status: 'redeemed', data: { deviceModel: 'Phone B' } },
+        { status: 'pending_unenrole', data: { deviceModel: 'Phone B' } },
+        { status: 'pending_redeem', data: { deviceModel: 'Phone C' } },
+        { status: 'terminated', data: { deviceModel: 'Phone D' } },
+        { status: 'activated', data: { deviceModel: '' } },
+    ];
+
+    assert.deepEqual(buildDeviceModelGroups(modelContracts, 'activated').map(({ label, count }) => (
+        [label, count]
+    )), [['Phone A', 2]]);
+    assert.deepEqual(buildDeviceModelGroups(modelContracts, 'all').map(({ label, count }) => (
+        [label, count]
+    )), [
+        ['Phone A', 2],
+        ['Phone B', 2],
+        ['Phone C', 1],
+    ]);
 });
 
 test('all-time range includes contracts and payments before the old artificial date boundary', () => {

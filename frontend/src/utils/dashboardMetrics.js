@@ -62,6 +62,7 @@ const amount = (value) => {
 };
 
 const roundMoney = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+const DEVICE_MODEL_COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#14b8a6', '#6366f1', '#ec4899'];
 
 const normalizeIdentity = (value) => String(value || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 
@@ -485,6 +486,37 @@ export function buildDashboardMetrics(contracts, range, today = getCambodiaDate(
         contractCounts,
         statusCount: statusContracts.length,
     };
+}
+
+export function buildDeviceModelGroups(contracts, statusFilter = 'all') {
+    const redeemedStatuses = new Set(['pending_redeem', 'pending_unenrole', 'redeemed']);
+    const countsByModel = new Map();
+
+    (Array.isArray(contracts) ? contracts : []).forEach((contract) => {
+        const status = String(contract?.status || '').trim().toLowerCase();
+        if (statusFilter === 'activated' ? status !== 'activated' : !(
+            status === 'activated' || redeemedStatuses.has(status)
+        )) return;
+
+        const modelValue = contract?.data?.deviceModel || contract?.data?.model;
+        if (typeof modelValue !== 'string' || !modelValue.trim()) return;
+
+        const label = modelValue.trim();
+        const id = label.toLocaleLowerCase();
+        const current = countsByModel.get(id) || { id, label, count: 0 };
+        current.count += 1;
+        countsByModel.set(id, current);
+    });
+
+    const models = Array.from(countsByModel.values())
+        .sort((left, right) => right.count - left.count || left.label.localeCompare(right.label));
+    const total = models.reduce((sum, model) => sum + model.count, 0);
+
+    return models.map((model, index) => ({
+        ...model,
+        color: DEVICE_MODEL_COLORS[index % DEVICE_MODEL_COLORS.length],
+        percent: total > 0 ? (model.count / total) * 100 : 0,
+    }));
 }
 
 export function buildContractBarSeries(

@@ -15,7 +15,12 @@ import {
 } from 'react-icons/fa';
 import DateFilterDropdown from '../components/DateFilterDropdown';
 import { getDashboardContracts } from '../../services/dashboard';
-import { buildContractBarSeries, buildDashboardMetrics, getCambodiaDate } from '../../utils/dashboardMetrics';
+import {
+    buildContractBarSeries,
+    buildDashboardMetrics,
+    buildDeviceModelGroups,
+    getCambodiaDate,
+} from '../../utils/dashboardMetrics';
 import './Dashboard.css';
 
 const toLocalDateKey = (date) => {
@@ -484,6 +489,108 @@ function StatusDonut({ groups }) {
     );
 }
 
+function DeviceModelDonut({ groups, statusFilter, onStatusFilterChange }) {
+    const total = groups.reduce((sum, group) => sum + group.count, 0);
+    const radius = 62;
+    const circumference = 2 * Math.PI * radius;
+    const [hoveredId, setHoveredId] = useState(null);
+    let offset = 0;
+
+    useEffect(() => {
+        setHoveredId(null);
+    }, [groups]);
+
+    const hoveredGroup = groups.find((group) => group.id === hoveredId) || null;
+    const centerValue = hoveredGroup ? hoveredGroup.count : total;
+    const centerLabel = hoveredGroup
+        ? `${hoveredGroup.label} · ${hoveredGroup.percent.toFixed(0)}%`
+        : 'Phone Models';
+
+    return (
+        <section className="chart-card dashboard-panel dashboard-enter" style={{ animationDelay: '360ms' }}>
+            <ChartHeading
+                icon={FaMobileAlt}
+                title="ម៉ូដែលទូរស័ព្ទ"
+                subtitle="Phone models by contract status"
+                iconClass="orange-icon"
+                rightSlot={(
+                    <select
+                        aria-label="Filter phone models by contract status"
+                        value={statusFilter}
+                        onChange={(event) => onStatusFilterChange(event.target.value)}
+                        className="device-model-filter"
+                    >
+                        <option value="activated">Activated</option>
+                        <option value="all">ទាំងអស់ (Activated + Redeem)</option>
+                    </select>
+                )}
+            />
+            <div className="donut-layout">
+                <svg className="donut-chart" viewBox="0 0 180 180" role="img" aria-label="Phone models by contract count">
+                    <circle cx="90" cy="90" r={radius} className="donut-track" />
+                    {groups.filter(({ count }) => count > 0).map((group) => {
+                        const length = total > 0 ? (group.count / total) * circumference : 0;
+                        const isHovered = hoveredId === group.id;
+                        const isDimmed = hoveredId !== null && !isHovered;
+                        const segment = (
+                            <circle
+                                key={group.id}
+                                cx="90"
+                                cy="90"
+                                r={radius}
+                                className={`donut-segment ${isHovered ? 'is-hovered' : ''} ${isDimmed ? 'is-dimmed' : ''}`}
+                                stroke={group.color}
+                                strokeDasharray={`${length} ${circumference - length}`}
+                                strokeDashoffset={-offset}
+                                onMouseEnter={() => setHoveredId(group.id)}
+                                onMouseLeave={() => setHoveredId(null)}
+                            >
+                                <title>{`${group.label}: ${formatCount(group.count)}`}</title>
+                            </circle>
+                        );
+                        offset += length;
+                        return segment;
+                    })}
+                    <text x="90" y="84" textAnchor="middle" className="donut-total">{formatCount(centerValue)}</text>
+                    <text x="90" y="104" textAnchor="middle" className="donut-caption">{centerLabel}</text>
+                </svg>
+                {groups.length > 0 ? (
+                    <div className="chart-legend-list model-legend-list">
+                        {groups.map((group) => {
+                            const percent = total > 0 ? Math.round((group.count / total) * 100) : 0;
+                            const isHovered = hoveredId === group.id;
+                            return (
+                                <div
+                                    className={`chart-legend-card ${isHovered ? 'is-active' : ''}`}
+                                    key={group.id}
+                                    onMouseEnter={() => setHoveredId(group.id)}
+                                    onMouseLeave={() => setHoveredId(null)}
+                                >
+                                    <div className="chart-legend-row">
+                                        <span className="chart-legend-name">
+                                            <i className="chart-legend-swatch" style={{ backgroundColor: group.color }} />
+                                            {group.label}
+                                        </span>
+                                        <strong>{formatCount(group.count)}</strong>
+                                    </div>
+                                    <div className="legend-mini-bar">
+                                        <span
+                                            className="legend-mini-fill"
+                                            style={{ width: `${percent}%`, backgroundColor: group.color }}
+                                        />
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                ) : (
+                    <p className="model-empty-state">មិនមានទិន្នន័យម៉ូដែលទូរស័ព្ទក្នុងស្ថានភាពនេះទេ។</p>
+                )}
+            </div>
+        </section>
+    );
+}
+
 function pointOnArc(cx, cy, radius, angle) {
     const radians = (angle * Math.PI) / 180;
     return { x: cx + radius * Math.cos(radians), y: cy - radius * Math.sin(radians) };
@@ -761,6 +868,7 @@ function Dashboard() {
     const [refreshVersion, setRefreshVersion] = useState(0);
     const [range, setRange] = useState({ isAll: true });
     const [barGranularity, setBarGranularity] = useState('auto');
+    const [deviceModelStatusFilter, setDeviceModelStatusFilter] = useState('activated');
     const [refreshing, setRefreshing] = useState(false);
     const today = getCambodiaDate();
 
@@ -804,6 +912,11 @@ function Dashboard() {
     const contractBarSeries = useMemo(
         () => buildContractBarSeries(contracts, range, barGranularity, today),
         [contracts, range, barGranularity, today],
+    );
+
+    const deviceModelGroups = useMemo(
+        () => buildDeviceModelGroups(contracts, deviceModelStatusFilter),
+        [contracts, deviceModelStatusFilter],
     );
 
     const handleDateFilter = ({ start, end }) => {
@@ -938,6 +1051,11 @@ function Dashboard() {
 
                 <div className="dashboard-bottom-grid">
                     <DeviceGauge groups={metrics.deviceGroups} />
+                    <DeviceModelDonut
+                        groups={deviceModelGroups}
+                        statusFilter={deviceModelStatusFilter}
+                        onStatusFilterChange={setDeviceModelStatusFilter}
+                    />
                     <aside className="detail-card dashboard-summary-card dashboard-enter" style={{ animationDelay: '400ms' }}>
                         <div className="summary-card-heading">
                             <span className="mini-icon green-icon"><FaCoins aria-hidden="true" /></span>
