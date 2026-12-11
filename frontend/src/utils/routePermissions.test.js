@@ -124,6 +124,7 @@ test('keeps all tabs available to the administrator', () => {
 
 test('exposes only action permissions supported by each page and tab', () => {
     assert.deepEqual(getPagePermissionActions('/settings/role/list'), ['create', 'edit', 'delete']);
+    assert.deepEqual(getPagePermissionActions('/accounting/transactions'), ['create', 'edit', 'delete']);
     assert.deepEqual(getPagePermissionActions('/contract/applicant/applicant_list'), [
         'create', 'edit', 'submit', 'cancel',
     ]);

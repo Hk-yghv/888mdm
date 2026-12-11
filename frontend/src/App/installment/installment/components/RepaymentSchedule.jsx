@@ -241,7 +241,7 @@ export default function RepaymentSchedule({
         let isCurrent = true;
         setReceiptLoading(true);
         setError('');
-        getNextOrReceiptNumber(contract?._id)
+        getNextOrReceiptNumber(contract?._id, paymentDate)
             .then((receipt) => {
                 if (isCurrent) setOrReceipt(receipt);
             })
@@ -254,7 +254,7 @@ export default function RepaymentSchedule({
         return () => {
             isCurrent = false;
         };
-    }, [activeForm?.type, activeForm?.month, contract?._id]);
+    }, [activeForm?.type, activeForm?.month, contract?._id, paymentDate]);
 
     const handleRequestClose = useCallback(() => {
         if (saving || isClosing) return;

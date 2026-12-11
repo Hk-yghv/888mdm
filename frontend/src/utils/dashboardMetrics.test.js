@@ -127,6 +127,26 @@ test('builds all-time financial, customer, status, device, and loss metrics', ()
     assert.deepEqual(metrics.contractCounts, { total: 4, renewed: 2, new: 2 });
 });
 
+test('groups money-flow values by the selected day, month, or year period', () => {
+    const range = { isAll: false, start: '2026-03-01', end: '2026-03-03' };
+    const daily = buildDashboardMetrics(contracts, range, '2026-06-01', 'day');
+    const monthly = buildDashboardMetrics(contracts, range, '2026-06-01', 'month');
+    const yearly = buildDashboardMetrics(contracts, range, '2026-06-01', 'year');
+
+    assert.equal(daily.granularity, 'day');
+    assert.deepEqual(daily.chart, [
+        { date: '2026-03-01', disbursed: 200, collected: 0 },
+        { date: '2026-03-02', disbursed: 0, collected: 115 },
+        { date: '2026-03-03', disbursed: 0, collected: 7 },
+    ]);
+    assert.deepEqual(monthly.chart, [
+        { date: '2026-03', disbursed: 200, collected: 122 },
+    ]);
+    assert.deepEqual(yearly.chart, [
+        { date: '2026', disbursed: 200, collected: 122 },
+    ]);
+});
+
 test('groups phone models for Activated only or Activated and Redeem contracts', () => {
     const modelContracts = [
         { status: 'activated', data: { deviceModel: 'Phone A' } },

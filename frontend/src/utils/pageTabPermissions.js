@@ -89,6 +89,10 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
 
 export const PAGE_ROUTE_ACTIONS = {
     '/customer': [],
+    '/accounting/transactions': ['create', 'edit', 'delete'],
+    '/accounting/items': ['create', 'edit', 'delete'],
+    '/accounting/business-expense': ['create', 'edit', 'delete'],
+    '/accounting/business-income': ['create', 'edit', 'delete'],
     '/report/stock-pawn/list': ['export'],
     '/report/paid-redeem-renew/list': ['export'],
     '/report/lost-unlost/list': ['export'],

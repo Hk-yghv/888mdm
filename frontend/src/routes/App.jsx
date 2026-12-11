@@ -60,6 +60,9 @@ import KhmerCalender from "../App/calender/KhmerCalendarPage.jsx";
 import Customer from "../App/customer/Customer.jsx";
 import DailyEntry from "../App/dataManagement/DailyEntry.jsx";
 import ReportDaily from "../App/dataManagement/ReportDaily.jsx";
+import Transactions from "../App/accounting/Transactions.jsx";
+import Items from "../App/accounting/Items.jsx";
+import BusinessEntries from "../App/accounting/BusinessEntries.jsx";
 
 const sidebarRouteOrder = [
   json.dashboard,
@@ -89,6 +92,10 @@ const sidebarRouteOrder = [
   json.report.reportLostUnlost,
   json.dataManagement.dailyEntry,
   json.dataManagement.reportDaily,
+  json.accounting.transactions,
+  json.accounting.items,
+  json.accounting.businessExpense,
+  json.accounting.businessIncome,
   json.team.member,
   json.team.dayoff,
   json.settings.brandSubbrand,
@@ -314,6 +321,10 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.report.reportLostUnlost} element={<Container><LostUnlostReport /></Container>} />
       <Route path={json.dataManagement.dailyEntry} element={<Container><DailyEntry /></Container>} />
       <Route path={json.dataManagement.reportDaily} element={<Container><ReportDaily /></Container>} />
+      <Route path={json.accounting.transactions} element={<Container><Transactions /></Container>} />
+      <Route path={json.accounting.items} element={<Container><Items /></Container>} />
+      <Route path={json.accounting.businessExpense} element={<Container><BusinessEntries type="expense" /></Container>} />
+      <Route path={json.accounting.businessIncome} element={<Container><BusinessEntries type="income" /></Container>} />
     </Routes>
   );
 

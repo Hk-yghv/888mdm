@@ -63,5 +63,11 @@
     "dataManagement": {
         "dailyEntry": "/data_management/daily_entry",
         "reportDaily": "/data_management/report_daily"
+    },
+    "accounting": {
+        "transactions": "/accounting/transactions",
+        "items": "/accounting/items",
+        "businessExpense": "/accounting/business-expense",
+        "businessIncome": "/accounting/business-income"
     }
 }

@@ -171,7 +171,7 @@ const ModalCEOApprovalAction = ({
 
         let isCurrent = true;
         setDvReceiptLoading(true);
-        getNextDvReceiptNumber(itemData?._id)
+        getNextDvReceiptNumber(itemData?._id, selectedDate)
             .then((number) => {
                 if (isCurrent) setDvReceipt(number);
             })
@@ -185,7 +185,7 @@ const ModalCEOApprovalAction = ({
         return () => {
             isCurrent = false;
         };
-    }, [isOpen, isDisburse, itemData?._id]);
+    }, [isOpen, isDisburse, itemData?._id, selectedDate]);
 
     useEffect(() => {
         if (!isOpen || !isDisburse) return undefined;

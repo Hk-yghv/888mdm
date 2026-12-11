@@ -558,6 +558,22 @@
     flex-wrap: wrap;
 }
 
+.money-flow-controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.money-flow-granularity {
+    width: 132px;
+}
+
+.money-flow-mode {
+    width: 166px;
+}
+
 .legend-badge {
     gap: 6px;
     padding: 4px 10px;
@@ -698,6 +714,13 @@
 .chart-area-fade {
     animation: dashboard-area-fade 0.8s ease-out both;
 }
+
+.flow-chart-bar {
+    opacity: 0.34;
+}
+
+.flow-chart-bar-out { fill: #2563eb; }
+.flow-chart-bar-in { fill: #059669; }
 
 .chart-line {
     fill: none;
@@ -857,13 +880,8 @@
 }
 
 .device-model-filter {
+    width: 190px;
     max-width: 190px;
-    border: 1px solid rgba(148, 163, 184, 0.45);
-    border-radius: 8px;
-    padding: 6px 8px;
-    color: #475569;
-    background: #fff;
-    font-size: 11px;
 }
 
 .model-empty-state {

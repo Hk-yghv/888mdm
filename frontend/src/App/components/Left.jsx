@@ -61,6 +61,7 @@ const SIDEBAR_ROUTE_GROUPS = [
         menuRoute: Route.dataManagement.dailyEntry,
         paths: [Route.dataManagement.dailyEntry, Route.dataManagement.reportDaily],
     },
+    { menuRoute: Route.accounting.transactions, paths: Object.values(Route.accounting) },
 ];
 
 const CONTRACT_MENU_ROUTES = [
@@ -101,6 +102,7 @@ const DATA_MANAGEMENT_MENU_ROUTES = [
     Route.dataManagement.dailyEntry,
     Route.dataManagement.reportDaily,
 ];
+const ACCOUNTING_MENU_ROUTES = Object.values(Route.accounting);
 
 function getActiveMenuRoute(pathname) {
     return SIDEBAR_ROUTE_GROUPS.find(({ paths }) => paths.some((path) => matchesRoute(pathname, path)))?.menuRoute || '';
@@ -119,6 +121,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
     const showSettingsMenu = SETTINGS_MENU_ROUTES.some(canRead);
     const showReportMenu = REPORT_MENU_ROUTES.some(canRead);
     const showDataManagementMenu = DATA_MANAGEMENT_MENU_ROUTES.some(canRead);
+    const showAccountingMenu = ACCOUNTING_MENU_ROUTES.some(canRead);
     const [contractOpen, setContractOpen] = useState(false);
     const [installmentOpen, setInstallmentOpen] = useState(false);
     const [deviceCustomerOpen, setDeviceCustomerOpen] = useState(false);
@@ -127,6 +130,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
     const [printOpen, setPrintOpen] = useState(false);
     const [reportOpen, setReportOpen] = useState(false);
     const [dataManagementOpen, setDataManagementOpen] = useState(false);
+    const [accountingOpen, setAccountingOpen] = useState(false);
 
     useEffect(() => {
         if (CONTRACT_MENU_ROUTES.includes(activeRoute)) setContractOpen(true);
@@ -137,6 +141,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
         if (activeRoute === Route.print.printID || activeRoute === Route.print.printDocument) setPrintOpen(true);
         setReportOpen(REPORT_MENU_ROUTES.includes(activeRoute));
         if (DATA_MANAGEMENT_MENU_ROUTES.includes(activeRoute)) setDataManagementOpen(true);
+        if (ACCOUNTING_MENU_ROUTES.includes(activeRoute)) setAccountingOpen(true);
     }, [activeRoute]);
 
     const submenuLinkClassName = (isActive) => `group block rounded-xl p-0.5 transition-colors duration-200 motion-reduce:transition-none ${
@@ -447,6 +452,50 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                                         <span>Report Daily</span>
                                     </li>
                                 </Link>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div className={`mb-1 ${showAccountingMenu ? '' : 'hidden'}`}>
+                    <button
+                        type="button"
+                        onClick={() => setAccountingOpen((open) => !open)}
+                        aria-expanded={accountingOpen}
+                        className={menuButtonClassName(accountingOpen || ACCOUNTING_MENU_ROUTES.includes(activeRoute))}
+                    >
+                        <span className="flex items-center gap-2">
+                            <LuWallet />
+                            Accounting
+                        </span>
+                        <IoChevronDownOutline className={`transition-transform duration-300 ease-in-out ${accountingOpen ? 'rotate-180' : 'rotate-0'}`} />
+                    </button>
+                    <div className={dropdownClassName(accountingOpen)} aria-hidden={!accountingOpen}>
+                        <div className="sidebar-dropdown__inner">
+                            <div className="ml-3 pl-1 pt-2">
+                                <Link
+                                    to={Route.accounting.transactions}
+                                    className={`${submenuLinkClassName(activeRoute === Route.accounting.transactions)} ${canRead(Route.accounting.transactions) ? '' : 'hidden'}`}
+                                >
+                                    <li className="flex w-full items-center gap-2 rounded-[5px] border-l-4 border-transparent p-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <span>Transactions</span>
+                                    </li>
+                                </Link>
+                                {[
+                                    [Route.accounting.items, 'Items'],
+                                    [Route.accounting.businessExpense, 'Business Expense'],
+                                    [Route.accounting.businessIncome, 'Business Income'],
+                                ].map(([path, label]) => (
+                                    <Link
+                                        key={path}
+                                        to={path}
+                                        className={`${submenuLinkClassName(activeRoute === path)} ${canRead(path) ? '' : 'hidden'}`}
+                                    >
+                                        <li className="flex w-full items-center gap-2 rounded-[5px] border-l-4 border-transparent p-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                            <span>{label}</span>
+                                        </li>
+                                    </Link>
+                                ))}
                             </div>
                         </div>
                     </div>

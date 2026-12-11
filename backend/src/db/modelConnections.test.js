@@ -3,6 +3,9 @@ import test from 'node:test';
 import { appConnection, dailyEntryConnection, settingsConnection } from './connections.js';
 import AlertDelivery from '../models/AlertDelivery.js';
 import Account from '../models/Account.js';
+import AccountingTransaction from '../models/AccountingTransaction.js';
+import AccountingItem from '../models/AccountingItem.js';
+import AccountingBusinessEntry from '../models/AccountingBusinessEntry.js';
 import Brand from '../models/Brand.js';
 import CalendarEvent from '../models/CalendarEvent.js';
 import CalculateSchedule from '../models/CalculateSchedule.js';
@@ -37,6 +40,14 @@ test('registers Daily Entry records on the dedicated database connection', () =>
   assert.equal(DailyEntry.db, dailyEntryConnection);
   assert.notEqual(DailyEntry.db, appConnection);
   assert.notEqual(DailyEntry.db, settingsConnection);
+  assert.equal(AccountingTransaction.db, dailyEntryConnection);
+  assert.equal(AccountingItem.db, dailyEntryConnection);
+  assert.equal(AccountingBusinessEntry.db, dailyEntryConnection);
+  assert.equal(AccountingTransaction.schema.path('fromAccount').instance, 'String');
+  assert.equal(AccountingTransaction.schema.path('toAccount').instance, 'String');
+  assert.equal(AccountingBusinessEntry.schema.path('fromDate').instance, 'String');
+  assert.equal(AccountingBusinessEntry.schema.path('toDate').instance, 'String');
+  assert.deepEqual(AccountingBusinessEntry.schema.path('type').enumValues, ['expense', 'income']);
 });
 
 test('declares compound indexes for high-volume tenant lists and alert delivery', () => {
@@ -49,6 +60,11 @@ test('declares compound indexes for high-volume tenant lists and alert delivery'
   assert.equal(hasIndex(CalculateSchedule, { brandId: 1, subBrandId: 1, updatedAt: -1, _id: -1 }), true);
   assert.equal(hasIndex(Contract, { 'data.brandId': 1, 'data.subBrandId': 1, status: 1, createdAt: -1, _id: -1 }), true);
   assert.equal(hasIndex(DailyEntry, { brandId: 1, subBrandId: 1, type: 1, date: -1, createdAt: -1 }), true);
+  assert.equal(hasIndex(AccountingTransaction, { brandId: 1, subBrandId: 1, date: -1, time: -1, createdAt: -1 }), true);
+  assert.equal(AccountingTransaction.schema.indexes().some(([keys, options]) => (
+    JSON.stringify(keys) === JSON.stringify({ brandId: 1, subBrandId: 1, receiptNumber: 1 })
+    && options?.unique === true
+  )), true);
   assert.equal(hasIndex(Contract, { 'data.brandId': 1, 'data.subBrandId': 1, updatedAt: 1, _id: 1 }), true);
   assert.equal(hasIndex(AlertDelivery, { alertType: 1, botSettingId: 1, status: 1, scheduledAt: 1, updatedAt: 1 }), true);
   assert.equal(hasIndex(CalendarEvent, { brandId: 1, date: 1, visibility: 1, createdAt: 1 }), true);

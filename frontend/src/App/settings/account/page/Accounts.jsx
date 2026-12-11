@@ -131,6 +131,12 @@ const PERMISSION_GROUPS = [
         paths: Object.values(Route.dataManagement),
         defaultPaths: Object.values(Route.dataManagement),
     },
+    {
+        id: 'accounting',
+        label: 'Accounting',
+        paths: Object.values(Route.accounting),
+        defaultPaths: Object.values(Route.accounting),
+    },
     { id: 'team', label: 'Team', paths: Object.values(Route.team), defaultPaths: Object.values(Route.team) },
     {
         id: 'settings',
@@ -210,6 +216,10 @@ const PERMISSION_ROUTE_LABELS = {
     [Route.report.reportLostUnlost]: 'Lost & Unlost Report',
     [Route.dataManagement.dailyEntry]: 'Daily Entry',
     [Route.dataManagement.reportDaily]: 'Report Daily',
+    [Route.accounting.transactions]: 'Transactions',
+    [Route.accounting.items]: 'Items',
+    [Route.accounting.businessExpense]: 'Business Expense',
+    [Route.accounting.businessIncome]: 'Business Income',
 };
 const DEFAULT_PAGE_OPTIONS = PERMISSION_GROUPS.flatMap((group) => group.defaultPaths.map((path) => ({
     path,

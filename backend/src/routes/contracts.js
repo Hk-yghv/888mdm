@@ -16,6 +16,7 @@ import { nextSequenceValue, releaseSequenceValue } from '../utils/sequence.js';
 import { prepareActivatedScheduleEdit } from '../utils/activatedScheduleEdit.js';
 import { validateContractActionDates } from '../utils/contractActionDates.js';
 import { validatePaymentCheckDateTime } from '../utils/paymentCheckDates.js';
+import { getReceiptYearSuffix } from '../utils/receiptIdentifiers.js';
 
 const router = Router();
 
@@ -261,14 +262,14 @@ function getBrandForContract(contract, brandById, brandByName, subBrandById, sub
   return brandById.get(brandId) || brandByName.get(brandName) || null;
 }
 
-function getIdentifierSettings(subBrand, type) {
+function getIdentifierSettings(subBrand, type, paymentDate) {
   const prefixField = `${type}Prefix`;
   const digitsField = `${type}Digits`;
   const prefix = typeof subBrand?.[prefixField] === 'string'
     ? subBrand[prefixField].trim().replace(/-+$/, '')
     : '';
   const yearSuffix = type === 'orReceipt' || type === 'dvReceipt'
-    ? getCambodiaDate().slice(2, 4)
+    ? getReceiptYearSuffix(paymentDate)
     : '';
   const digits = Number(subBrand?.[digitsField]);
   if (!prefix || !Number.isInteger(digits) || digits < 1 || digits > 15) {
@@ -326,7 +327,7 @@ async function getNextContractIdentifier(contract) {
   return formatIdentifier(settings, sequence);
 }
 
-async function getNextReceiptIdentifier(contractId, type) {
+async function getNextReceiptIdentifier(contractId, type, paymentDate) {
   if (!mongoose.isValidObjectId(contractId)) {
     const error = new Error('A valid contractId is required to generate a receipt number');
     error.status = 400;
@@ -344,7 +345,7 @@ async function getNextReceiptIdentifier(contractId, type) {
     error.status = 409;
     throw error;
   }
-  const settings = getIdentifierSettings(subBrand, type);
+  const settings = getIdentifierSettings(subBrand, type, paymentDate);
   const regex = identifierPattern(settings);
   const path = type === 'orReceipt'
     ? 'paymentSchedule.rows.payments.orReceipt'
@@ -526,7 +527,7 @@ router.get('/customer-id/last-number', async (_req, res, next) => {
 
 router.get('/dv-receipt/next', async (req, res, next) => {
   try {
-    const dvReceipt = await getNextReceiptIdentifier(req.query.contractId, 'dvReceipt');
+    const dvReceipt = await getNextReceiptIdentifier(req.query.contractId, 'dvReceipt', req.query.date);
     return res.json({ dvReceipt });
   } catch (error) {
     return next(error);
@@ -535,7 +536,7 @@ router.get('/dv-receipt/next', async (req, res, next) => {
 
 router.get('/or-receipt/next', async (req, res, next) => {
   try {
-    const orReceipt = await getNextReceiptIdentifier(req.query.contractId, 'orReceipt');
+    const orReceipt = await getNextReceiptIdentifier(req.query.contractId, 'orReceipt', req.query.date);
     return res.json({ orReceipt });
   } catch (error) {
     return next(error);
@@ -944,7 +945,7 @@ router.patch('/:id/installments/:month/payment', async (req, res, next) => {
     const fromAccount = showAccountFields ? requiredText(req.body.fromAccount, 'From account') : '';
     const toAccount = showAccountFields ? requiredText(req.body.toAccount, 'To account') : '';
     const subBrand = await getSubBrandForContract(contract);
-    const receiptSettings = getIdentifierSettings(subBrand, 'orReceipt');
+    const receiptSettings = getIdentifierSettings(subBrand, 'orReceipt', date);
     if (!isConfiguredIdentifier(orReceipt, receiptSettings)) {
       return res.status(400).json({ message: `OR.Receipt must use the configured format ${identifierExample(receiptSettings)}` });
     }
@@ -1055,7 +1056,7 @@ router.patch('/:id/installments/:month/penalty', async (req, res, next) => {
     const fromAccount = showAccountFields ? requiredText(req.body.fromAccount, 'From account') : '';
     const toAccount = showAccountFields ? requiredText(req.body.toAccount, 'To account') : '';
     const subBrand = await getSubBrandForContract(contract);
-    const receiptSettings = getIdentifierSettings(subBrand, 'orReceipt');
+    const receiptSettings = getIdentifierSettings(subBrand, 'orReceipt', payDate);
     if (!isConfiguredIdentifier(orReceipt, receiptSettings)) {
       return res.status(400).json({ message: `OR.Receipt must use the configured format ${identifierExample(receiptSettings)}` });
     }
@@ -1144,7 +1145,7 @@ router.patch('/:id/installments/payoff', async (req, res, next) => {
     const fromAccount = showAccountFields ? requiredText(req.body.fromAccount, 'From account') : '';
     const toAccount = showAccountFields ? requiredText(req.body.toAccount, 'To account') : '';
     const subBrand = await getSubBrandForContract(contract);
-    const receiptSettings = getIdentifierSettings(subBrand, 'orReceipt');
+    const receiptSettings = getIdentifierSettings(subBrand, 'orReceipt', date);
     if (!isConfiguredIdentifier(orReceipt, receiptSettings)) {
       return res.status(400).json({ message: `OR.Receipt must use the configured format ${identifierExample(receiptSettings)}` });
     }
@@ -1719,7 +1720,7 @@ router.patch('/:id/actions', async (req, res, next) => {
       });
       if (dateError) return res.status(400).json({ message: dateError });
       const subBrand = await getSubBrandForContract(currentContract);
-      const receiptSettings = getIdentifierSettings(subBrand, 'dvReceipt');
+      const receiptSettings = getIdentifierSettings(subBrand, 'dvReceipt', details.date);
       if (!isConfiguredIdentifier(dvReceipt, receiptSettings)) {
         return res.status(400).json({ message: `DV.Receipt must use the configured format ${identifierExample(receiptSettings)}` });
       }

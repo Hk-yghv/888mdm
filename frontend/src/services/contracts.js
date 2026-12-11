@@ -140,9 +140,10 @@ export async function getLastCustomerIdNumber() {
   return payload.lastNumber;
 }
 
-export async function getNextDvReceiptNumber(contractId) {
+export async function getNextDvReceiptNumber(contractId, date) {
   if (!contractId) throw new Error('A contract is required to generate a DV.Receipt number');
-  const params = new URLSearchParams({ contractId });
+  if (!date) throw new Error('A Payment Date is required to generate a DV.Receipt number');
+  const params = new URLSearchParams({ contractId, date });
   const payload = await request(`/contracts/dv-receipt/next?${params}`);
   if (typeof payload.dvReceipt !== 'string' || !/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*-\d+$/.test(payload.dvReceipt)) {
     throw new Error('The server did not return a valid DV.Receipt number');
@@ -150,9 +151,10 @@ export async function getNextDvReceiptNumber(contractId) {
   return payload.dvReceipt;
 }
 
-export async function getNextOrReceiptNumber(contractId) {
+export async function getNextOrReceiptNumber(contractId, date) {
   if (!contractId) throw new Error('A contract is required to generate an OR.Receipt number');
-  const params = new URLSearchParams({ contractId });
+  if (!date) throw new Error('A Payment Date is required to generate an OR.Receipt number');
+  const params = new URLSearchParams({ contractId, date });
   const payload = await request(`/contracts/or-receipt/next?${params}`);
   if (typeof payload.orReceipt !== 'string' || !/^[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*-\d+$/.test(payload.orReceipt)) {
     throw new Error('The server did not return a valid OR.Receipt number');

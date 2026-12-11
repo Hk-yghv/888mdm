@@ -178,7 +178,12 @@ function getUniqueCount(contracts) {
     return new Set(contracts.map(getCustomerKey)).size;
 }
 
-export function buildDashboardMetrics(contracts, range, today = getCambodiaDate()) {
+export function buildDashboardMetrics(
+    contracts,
+    range,
+    today = getCambodiaDate(),
+    requestedChartGranularity = 'auto',
+) {
     const allContracts = Array.isArray(contracts) ? contracts : [];
     const finalizedContracts = allContracts.filter((contract) => contract.paymentSchedule?.finalizedAt);
     const allDisbursedPool = allContracts.filter(hasDisbursedRecord);
@@ -407,22 +412,28 @@ export function buildDashboardMetrics(contracts, range, today = getCambodiaDate(
     const chartStart = range?.isAll ? eventDates[0] : range?.start;
     const chartEnd = range?.isAll ? (eventDates[eventDates.length - 1] || today) : range?.end;
     const spanDays = chartStart && chartEnd ? (dateNumber(chartEnd) - dateNumber(chartStart) + 1) : 0;
-    const granularity = range?.isAll
+    const automaticGranularity = range?.isAll
         ? 'month'
         : spanDays > 730
             ? 'year'
             : spanDays > 180
                 ? 'month'
                 : 'day';
+    const granularity = ['day', 'month', 'year'].includes(requestedChartGranularity)
+        ? requestedChartGranularity
+        : automaticGranularity;
+    const chartStartDate = granularity === 'day' && spanDays > 60
+        ? addDays(chartEnd, -59)
+        : chartStart;
     const chart = [];
 
-    if (chartStart && chartEnd && spanDays > 0) {
+    if (chartStartDate && chartEnd && spanDays > 0) {
         if (granularity === 'year') {
-            for (let year = Number(chartStart.slice(0, 4)); year <= Number(chartEnd.slice(0, 4)); year += 1) {
+            for (let year = Number(chartStartDate.slice(0, 4)); year <= Number(chartEnd.slice(0, 4)); year += 1) {
                 chart.push({ date: String(year), disbursed: 0, collected: 0 });
             }
         } else if (granularity === 'month') {
-            let cursor = `${chartStart.slice(0, 7)}-01`;
+            let cursor = `${chartStartDate.slice(0, 7)}-01`;
             const lastMonth = chartEnd.slice(0, 7);
             while (cursor.slice(0, 7) <= lastMonth) {
                 chart.push({ date: cursor.slice(0, 7), disbursed: 0, collected: 0 });
@@ -430,7 +441,7 @@ export function buildDashboardMetrics(contracts, range, today = getCambodiaDate(
                 cursor = addDays(cursor, new Date(Date.UTC(year, month, 0)).getUTCDate());
             }
         } else {
-            for (let cursor = chartStart; cursor <= chartEnd; cursor = addDays(cursor, 1)) {
+            for (let cursor = chartStartDate; cursor <= chartEnd; cursor = addDays(cursor, 1)) {
                 chart.push({ date: cursor, disbursed: 0, collected: 0 });
             }
         }

@@ -14,6 +14,7 @@ import {
     FaWallet,
 } from 'react-icons/fa';
 import DateFilterDropdown from '../components/DateFilterDropdown';
+import CustomSelect from '../contract/applicent/components/create_contract/CustomSelect';
 import { getDashboardContracts } from '../../services/dashboard';
 import {
     buildContractBarSeries,
@@ -204,10 +205,20 @@ function formatChartDate(value, granularity) {
 
 const MONEY_FLOW_BOUNDS = { left: 54, top: 18, width: 716, height: 164 };
 
-function MoneyFlowChart({ points, granularity, animationKey }) {
+function MoneyFlowChart({
+    points,
+    granularity,
+    onGranularityChange,
+    chartMode,
+    onChartModeChange,
+    animationKey,
+}) {
     const bounds = MONEY_FLOW_BOUNDS;
     const baselineY = bounds.top + bounds.height;
     const maxValue = Math.max(1, ...points.flatMap(({ disbursed, collected }) => [disbursed, collected]));
+    const barGroupWidth = Math.max(1, Math.min(20, (bounds.width / Math.max(points.length, 1)) * 0.7));
+    const barGap = Math.min(1, barGroupWidth * 0.1);
+    const barWidth = Math.max(0.5, (barGroupWidth - barGap) / 2);
     const labelIndexes = points.length <= 6
         ? points.map((_, index) => index)
         : [...new Set([0, Math.round((points.length - 1) / 3), Math.round((points.length - 1) * 2 / 3), points.length - 1])];
@@ -250,15 +261,39 @@ function MoneyFlowChart({ points, granularity, animationKey }) {
                 title="លំហូរប្រាក់ចេញ និងចូល"
                 subtitle="Disbursed principal compared with confirmed collections"
                 rightSlot={(
-                    <div className="custom-legend">
-                        <span className="legend-badge legend-pill-blue">
-                            <i className="legend-dot dot-blue" />
-                            <span>ប្រាក់ចេញ</span>
-                        </span>
-                        <span className="legend-badge legend-pill-green">
-                            <i className="legend-dot dot-green" />
-                            <span>ប្រាក់ចូល</span>
-                        </span>
+                    <div className="money-flow-controls">
+                        <CustomSelect
+                            value={granularity}
+                            onChange={onGranularityChange}
+                            options={[
+                                { value: 'day', label: 'តាមថ្ងៃ' },
+                                { value: 'month', label: 'តាមខែ' },
+                                { value: 'year', label: 'តាមឆ្នាំ' },
+                            ]}
+                            ariaLabel="Group money flow by day, month, or year"
+                            className="money-flow-granularity"
+                        />
+                        <CustomSelect
+                            value={chartMode}
+                            onChange={onChartModeChange}
+                            options={[
+                                { value: 'both', label: 'បង្ហាញទាំង ២' },
+                                { value: 'line', label: 'បង្ហាញក្រាបខ្សែ' },
+                                { value: 'bar', label: 'បង្ហាញក្រាបសសរ' },
+                            ]}
+                            ariaLabel="Choose money flow chart display"
+                            className="money-flow-mode"
+                        />
+                        <div className="custom-legend">
+                            <span className="legend-badge legend-pill-blue">
+                                <i className="legend-dot dot-blue" />
+                                <span>ប្រាក់ចេញ</span>
+                            </span>
+                            <span className="legend-badge legend-pill-green">
+                                <i className="legend-dot dot-green" />
+                                <span>ប្រាក់ចូល</span>
+                            </span>
+                        </div>
                     </div>
                 )}
             />
@@ -298,14 +333,41 @@ function MoneyFlowChart({ points, granularity, animationKey }) {
                                 );
                             })}
 
-                            {hasData && points.length > 1 && (
+                            {chartMode !== 'bar' && hasData && points.length > 1 && (
                                 <>
                                     <path d={buildSmoothAreaPath(disbursedCoords, baselineY)} fill="url(#dashOutArea)" className="chart-area-fade" />
                                     <path d={buildSmoothAreaPath(collectedCoords, baselineY)} fill="url(#dashInArea)" className="chart-area-fade" />
                                 </>
                             )}
 
-                            {hasData && (
+                            {chartMode !== 'line' && hasData && points.map((point, index) => {
+                                const dCoord = disbursedCoords[index];
+                                const cCoord = collectedCoords[index];
+                                return (
+                                    <g key={`flow-bars-${point.date}`} className="flow-chart-bars">
+                                        <rect
+                                            x={dCoord.x - barGap / 2 - barWidth}
+                                            y={dCoord.y}
+                                            width={barWidth}
+                                            height={baselineY - dCoord.y}
+                                            className="flow-chart-bar flow-chart-bar-out"
+                                        >
+                                            <title>{`${point.date}: ប្រាក់ចេញ ${money(point.disbursed)}`}</title>
+                                        </rect>
+                                        <rect
+                                            x={dCoord.x + barGap / 2}
+                                            y={cCoord.y}
+                                            width={barWidth}
+                                            height={baselineY - cCoord.y}
+                                            className="flow-chart-bar flow-chart-bar-in"
+                                        >
+                                            <title>{`${point.date}: ប្រាក់ចូល ${money(point.collected)}`}</title>
+                                        </rect>
+                                    </g>
+                                );
+                            })}
+
+                            {chartMode !== 'bar' && hasData && (
                                 <>
                                     <path
                                         d={buildSmoothPath(disbursedCoords)}
@@ -336,7 +398,7 @@ function MoneyFlowChart({ points, granularity, animationKey }) {
                                 const isActive = hoverIndex === index;
                                 return (
                                     <g key={point.date}>
-                                        {hasData && (
+                                        {chartMode !== 'bar' && hasData && (
                                             <>
                                                 {isActive && (
                                                     <>
@@ -514,15 +576,16 @@ function DeviceModelDonut({ groups, statusFilter, onStatusFilterChange }) {
                 subtitle="Phone models by contract status"
                 iconClass="orange-icon"
                 rightSlot={(
-                    <select
-                        aria-label="Filter phone models by contract status"
+                    <CustomSelect
                         value={statusFilter}
-                        onChange={(event) => onStatusFilterChange(event.target.value)}
+                        onChange={onStatusFilterChange}
+                        options={[
+                            { value: 'activated', label: 'Activated' },
+                            { value: 'all', label: 'ទាំងអស់ (Activated + Redeem)' },
+                        ]}
+                        ariaLabel="Filter phone models by contract status"
                         className="device-model-filter"
-                    >
-                        <option value="activated">Activated</option>
-                        <option value="all">ទាំងអស់ (Activated + Redeem)</option>
-                    </select>
+                    />
                 )}
             />
             <div className="donut-layout">
@@ -868,6 +931,8 @@ function Dashboard() {
     const [refreshVersion, setRefreshVersion] = useState(0);
     const [range, setRange] = useState({ isAll: true });
     const [barGranularity, setBarGranularity] = useState('auto');
+    const [moneyFlowGranularity, setMoneyFlowGranularity] = useState('month');
+    const [moneyFlowChartMode, setMoneyFlowChartMode] = useState('both');
     const [deviceModelStatusFilter, setDeviceModelStatusFilter] = useState('activated');
     const [refreshing, setRefreshing] = useState(false);
     const today = getCambodiaDate();
@@ -905,8 +970,8 @@ function Dashboard() {
     }, [refreshVersion]);
 
     const metrics = useMemo(
-        () => buildDashboardMetrics(contracts, range, today),
-        [contracts, range, today],
+        () => buildDashboardMetrics(contracts, range, today, moneyFlowGranularity),
+        [contracts, range, today, moneyFlowGranularity],
     );
 
     const contractBarSeries = useMemo(
@@ -1036,7 +1101,14 @@ function Dashboard() {
                 </section>
 
                 <div className="middle-dashboard-row">
-                    <MoneyFlowChart points={metrics.chart} granularity={metrics.granularity} animationKey={animationKey} />
+                    <MoneyFlowChart
+                        points={metrics.chart}
+                        granularity={metrics.granularity}
+                        onGranularityChange={setMoneyFlowGranularity}
+                        chartMode={moneyFlowChartMode}
+                        onChartModeChange={setMoneyFlowChartMode}
+                        animationKey={animationKey}
+                    />
                     <StatusDonut groups={metrics.statusGroups} />
                 </div>
 
