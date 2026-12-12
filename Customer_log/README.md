@@ -4,6 +4,7 @@ This mobile-first, read-only React PWA can be deployed independently or embedded
 
 - `npm run build` creates a standalone Vite build in `Customer_log/dist` for Vercel.
 - `npm run build:embedded` creates assets in `frontend/public/customer_log/` for the main frontend at `/customer_log/`.
+- The main frontend production build installs the portal dependencies from this directory's lockfile before embedding it.
 
 ## Development
 

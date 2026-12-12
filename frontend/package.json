@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm version patch --no-git-tag-version && node generate-manifest.js && npm --prefix ../Customer_log run build:embedded && vite build",
+    "build": "npm version patch --no-git-tag-version && node generate-manifest.js && npm --prefix ../Customer_log ci --no-audit --no-fund && npm --prefix ../Customer_log run build:embedded && vite build",
     "lint": "eslint .",
     "preview": "vite preview"
   },
