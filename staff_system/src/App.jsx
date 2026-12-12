@@ -11,6 +11,7 @@ import {
   FaBars,
   FaChartLine,
   FaChevronDown,
+  FaDownload,
   FaFileAlt,
   FaSignOutAlt,
   FaTimes,
@@ -67,6 +68,12 @@ function AppShell() {
   const [loadingSession, setLoadingSession] = useState(true);
   const [sessionError, setSessionError] = useState('');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [installMessage, setInstallMessage] = useState('');
+  const [isInstalled, setIsInstalled] = useState(() => (
+    window.matchMedia('(display-mode: standalone)').matches
+      || window.navigator.standalone === true
+  ));
 
   const acceptSession = useCallback((sessionData) => {
     if (!sessionData?.account?._id) {
@@ -111,6 +118,24 @@ function AppShell() {
   }, [loadSession]);
 
   useEffect(() => {
+    const handleInstallPrompt = (event) => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const handleInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+      setInstallMessage('Staff System has been added to your Home Screen.');
+    };
+    window.addEventListener('beforeinstallprompt', handleInstallPrompt);
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleInstallPrompt);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  useEffect(() => {
     const handleExpiredSession = () => {
       setSession(null);
       setSelectedBrandId('');
@@ -125,6 +150,46 @@ function AppShell() {
   useEffect(() => {
     setIsMenuOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!location.pathname.startsWith('/report/')) return undefined;
+    const reportRoot = document.querySelector('.staff-page');
+    if (!reportRoot) return undefined;
+
+    const tableContainers = [...reportRoot.querySelectorAll('table')]
+      .map((table) => table.parentElement)
+      .filter(Boolean);
+    const fitTables = () => {
+      const shouldFit = window.matchMedia('(max-width: 760px)').matches;
+      reportRoot.querySelectorAll('table').forEach((table) => {
+        const container = table.parentElement;
+        if (!container) return;
+        table.style.zoom = '1';
+        if (!shouldFit) {
+          table.style.zoom = '';
+          return;
+        }
+
+        const tableWidth = table.getBoundingClientRect().width;
+        const availableWidth = container.clientWidth;
+        if (tableWidth > 0 && availableWidth > 0) {
+          table.style.zoom = String(Math.min(1, (availableWidth - 8) / tableWidth));
+        }
+      });
+    };
+
+    const resizeObserver = typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(fitTables);
+    tableContainers.forEach((container) => resizeObserver?.observe(container));
+    window.addEventListener('resize', fitTables);
+    fitTables();
+
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', fitTables);
+    };
+  }, [location.pathname, selectedBrandId, selectedSubBrandId]);
 
   const permissions = session?.account?.permissions || {};
   const accessiblePages = useMemo(
@@ -171,6 +236,37 @@ function AppShell() {
     }
   };
 
+  const installApp = async () => {
+    if (!installPrompt) {
+      setInstallMessage('Open the browser menu and choose “Install app” or “Add to Home Screen”. On iPhone, use Share → “Add to Home Screen”.');
+      return;
+    }
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      setInstallPrompt(null);
+      if (choice.outcome === 'accepted') {
+        setIsInstalled(true);
+        setInstallMessage('Staff System has been added to your Home Screen.');
+      }
+    } catch (error) {
+      setInstallMessage(error.message || 'Could not install Staff System.');
+    }
+  };
+
+  const installButton = (className) => !isInstalled && (
+    <button
+      type="button"
+      className={className}
+      aria-label="Install Staff System"
+      title="Install Staff System"
+      onClick={installApp}
+    >
+      <FaDownload aria-hidden="true" />
+      <span>Install app</span>
+    </button>
+  );
+
   if (loadingSession) {
     return <main className="staff-loading">Loading Account…</main>;
   }
@@ -186,6 +282,12 @@ function AppShell() {
           </div>
         )}
         <Login onAuthenticated={acceptSession} />
+        {!isInstalled && (
+          <div className="staff-login-install">
+            {installButton('staff-install-button staff-install-button-prominent')}
+            {installMessage && <p className="staff-install-message" role="status">{installMessage}</p>}
+          </div>
+        )}
       </>
     );
   }
@@ -197,6 +299,8 @@ function AppShell() {
         <button type="button" className="staff-signout" onClick={signOut}>
           <FaSignOutAlt aria-hidden="true" /> Sign out
         </button>
+        {installButton('staff-install-button staff-install-button-prominent')}
+        {installMessage && <p className="staff-install-message" role="status">{installMessage}</p>}
         {sessionError && <p role="alert">{sessionError}</p>}
       </main>
     );
@@ -250,6 +354,7 @@ function AppShell() {
                   <FaChevronDown aria-hidden="true" />
                 </label>
               )}
+              {installButton('staff-install-button')}
               <span className="staff-account-name" title={session.account.username}>
                 {session.account.name || session.account.username}
               </span>
@@ -259,6 +364,7 @@ function AppShell() {
               </button>
             </div>
           </header>
+          {installMessage && <p className="staff-install-toast" role="status">{installMessage}</p>}
 
           <div className={`staff-layout ${isMenuOpen ? 'menu-open' : ''}`}>
             {isMenuOpen && (

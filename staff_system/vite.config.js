@@ -6,10 +6,12 @@ import tailwindcss from '@tailwindcss/vite';
 
 const appDirectory = fileURLToPath(new URL('.', import.meta.url));
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, appDirectory, '');
   const apiUrl = env.VITE_API_URL || (
-    mode === 'production' ? '' : 'http://localhost:5000/api/partner-staff'
+    command === 'build' && mode === 'production'
+      ? ''
+      : 'http://localhost:5000/api/partner-staff'
   );
   if (!apiUrl) {
     throw new Error('Set VITE_API_URL to the absolute Partner_staff API URL before building for production.');

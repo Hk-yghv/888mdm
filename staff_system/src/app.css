@@ -102,7 +102,8 @@
 }
 
 .staff-signout,
-.staff-menu-toggle {
+.staff-menu-toggle,
+.staff-install-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -120,9 +121,72 @@
   font-weight: 600;
 }
 
+.staff-install-button {
+  padding: 8px 10px;
+  color: #173a68;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .staff-signout:hover,
-.staff-menu-toggle:hover {
+.staff-menu-toggle:hover,
+.staff-install-button:hover {
   background: #f3f6fa;
+}
+
+.staff-login-install {
+  position: fixed;
+  z-index: 90;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: max(12px, env(safe-area-inset-left));
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.staff-install-button-prominent {
+  min-height: 42px;
+  border-color: #173a68;
+  background: #173a68;
+  color: #fff;
+  pointer-events: auto;
+}
+
+.staff-install-button-prominent:hover {
+  background: #214a7d;
+}
+
+.staff-install-message {
+  max-width: min(94vw, 520px);
+  margin: 0;
+  border: 1px solid #d5deeb;
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: #fff;
+  color: #334155;
+  font-size: 12px;
+  text-align: center;
+  box-shadow: 0 5px 20px rgb(15 23 42 / 12%);
+  pointer-events: auto;
+}
+
+.staff-install-toast {
+  position: fixed;
+  z-index: 100;
+  right: 12px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  max-width: min(92vw, 380px);
+  margin: 0;
+  border: 1px solid #d5deeb;
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: #fff;
+  color: #334155;
+  font-size: 12px;
+  box-shadow: 0 5px 20px rgb(15 23 42 / 12%);
 }
 
 .staff-menu-toggle {
@@ -328,6 +392,14 @@
 }
 
 @media (max-width: 760px) {
+  .staff-page > main {
+    padding: 8px 6px;
+  }
+
+  .staff-page .overflow-x-auto {
+    overflow-x: hidden;
+  }
+
   .staff-topbar {
     height: 52px;
     gap: 9px;
@@ -380,6 +452,21 @@
     width: 34px;
     height: 34px;
     padding: 0;
+  }
+
+  .staff-install-button {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+  }
+
+  .staff-install-button span {
+    display: none;
+  }
+
+  .staff-login-install .staff-install-button span,
+  .staff-no-access .staff-install-button span {
+    display: inline;
   }
 
   .staff-signout span {

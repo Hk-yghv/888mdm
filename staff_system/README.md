@@ -15,6 +15,8 @@ The app defaults to `http://localhost:5000/api/partner-staff` for local developm
 
 Deploy this folder as its own Vercel project with the project root set to `staff_system`, build command `npm run build`, and output directory `dist`. The included Vercel rewrite supports direct navigation to report URLs.
 
+The production build includes a PWA manifest and service worker so staff can install the portal from a supported browser. On iPhone, use Safari's Share menu and choose “Add to Home Screen”.
+
 Set these values in Vercel Project Settings → Environment Variables (for Production, and Preview if you deploy preview builds):
 
 - `VITE_API_URL`: the absolute Partner_staff API base URL, for example `https://api.example.com/api/partner-staff`. Use an API hostname distinct from the app hostname so authenticated requests include the Origin header required by the backend.
