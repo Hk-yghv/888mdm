@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
     filterLostUnlostRows,
     getLostUnlostRows,
+    summarizeLostUnlostRows,
 } from './lostUnlostReportUtils.js';
 
 const makeContract = () => ({
@@ -151,4 +152,18 @@ test('filters rows by inclusive event-date range', () => {
         fromDate: '2026-01-15',
         toDate: '2026-02-01',
     }).map(({ eventDate }) => eventDate), ['2026-01-22', '2026-02-01']);
+});
+
+test('summarizes Lost and Unlost counts and outstanding amounts independently', () => {
+    assert.deepEqual(summarizeLostUnlostRows([
+        { eventType: 'lost', principalAmount: 125.25 },
+        { eventType: 'unlost', principalAmount: 100 },
+        { eventType: 'lost', principalAmount: 0.1 },
+    ]), {
+        lostCount: 2,
+        lostAmount: 125.35,
+        unlostCount: 1,
+        unlostAmount: 100,
+        totalCount: 3,
+    });
 });

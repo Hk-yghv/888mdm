@@ -10,6 +10,7 @@ import { exportLostUnlostReportToExcel } from './lostUnlostReportExport';
 import {
     filterLostUnlostRows,
     getLostUnlostRows,
+    summarizeLostUnlostRows,
 } from './lostUnlostReportUtils';
 
 const formatMoney = (value) => `$${Number(value || 0).toLocaleString('en-US', {
@@ -30,6 +31,7 @@ function LostUnlostReport() {
         () => filterLostUnlostRows(rows, { fromDate, toDate }),
         [rows, fromDate, toDate],
     );
+    const totals = useMemo(() => summarizeLostUnlostRows(filteredRows), [filteredRows]);
     const isDateRangeValid = !fromDate || !toDate || fromDate <= toDate;
     const handleDateFilter = ({ start, end }) => {
         const toDateKey = (date) => {
@@ -150,6 +152,34 @@ function LostUnlostReport() {
                             </tr>
                         ))}
                     </tbody>
+                    {!loading && !error && isDateRangeValid && filteredRows.length > 0 && (
+                        <tfoot className="border-t-2 border-gray-800 bg-[#f7deb0] font-bold text-gray-900">
+                            <tr>
+                                <td colSpan={8} className="border border-gray-800 px-3 py-3">
+                                    សរុប Lost ({totals.lostCount})
+                                </td>
+                                <td className="border border-gray-800 px-3 py-3 text-right">{formatMoney(totals.lostAmount)}</td>
+                                <td className="border border-gray-800 px-3 py-3" />
+                                <td colSpan={4} className="border border-gray-800 px-3 py-3" />
+                            </tr>
+                            <tr>
+                                <td colSpan={8} className="border border-gray-800 px-3 py-3">
+                                    សរុប Unlost ({totals.unlostCount})
+                                </td>
+                                <td className="border border-gray-800 px-3 py-3" />
+                                <td className="border border-gray-800 px-3 py-3 text-right">{formatMoney(totals.unlostAmount)}</td>
+                                <td colSpan={4} className="border border-gray-800 px-3 py-3" />
+                            </tr>
+                            <tr>
+                                <td colSpan={8} className="border border-gray-800 px-3 py-3">
+                                    សរុបរួម ({totals.totalCount})
+                                </td>
+                                <td className="border border-gray-800 px-3 py-3 text-right">{formatMoney(totals.lostAmount)}</td>
+                                <td className="border border-gray-800 px-3 py-3 text-right">{formatMoney(totals.unlostAmount)}</td>
+                                <td colSpan={4} className="border border-gray-800 px-3 py-3" />
+                            </tr>
+                        </tfoot>
+                    )}
                 </table>
             </div>
         </main>

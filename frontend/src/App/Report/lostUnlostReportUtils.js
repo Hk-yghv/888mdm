@@ -215,3 +215,30 @@ export function filterLostUnlostRows(rows, { fromDate, toDate } = {}) {
     ));
 }
 
+export function summarizeLostUnlostRows(rows) {
+    const totals = rows.reduce((summary, row) => {
+        const amount = Math.max(0, toAmount(row.principalAmount));
+        if (row.eventType === 'lost') {
+            summary.lostCount += 1;
+            summary.lostAmount += amount;
+        } else if (row.eventType === 'unlost') {
+            summary.unlostCount += 1;
+            summary.unlostAmount += amount;
+        }
+        summary.totalCount += 1;
+        return summary;
+    }, {
+        lostCount: 0,
+        lostAmount: 0,
+        unlostCount: 0,
+        unlostAmount: 0,
+        totalCount: 0,
+    });
+
+    return {
+        ...totals,
+        lostAmount: roundMoney(totals.lostAmount),
+        unlostAmount: roundMoney(totals.unlostAmount),
+    };
+}
+
