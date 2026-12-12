@@ -158,16 +158,13 @@ html { scroll-behavior: smooth; }
 .receipt-meta div { display: flex; gap: 10px; }
 .receipt-meta strong { min-width: 130px; border-bottom: 1px solid #111827; color: #1e40af; text-align: center; }
 .or-receipt-content { padding: clamp(8px, 3.7vw, 40px) clamp(8px, 7.3vw, 80px); }
-.or-receipt-table { margin-top: clamp(10px, 3.7vw, 40px); border: 1px solid #111827; }
+.or-receipt-table { table-layout: fixed; margin-top: clamp(10px, 3.7vw, 40px); border: 1px solid #111827; }
 .receipt-table { width: 100%; border-collapse: collapse; font-size: clamp(7px, 1.4vw, 10px); }
 .receipt-table th, .receipt-table td { border: 1px solid #6b7280; padding: clamp(3px, .8vw, 7px); text-align: left; }
+.or-receipt-table td { overflow-wrap: anywhere; vertical-align: middle; line-height: 1.35; }
 .receipt-table th { font-weight: 650; }
 .receipt-table td:last-child { text-align: center; }
 .receipt-table .receipt-total { color: #dc2626; font-weight: 800; }
-.or-receipt-table td:nth-child(1) { width: 30%; }
-.or-receipt-table td:nth-child(2) { width: 31%; }
-.or-receipt-table td:nth-child(3) { width: 25%; }
-.or-receipt-table td:nth-child(4) { width: 14%; }
 .or-receipt-table .or-receipt-payment-heading, .or-receipt-table .or-receipt-reason-heading { font-weight: 700; text-decoration: underline; }
 .or-receipt-table .receipt-blue { color: #1e40af; }
 .receipt-checkbox { display: inline-grid; width: 20px; height: 20px; place-items: center; border: 1px solid #93c5fd; color: #1e40af; line-height: 1; }

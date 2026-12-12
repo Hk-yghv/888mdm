@@ -129,6 +129,7 @@ function getPaymentEvents(contracts) {
                 orReceipt: payment.receipt,
                 date: payment.date,
                 time: payment.time,
+                comment: payment.isErasedPhone ? 'ERASE PHONE' : '',
               },
             }),
             contractNumber: contract.contractNumber,
@@ -531,6 +532,12 @@ function ReceiptDialog({ event, onClose }) {
             ) : (
               <div className="or-receipt-content">
                 <table className="receipt-table or-receipt-table">
+                  <colgroup>
+                    <col style={{ width: '30%' }} />
+                    <col style={{ width: '31%' }} />
+                    <col style={{ width: '25%' }} />
+                    <col style={{ width: '14%' }} />
+                  </colgroup>
                   <tbody>
                     <tr>
                       <td>ឈ្មោះអតិថិជន(Customer Name)</td>

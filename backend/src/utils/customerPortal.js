@@ -120,6 +120,7 @@ function publicPayment(payment = {}) {
     paymentType: payment.paymentType || '',
     penaltyAmount: payment.penaltyAmount ?? 0,
     otherAmount: payment.otherAmount ?? payment.other ?? 0,
+    isErasedPhone: /\berase phone\b/i.test(String(payment.comment || '')),
     allocations: Array.isArray(payment.allocations)
       ? payment.allocations.map((allocation) => ({
         month: allocation.month,

@@ -81,7 +81,7 @@ export function getReceiptDetails(receipt) {
             principal: payoffAmounts.principalByMonth,
             interest: payoffAmounts.interestByMonth,
         } : null,
-        customerName: data.nameKh || '—',
+        customerName: data.nameKh || data.nameEn || '—',
         contractNumber: formatContractNumber(contract.contractNumber),
         product: data.product || '—',
         receiptNumber: payment.orReceipt || '—',

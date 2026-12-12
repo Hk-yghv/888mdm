@@ -107,6 +107,7 @@ test('returns only customer-facing read-only contract, schedule, and payment fie
           kind: 'installment',
           penaltyDays: 3,
           penaltyAmount: 3,
+          comment: 'ERASE PHONE',
           checkedDate: '2026-02-02',
           submittedBy: 'internal-user',
         }],
@@ -136,6 +137,8 @@ test('returns only customer-facing read-only contract, schedule, and payment fie
   assert.equal(contract.paymentSchedule.rows[0].payments[0].receipt, 'OR-001');
   assert.equal(contract.paymentSchedule.rows[0].payments[0].paymentMethod, 'Cash');
   assert.equal(contract.paymentSchedule.rows[0].payments[0].kind, 'installment');
+  assert.equal(contract.paymentSchedule.rows[0].payments[0].isErasedPhone, true);
+  assert.equal('comment' in contract.paymentSchedule.rows[0].payments[0], false);
   assert.equal(contract.disbursement.receipt, 'DV-001');
   assert.equal(contract.disbursement.paymentMethod, 'Cash');
   assert.equal(contract.dailyPenaltyAmount, 1);
