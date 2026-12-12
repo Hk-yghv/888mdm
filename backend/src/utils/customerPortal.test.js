@@ -76,7 +76,13 @@ test('returns only customer-facing read-only contract, schedule, and payment fie
       principal: 10,
       pawnPrice: 150,
     },
-    disbursement: { date: '2026-01-01', amount: 150, fromAccount: 'internal-account' },
+    disbursement: {
+      date: '2026-01-01',
+      amount: 150,
+      dvReceipt: 'DV-001',
+      paymentMethod2: 'Cash',
+      fromAccount: 'internal-account',
+    },
     paymentSchedule: {
       amount: 150,
       principalInstallmentRate: 10,
@@ -97,6 +103,8 @@ test('returns only customer-facing read-only contract, schedule, and payment fie
           date: '2026-02-01',
           paymentAmount: 50,
           orReceipt: 'OR-001',
+          paymentMethod: 'Cash',
+          kind: 'installment',
           penaltyDays: 3,
           penaltyAmount: 3,
           checkedDate: '2026-02-02',
@@ -126,6 +134,10 @@ test('returns only customer-facing read-only contract, schedule, and payment fie
   assert.equal(contract.registrationDate, '2026-01-15');
   assert.equal(contract.paymentSchedule.rows[0].total, 50);
   assert.equal(contract.paymentSchedule.rows[0].payments[0].receipt, 'OR-001');
+  assert.equal(contract.paymentSchedule.rows[0].payments[0].paymentMethod, 'Cash');
+  assert.equal(contract.paymentSchedule.rows[0].payments[0].kind, 'installment');
+  assert.equal(contract.disbursement.receipt, 'DV-001');
+  assert.equal(contract.disbursement.paymentMethod, 'Cash');
   assert.equal(contract.dailyPenaltyAmount, 1);
   assert.equal(contract.paymentSchedule.interestRate, 2.5);
   assert.equal(contract.paymentSchedule.principalInstallmentRate, 10);

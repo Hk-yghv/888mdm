@@ -34,6 +34,8 @@ const CONTRACT_FIELDS = [
   'disbursement.recordedAt',
   'disbursement.amount',
   'disbursement.dvReceipt',
+  'disbursement.paymentMethod2',
+  'paymentMethod2',
   'paymentSchedule.amount',
   'paymentSchedule.principalInstallmentRate',
   'paymentSchedule.interestRate',

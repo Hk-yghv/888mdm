@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import QrSignIn from './QrSignIn';
 import { getCustomerPortalToken } from './qrToken';
 import {
@@ -7,6 +8,8 @@ import {
   signOutCustomerPortal,
 } from './api';
 import { getScheduleAmounts } from './schedule';
+import { getReceiptDetails } from '../../frontend/src/App/installment/Recipt/utils/receiptDetails.js';
+import khmerAmountWords from '../../frontend/src/App/installment/Recipt/utils/khmerAmountWords.js';
 
 const TABS = [
   { id: 'home', icon: '⌂', label: 'ទំព័រដើម' },
@@ -78,6 +81,17 @@ function getPaymentEvents(contracts) {
         title: 'Loan disbursed',
         amount: contract.disbursement.amount,
         reference: contract.disbursement.receipt,
+        receiptType: 'dv',
+        receiptDetails: {
+          receiptNumber: contract.disbursement.receipt,
+          date: contract.disbursement.date,
+          time: contract.disbursement.time,
+          customerName: contract.data.nameKh,
+          contractNumber: contract.contractNumber,
+          product: contract.data.product,
+          amount: contract.disbursement.amount,
+          paymentMethod: contract.disbursement.paymentMethod,
+        },
         contractNumber: contract.contractNumber,
       });
     }
@@ -92,6 +106,18 @@ function getPaymentEvents(contracts) {
             amount: payment.amount,
             status: payment.status,
             reference: payment.receipt,
+            receiptType: 'or',
+            receiptDetails: getReceiptDetails({
+              contract,
+              row,
+              payment: {
+                ...payment,
+                paymentAmount: payment.amount,
+                orReceipt: payment.receipt,
+                date: payment.date,
+                time: payment.time,
+              },
+            }),
             contractNumber: contract.contractNumber,
           });
         });
@@ -341,6 +367,8 @@ function ScheduleView({ contracts, contractId, onBack, onSelectContract }) {
 }
 
 function HistoryView({ events }) {
+  const [selectedReceiptEvent, setSelectedReceiptEvent] = useState(null);
+
   return (
     <section className="panel">
       <div className="page-heading">
@@ -364,11 +392,151 @@ function HistoryView({ events }) {
                 {event.status && <span>ស្ថានភាព <strong>{statusLabel(event.status)}</strong></span>}
               </div>
               {event.reference && <p className="reference">បង្កាន់ដៃ · {event.reference}</p>}
+              <button
+                type="button"
+                className="receipt-action"
+                onClick={() => setSelectedReceiptEvent(event)}
+                disabled={!event.reference || !event.receiptDetails}
+              >
+                {event.reference && event.receiptDetails ? 'មើលបង្កាន់ដៃ' : 'មិនមានបង្កាន់ដៃ'}
+              </button>
             </article>
           ))}
         </div>
       )}
+      {selectedReceiptEvent && (
+        <ReceiptDialog
+          event={selectedReceiptEvent}
+          onClose={() => setSelectedReceiptEvent(null)}
+        />
+      )}
     </section>
+  );
+}
+
+function ReceiptDialog({ event, onClose }) {
+  const isDisbursement = event.receiptType === 'dv';
+  const details = event.receiptDetails;
+  const fitViewportRef = useRef(null);
+  const receiptPaperRef = useRef(null);
+  const [receiptScale, setReceiptScale] = useState(1);
+  const amounts = details.amounts || {};
+  const paymentMethod = details.paymentMethod || '';
+  const isCash = /cash|សាច់ប្រាក់/i.test(paymentMethod);
+  const isTransfer = /^tt$/i.test(paymentMethod);
+  const isBank = Boolean(paymentMethod) && !isCash && !isTransfer;
+  const optionalAmount = (value) => Number(value) > 0 ? formatAmount(value) : '';
+
+  useEffect(() => {
+    const previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (keyEvent) => {
+      if (keyEvent.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousBodyOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onClose]);
+
+  useLayoutEffect(() => {
+    const viewport = fitViewportRef.current;
+    const receipt = receiptPaperRef.current;
+    if (!viewport || !receipt) return undefined;
+
+    const fitReceipt = () => {
+      const availableWidth = viewport.clientWidth;
+      const availableHeight = viewport.clientHeight;
+      const receiptWidth = receipt.scrollWidth;
+      const receiptHeight = receipt.scrollHeight;
+      if (!availableWidth || !availableHeight || !receiptWidth || !receiptHeight) return;
+      const scale = Math.min(1, availableWidth / receiptWidth, availableHeight / receiptHeight);
+      setReceiptScale((currentScale) => (
+        Math.abs(currentScale - scale) > 0.005 ? scale : currentScale
+      ));
+    };
+
+    const observer = typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(fitReceipt);
+    if (observer) {
+      observer.observe(viewport);
+      observer.observe(receipt);
+    } else {
+      window.addEventListener('resize', fitReceipt);
+    }
+    fitReceipt();
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', fitReceipt);
+    };
+  }, [event.id]);
+
+  return createPortal(
+    <div
+      className="receipt-modal-backdrop"
+      role="presentation"
+      onMouseDown={(mouseEvent) => {
+        if (mouseEvent.target === mouseEvent.currentTarget) onClose();
+      }}
+    >
+      <section
+        className="receipt-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="receipt-dialog-title"
+      >
+        <header className="receipt-modal-header">
+          <h2 id="receipt-dialog-title">បង្កាន់ដៃ · {details.receiptNumber || event.reference}</h2>
+          <button type="button" className="receipt-modal-close" onClick={onClose} aria-label="បិទបង្កាន់ដៃ" autoFocus>×</button>
+        </header>
+        <div className="receipt-fit-viewport" ref={fitViewportRef}>
+          <div
+            className="receipt-paper"
+            ref={receiptPaperRef}
+            style={{ '--receipt-scale': receiptScale }}
+          >
+            <h3 className="receipt-title-kh">
+              {isDisbursement ? 'ប័ណ្ណបញ្ចេញប្រាក់' : 'បង្កាន់ដៃទទួលប្រាក់'}
+            </h3>
+            <h3 className="receipt-title-en">
+              {isDisbursement ? 'DISBURSEMENT VOUCHER' : 'OFFICIAL RECEIPT'}
+            </h3>
+            <div className="receipt-meta">
+              <div><span>{isDisbursement ? 'DV.Receipt' : 'OR.Receipt'}:</span><strong>{details.receiptNumber || event.reference || '—'}</strong></div>
+              <div><span>Date:</span><strong>{formatDate(details.date)}{details.time ? ` · ${details.time}` : ''}</strong></div>
+            </div>
+            {isDisbursement ? (
+              <table className="receipt-table">
+                <tbody>
+                  <tr><th>ឈ្មោះអតិថិជន (Customer Name)</th><td>{details.customerName || '—'}</td><th colSpan="2">Payment by</th></tr>
+                  <tr><th>លេខកិច្ចសន្យា (Ticket No)</th><td>{details.contractNumber || '—'}</td><td>Bank</td><td>{isBank ? '✓' : ''}</td></tr>
+                  <tr><th>ប្រភេទទ្រព្យ (LOB Type)</th><td>{details.product || '—'}</td><td>TT</td><td>{isTransfer ? '✓' : ''}</td></tr>
+                  <tr><th>ប្រាក់ដើមឱ្យខ្ចី (Principal Amount)</th><td>{formatAmount(details.amount)}</td><td>Cash</td><td>{isCash ? '✓' : ''}</td></tr>
+                  <tr><th colSpan="4">ជាអក្សរ (SAID IN WORDS): {khmerAmountWords(details.amount)}</th></tr>
+                </tbody>
+              </table>
+            ) : (
+              <table className="receipt-table">
+                <tbody>
+                  <tr><th>ឈ្មោះអតិថិជន (Customer Name)</th><td>{details.customerName}</td><th colSpan="2">Payment by</th></tr>
+                  <tr><th>លេខកិច្ចសន្យា (Ticket No)</th><td>{details.contractNumber}</td><td>Bank</td><td>{isBank ? '✓' : ''}</td></tr>
+                  <tr><th>ប្រភេទទ្រព្យ (LOB Type)</th><td>{details.product}</td><td>TT</td><td>{isTransfer ? '✓' : ''}</td></tr>
+                  <tr><th>បង់ប្រាក់ដើម (Principal Amount)</th><td>{optionalAmount(amounts.principal)}</td><td>Cash</td><td>{isCash ? '✓' : ''}</td></tr>
+                  <tr><th>ការប្រាក់ និងសេវា (Interest & Fee)</th><td>{optionalAmount(amounts.interest)}</td><td>ដាក់បញ្ចាំថ្មី</td><td></td></tr>
+                  <tr><th>ប្រាក់ពិន័យ (Penalty)</th><td>{optionalAmount(amounts.penalty)}</td><td>បន្តសេវាបញ្ចាំ</td><td>{details.isPaid ? '✓' : ''}</td></tr>
+                  <tr><th>ផ្សេងៗ (Other)</th><td>{optionalAmount(amounts.other)}</td><td>លោះទ្រព្យបញ្ចាំ</td><td>{details.isPaidOff ? '✓' : ''}</td></tr>
+                  <tr><th>សរុប (Total)</th><td className="receipt-total">{formatAmount(amounts.total)}</td><th colSpan="2">Reason for penalty</th></tr>
+                  <tr><th colSpan="2">ជាអក្សរ (SAID IN WORDS): {khmerAmountWords(amounts.total)}</th><td colSpan="2">{details.penaltyReason || details.otherReason || '—'}</td></tr>
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      </section>
+    </div>,
+    document.body,
   );
 }
 

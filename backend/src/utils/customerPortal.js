@@ -98,6 +98,15 @@ export function verifyCustomerPortalSession(token, {
   }
 }
 
+function publicPaymentMethod(value) {
+  const paymentMethod = String(value || '').trim();
+  return /cash|សាច់ប្រាក់/i.test(paymentMethod)
+    ? 'Cash'
+    : /^(tt|transfer)$/i.test(paymentMethod)
+      ? 'TT'
+      : paymentMethod ? 'Bank' : '';
+}
+
 function publicPayment(payment = {}) {
   return {
     date: payment.date || payment.recordedAt || '',
@@ -106,8 +115,18 @@ function publicPayment(payment = {}) {
     type: payment.kind || payment.paymentType || '',
     status: payment.status || payment.paymentStatus || '',
     receipt: payment.orReceipt || payment.reference || '',
+    paymentMethod: publicPaymentMethod(payment.paymentMethod || payment.payBy || payment.method),
+    kind: payment.kind || '',
+    paymentType: payment.paymentType || '',
+    penaltyAmount: payment.penaltyAmount ?? 0,
+    otherAmount: payment.otherAmount ?? payment.other ?? 0,
+    allocations: Array.isArray(payment.allocations)
+      ? payment.allocations.map((allocation) => ({
+        month: allocation.month,
+        amount: allocation.amount,
+      }))
+      : [],
     ...(payment.penaltyDays !== undefined ? { penaltyDays: payment.penaltyDays } : {}),
-    ...(payment.penaltyAmount !== undefined ? { penaltyAmount: payment.penaltyAmount } : {}),
     ...(payment.checkedDate ? { checkedDate: payment.checkedDate } : {}),
   };
 }
@@ -146,6 +165,10 @@ export function serializeCustomerPortalContracts(contracts, { dailyPenaltyAmount
         time: contract.disbursement.time || '',
         amount: contract.disbursement.amount ?? 0,
         receipt: contract.disbursement.dvReceipt || '',
+        paymentMethod: publicPaymentMethod(
+          contract.disbursement.paymentMethod2
+          || contract.paymentMethod2,
+        ),
       } : null,
       data: {
         customerId: data.customerId || '',
