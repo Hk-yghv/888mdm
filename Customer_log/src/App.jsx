@@ -10,6 +10,7 @@ import { getScheduleAmounts } from './schedule';
 
 const TABS = [
   { id: 'home', icon: '⌂', label: 'ទំព័រដើម' },
+  { id: 'profile', icon: '♙', label: 'ប្រវត្តិរូប' },
   { id: 'schedule', icon: '▦', label: 'កាលវិភាគ' },
   { id: 'history', icon: '↻', label: 'ប្រវត្តិ' },
   { id: 'contracts', icon: '▤', label: 'កិច្ចសន្យា' },
@@ -123,7 +124,82 @@ function SummaryCard({ label, value, note }) {
   );
 }
 
-function HomeView({ customer, contracts, rows, events, onNavigate, onInstall, installMessage }) {
+function formatProfileValue(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => {
+      if (item && typeof item === 'object') {
+        return [item.name, item.relationship, item.phone].filter(Boolean).join(' · ');
+      }
+      return item;
+    }).filter(Boolean).join(', ') || '—';
+  }
+  return value === null || value === undefined || value === '' ? '—' : value;
+}
+
+function ProfileField({ label, value }) {
+  return (
+    <div className="profile-field">
+      <dt>{label}</dt>
+      <dd>{formatProfileValue(value)}</dd>
+    </div>
+  );
+}
+
+function ProfileView({ customer }) {
+  const addressFields = [
+    ['ផ្ទះ', 'House'],
+    ['ផ្លូវ', 'Street'],
+    ['ភូមិ', 'Village'],
+    ['ឃុំ/សង្កាត់', 'Commune'],
+    ['ស្រុក/ខណ្ឌ', 'District'],
+    ['ខេត្ត/រាជធានី', 'Province'],
+  ];
+
+  return (
+    <section className="panel">
+      <div className="page-heading">
+        <p className="eyebrow">ព័ត៌មានគណនី</p>
+        <h1>ប្រវត្តិរូបអតិថិជន</h1>
+      </div>
+      <div className="profile-section">
+        <h2>ព័ត៌មានផ្ទាល់ខ្លួន</h2>
+        <dl className="profile-grid">
+          <ProfileField label="Customer ID" value={customer.customerId} />
+          <ProfileField label="ឈ្មោះជាភាសាខ្មែរ" value={customer.nameKh} />
+          <ProfileField label="ឈ្មោះជាភាសាអង់គ្លេស" value={customer.nameEn} />
+          <ProfileField label="ភេទ" value={customer.gender} />
+          <ProfileField label="ថ្ងៃខែឆ្នាំកំណើត" value={formatDate(customer.dob)} />
+          <ProfileField label="លេខទូរស័ព្ទ" value={customer.phones} />
+          <ProfileField label="ប្រភេទអត្តសញ្ញាណប័ណ្ណ" value={customer.idType} />
+          <ProfileField label="លេខអត្តសញ្ញាណប័ណ្ណ" value={customer.idNumber} />
+          <ProfileField label="Brand / Subbrand" value={[customer.brand, customer.subBrand].filter(Boolean)} />
+        </dl>
+      </div>
+      {['current', 'birth'].map((prefix) => (
+        <div key={prefix} className="profile-section">
+          <h2>{prefix === 'current' ? 'អាសយដ្ឋានបច្ចុប្បន្ន' : 'អាសយដ្ឋានកំណើត'}</h2>
+          <dl className="profile-grid">
+            {addressFields.map(([label, suffix]) => (
+              <ProfileField
+                key={suffix}
+                label={label}
+                value={customer[`${prefix}${suffix}`]}
+              />
+            ))}
+          </dl>
+        </div>
+      ))}
+      <div className="profile-section">
+        <h2>ទំនាក់ទំនងសាច់ញាតិ</h2>
+        <dl className="profile-grid">
+          <ProfileField label="ឈ្មោះ · ទំនាក់ទំនង · លេខទូរស័ព្ទ" value={customer.relativePhones} />
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+function HomeView({ customer, contracts, rows, events, onNavigate }) {
   const nextPayment = rows.find((row) => !/paid|complete/i.test(row.status || ''));
   const activeContracts = contracts.filter((contract) => /activated|pending/i.test(contract.status));
 
@@ -171,10 +247,6 @@ function HomeView({ customer, contracts, rows, events, onNavigate, onInstall, in
           </button>
         ))}
       </section>
-      <div className="install-area">
-        <button type="button" className="install-button" onClick={onInstall}>បន្ថែមទៅអេក្រង់ដើម</button>
-        {installMessage && <p className="install-message" role="status">{installMessage}</p>}
-      </div>
     </>
   );
 }
@@ -227,7 +299,7 @@ function ScheduleRecord({ row }) {
   );
 }
 
-function ScheduleView({ contracts, contractId, onBack }) {
+function ScheduleView({ contracts, contractId, onBack, onSelectContract }) {
   const selectedContracts = contractId ? contracts.filter((contract) => contract.id === contractId) : contracts;
   const rows = getScheduleRows(selectedContracts);
   return (
@@ -235,9 +307,27 @@ function ScheduleView({ contracts, contractId, onBack }) {
       <div className="page-heading">
         <p className="eyebrow">ការបង់ប្រាក់</p>
         <h1>កាលវិភាគបង់ប្រាក់</h1>
+        <label className="schedule-contract-filter">
+          <span>ជ្រើសរើសកិច្ចសន្យា</span>
+          <select
+            className="schedule-contract-select"
+            value={contractId}
+            onChange={(event) => onSelectContract(event.target.value)}
+          >
+            <option value="">គ្រប់កិច្ចសន្យា ({contracts.length})</option>
+            {contracts.slice().reverse().map((contract) => (
+              <option key={contract.id} value={contract.id}>
+                {[
+                  contract.contractNumber || 'កិច្ចសន្យា',
+                  contract.redemption?.type || statusLabel(contract.status),
+                ].join(' · ')}
+              </option>
+            ))}
+          </select>
+        </label>
         {contractId && (
           <button type="button" className="text-button schedule-back-button" onClick={onBack}>
-            ត្រឡប់ទៅកិច្ចសន្យា
+            មើលកាលវិភាគគ្រប់កិច្ចសន្យា
           </button>
         )}
       </div>
@@ -308,6 +398,7 @@ function ContractsView({ contracts, onOpenContract }) {
               </div>
               <div className="record-details">
                 <span>ប្រាក់ដែលបានស្នើ <strong>{formatAmount(contract.data.principal)}</strong></span>
+                <span>សេវាជួល <strong>{formatRate(contract.data.serviceRate)}</strong></span>
                 <span>អត្រាការប្រាក់ <strong>{formatRate(contract.paymentSchedule?.interestRate ?? contract.data.interestRate)}</strong></span>
                 <span>ការប្រាក់សរុប <strong>{formatAmount((contract.paymentSchedule?.rows || []).reduce((total, row) => total + (Number(row.interest) || 0), 0))}</strong></span>
                 <span>រយៈពេល <strong>{formatTerm(contract.data.term || contract.paymentSchedule?.termMonths || contract.paymentSchedule?.termPeriods || contract.paymentSchedule?.rows?.length)}</strong></span>
@@ -337,11 +428,22 @@ function DevicesView({ contracts }) {
               <div className="device-content">
                 <p className="record-title">{contract.data.deviceModel || contract.data.product || 'Device'}</p>
                 <p className="muted">{contract.contractNumber || 'Contract'} · {statusLabel(contract.status)}</p>
-                <dl className="device-details">
-                  <div><dt>Model / capacity</dt><dd>{[contract.data.modelNumber, contract.data.capacity].filter(Boolean).join(' / ') || '—'}</dd></div>
-                  <div><dt>Color</dt><dd>{contract.data.color || '—'}</dd></div>
-                  <div><dt>IMEI / Serial</dt><dd>{contract.data.imei || contract.data.serialNumber || '—'}</dd></div>
-                </dl>
+                <section className="profile-section">
+                  <h2>ព័ត៌មានលម្អិតឧបករណ៍</h2>
+                  <dl className="profile-grid">
+                    <ProfileField label="Brand / ម៉ាក" value={contract.data.brand} />
+                    <ProfileField label="Sub-brand" value={contract.data.subBrand} />
+                    <ProfileField label="Product" value={contract.data.product} />
+                    <ProfileField label="ម៉ូដែល" value={contract.data.deviceModel} />
+                    <ProfileField label="លេខម៉ូដែល" value={contract.data.modelNumber} />
+                    <ProfileField label="ទំហំផ្ទុក" value={contract.data.capacity} />
+                    <ProfileField label="កំណែឧបករណ៍" value={contract.data.version} />
+                    <ProfileField label="ពណ៌" value={contract.data.color} />
+                    <ProfileField label="IMEI" value={contract.data.imei} />
+                    <ProfileField label="Serial Number" value={contract.data.serialNumber} />
+                    <ProfileField label="កាលបរិច្ឆេទចុះកិច្ចសន្យា" value={formatDate(contract.registrationDate)} />
+                  </dl>
+                </section>
               </div>
             </article>
           ))}
@@ -484,8 +586,6 @@ export default function App() {
     rows,
     events,
     onNavigate: setActiveTab,
-    onInstall: installPortal,
-    installMessage,
     onOpenContract: (contractId) => {
       setSelectedContractId(contractId);
       setActiveTab('schedule');
@@ -493,9 +593,11 @@ export default function App() {
   };
   const activeView = {
     home: <HomeView {...viewProps} />,
+    profile: <ProfileView customer={profile.customer} />,
     schedule: <ScheduleView
       contracts={profile.contracts}
       contractId={selectedContractId}
+      onSelectContract={setSelectedContractId}
       onBack={() => {
         setSelectedContractId('');
         setActiveTab('contracts');

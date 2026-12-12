@@ -123,10 +123,21 @@ export function serializeCustomerPortalContracts(contracts, { dailyPenaltyAmount
     const scheduleRows = Array.isArray(contract.paymentSchedule?.rows)
       ? contract.paymentSchedule.rows
       : [];
+    const principalAmount = data.pawnPrice
+      ?? data.loanAmount
+      ?? contract.paymentSchedule?.amount
+      ?? contract.disbursement?.amount
+      ?? 0;
+    const serviceRate = contract.paymentSchedule?.principalInstallmentRate ?? data.principal ?? 0;
     return {
       id: String(contract._id),
       contractNumber: contract.contractNumber || '',
       status: contract.status || '',
+      redemption: contract.redemption ? {
+        status: contract.redemption.status || '',
+        type: contract.redemption.type || '',
+        redeemedAt: contract.redemption.redeemedAt || null,
+      } : null,
       createdAt: contract.createdAt || null,
       registrationDate,
       dailyPenaltyAmount,
@@ -140,19 +151,43 @@ export function serializeCustomerPortalContracts(contracts, { dailyPenaltyAmount
         customerId: data.customerId || '',
         nameEn: data.nameEn || '',
         nameKh: data.nameKh || '',
+        gender: data.gender || '',
+        dob: data.dob || '',
+        phones: data.phones || data.phone || data.telephone || [],
+        idType: data.idType || '',
+        idNumber: data.idNumber || '',
+        relativePhones: Array.isArray(data.relativePhones) ? data.relativePhones : [],
+        currentHouse: data.currentHouse || '',
+        currentStreet: data.currentStreet || '',
+        currentVillage: data.currentVillage || '',
+        currentCommune: data.currentCommune || '',
+        currentDistrict: data.currentDistrict || '',
+        currentProvince: data.currentProvince || '',
+        birthHouse: data.birthHouse || '',
+        birthStreet: data.birthStreet || '',
+        birthVillage: data.birthVillage || '',
+        birthCommune: data.birthCommune || '',
+        birthDistrict: data.birthDistrict || '',
+        birthProvince: data.birthProvince || '',
+        brand: data.brand || '',
+        subBrand: data.subBrand || '',
         product: data.product || '',
         deviceModel: data.deviceModel || '',
         modelNumber: data.modelNumber || '',
+        version: data.version || '',
         color: data.color || '',
         capacity: data.capacity || '',
         serialNumber: data.serialNumber || '',
         imei: data.imei || '',
-        principal: data.principal ?? data.pawnPrice ?? 0,
+        principal: principalAmount,
+        serviceRate,
         interestRate: data.interestRate ?? 0,
         term: data.term || '',
         frequency: data.frequency || data.frequencyCode || '',
       },
       paymentSchedule: {
+        amount: contract.paymentSchedule?.amount ?? null,
+        principalInstallmentRate: contract.paymentSchedule?.principalInstallmentRate ?? null,
         interestRate: contract.paymentSchedule?.interestRate ?? null,
         termMonths: contract.paymentSchedule?.termMonths ?? null,
         termPeriods: contract.paymentSchedule?.termPeriods ?? null,

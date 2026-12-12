@@ -47,19 +47,39 @@ test('signs expiring customer portal sessions and rejects tampering or expired t
 test('returns only customer-facing read-only contract, schedule, and payment fields', () => {
   const [contract] = serializeCustomerPortalContracts([{
     _id: 'contract-1',
-    status: 'activated',
+    status: 'redeemed',
     contractNumber: 'C-001',
+    redemption: { status: 'Renew', type: 'Renew', redeemedAt: '2026-03-01' },
     registrationDate: { date: '2026-01-15', time: '10:30' },
     data: {
       customerId: 'ID-123',
       nameKh: 'អតិថិជន',
+      gender: 'Female',
+      dob: '01-01-1990',
+      phones: ['012345678'],
+      idType: 'National ID',
       phone: 'private-phone',
-      idNumber: 'private-id',
+      idNumber: 'ID-PRIVATE',
+      currentHouse: '12',
+      currentStreet: 'Street 1',
+      relativePhones: [{ name: 'Relative', relationship: 'Sibling', phone: '098765432' }],
+      brand: 'Brand A',
+      subBrand: 'Sub-brand A',
+      product: 'Smartphone',
       deviceModel: 'Phone X',
-      principal: 500,
+      modelNumber: 'X-100',
+      version: '128 GB',
+      color: 'Black',
+      capacity: '128 GB',
+      imei: '123456789012345',
+      serialNumber: 'SN-123',
+      principal: 10,
+      pawnPrice: 150,
     },
-    disbursement: { date: '2026-01-01', amount: 500, fromAccount: 'internal-account' },
+    disbursement: { date: '2026-01-01', amount: 150, fromAccount: 'internal-account' },
     paymentSchedule: {
+      amount: 150,
+      principalInstallmentRate: 10,
       interestRate: 2.5,
       termMonths: 12,
       rows: [{
@@ -87,17 +107,33 @@ test('returns only customer-facing read-only contract, schedule, and payment fie
   }], { dailyPenaltyAmount: 1 });
 
   assert.equal(contract.data.nameKh, 'អតិថិជន');
+  assert.equal(contract.data.principal, 150);
+  assert.equal(contract.data.serviceRate, 10);
+  assert.equal(contract.data.gender, 'Female');
+  assert.equal(contract.data.phones[0], '012345678');
+  assert.equal(contract.data.idNumber, 'ID-PRIVATE');
+  assert.equal(contract.data.currentHouse, '12');
+  assert.equal(contract.data.relativePhones[0].name, 'Relative');
+  assert.equal(contract.redemption.status, 'Renew');
+  assert.equal(contract.redemption.type, 'Renew');
+  assert.equal(contract.redemption.redeemedAt, '2026-03-01');
+  assert.equal(contract.data.brand, 'Brand A');
+  assert.equal(contract.data.subBrand, 'Sub-brand A');
+  assert.equal(contract.data.product, 'Smartphone');
+  assert.equal(contract.data.version, '128 GB');
+  assert.equal(contract.data.imei, '123456789012345');
+  assert.equal(contract.data.serialNumber, 'SN-123');
   assert.equal(contract.registrationDate, '2026-01-15');
   assert.equal(contract.paymentSchedule.rows[0].total, 50);
   assert.equal(contract.paymentSchedule.rows[0].payments[0].receipt, 'OR-001');
   assert.equal(contract.dailyPenaltyAmount, 1);
   assert.equal(contract.paymentSchedule.interestRate, 2.5);
+  assert.equal(contract.paymentSchedule.principalInstallmentRate, 10);
   assert.equal(contract.paymentSchedule.termMonths, 12);
   assert.equal(contract.paymentSchedule.rows[0].customerPaid, 25);
   assert.equal(contract.paymentSchedule.rows[0].penaltyWaivedDays, 1);
   assert.equal(contract.paymentSchedule.rows[0].payments[0].penaltyAmount, 3);
   assert.equal('phone' in contract.data, false);
-  assert.equal('idNumber' in contract.data, false);
   assert.equal('fromAccount' in contract.disbursement, false);
   assert.equal('submittedBy' in contract.paymentSchedule.rows[0].payments[0], false);
 });
