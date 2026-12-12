@@ -59,6 +59,18 @@ test('accepts route permissions with Read and supported actions', () => {
   );
 });
 
+test('accepts Customer Portal QR permission only with Customer Read enabled', () => {
+  const permissions = {
+    '/customer': { read: true, portal_qr: true },
+  };
+
+  assert.deepEqual(validatePermissions(permissions), permissions);
+  assert.throws(
+    () => validatePermissions({ '/customer': { read: false, portal_qr: true } }),
+    /Route actions require Read permission/,
+  );
+});
+
 test('accepts Activated customer-link visibility permissions', () => {
   const permissions = {
     '/contract/activate/activate_list': {

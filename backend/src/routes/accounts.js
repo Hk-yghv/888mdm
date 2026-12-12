@@ -18,7 +18,7 @@ const router = Router();
 const scrypt = promisify(scryptCallback);
 const permissionActions = new Set([
   'read', 'create', 'edit', 'delete', 'approve', 'reject', 'activate', 'block',
-  'history', 'permissions', 'print', 'export', 'calculate', 'comment',
+  'history', 'permissions', 'print', 'export', 'calculate', 'comment', 'portal_qr',
   'submit', 'cancel', 'enrole', 'failed', 'payment', 'terminate', 'link',
   'payment_schedule', 'confirm_redeem', 'reject_redeem', 'confirm_unenrole',
   'show_history', 'repayment', 'penalty', 'view_facebook_uid',

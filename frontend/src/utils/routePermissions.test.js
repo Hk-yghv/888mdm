@@ -123,6 +123,7 @@ test('keeps all tabs available to the administrator', () => {
 });
 
 test('exposes only action permissions supported by each page and tab', () => {
+    assert.deepEqual(getPagePermissionActions('/customer'), ['portal_qr']);
     assert.deepEqual(getPagePermissionActions('/settings/role/list'), ['create', 'edit', 'delete']);
     assert.deepEqual(getPagePermissionActions('/accounting/transactions'), ['create', 'edit', 'delete']);
     assert.deepEqual(getPagePermissionActions('/contract/applicant/applicant_list'), [
@@ -149,6 +150,15 @@ test('exposes only action permissions supported by each page and tab', () => {
     assert.deepEqual(getPagePermissionActions('/data_management/report_daily', 'redeem'), [
         'create', 'edit', 'delete',
     ]);
+});
+
+test('allows Customer Portal QR actions when Customer Read and portal_qr are granted', () => {
+    assert.equal(canPerformPageAction('/customer', 'portal_qr', {
+        '/customer': { read: true, portal_qr: true },
+    }), true);
+    assert.equal(canPerformPageAction('/customer', 'portal_qr', {
+        '/customer': { read: true, portal_qr: false },
+    }), false);
 });
 
 test('grants Report Daily access only to configured subpages', () => {

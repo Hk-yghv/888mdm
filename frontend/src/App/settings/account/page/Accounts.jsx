@@ -48,6 +48,7 @@ const PERMISSION_ACTIONS = [
     { id: 'export', label: 'Export' },
     { id: 'calculate', label: 'Calculate' },
     { id: 'comment', label: 'Comment' },
+    { id: 'portal_qr', label: 'Customer Portal QR' },
     { id: 'submit', label: 'Submit' },
     { id: 'cancel', label: 'Cancelled' },
     { id: 'enrole', label: 'Enrole Device' },
