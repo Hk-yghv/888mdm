@@ -73,6 +73,16 @@ function statusLabel(value) {
   return String(value || 'Unknown').replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function contractStatusLabel(contract) {
+  const redemptionLabel = contract.redemption?.type || contract.redemption?.status || '';
+  if (['pending_redeem', 'redeemed'].includes(contract.status)
+    && /^(redeem|renew)$/i.test(redemptionLabel)) {
+    const typeLabel = statusLabel(redemptionLabel);
+    return contract.status === 'pending_redeem' ? `Pending ${typeLabel}` : typeLabel;
+  }
+  return statusLabel(contract.status);
+}
+
 function getScheduleRows(contracts) {
   return contracts.flatMap((contract) => (contract.paymentSchedule?.rows || []).map((row, index) => ({
     ...row,
@@ -633,7 +643,7 @@ function ContractsView({ contracts, onOpenContract }) {
                   <p className="record-title">{contract.contractNumber || 'Contract'}</p>
                   <p className="muted">{formatDate(contract.registrationDate || contract.createdAt)}</p>
                 </div>
-                <span className="status-pill">{statusLabel(contract.status)}</span>
+                <span className="status-pill">{contractStatusLabel(contract)}</span>
               </div>
               <div className="record-details">
                 <span>ប្រាក់ដែលបានស្នើ <strong>{formatAmount(contract.data.principal)}</strong></span>
@@ -666,7 +676,7 @@ function DevicesView({ contracts }) {
               <div className="device-icon" aria-hidden="true">▣</div>
               <div className="device-content">
                 <p className="record-title">{contract.data.deviceModel || contract.data.product || 'Device'}</p>
-                <p className="muted">{contract.contractNumber || 'Contract'} · {statusLabel(contract.status)}</p>
+                <p className="muted">{contract.contractNumber || 'Contract'} · {contractStatusLabel(contract)}</p>
                 <section className="profile-section">
                   <h2>ព័ត៌មានលម្អិតឧបករណ៍</h2>
                   <dl className="profile-grid">
