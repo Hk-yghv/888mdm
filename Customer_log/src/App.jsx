@@ -10,6 +10,7 @@ import {
 import { getScheduleAmounts } from './schedule';
 import { getReceiptDetails } from '../../frontend/src/App/installment/Recipt/utils/receiptDetails.js';
 import khmerAmountWords from '../../frontend/src/App/installment/Recipt/utils/khmerAmountWords.js';
+import formatDateTime from '../../frontend/src/App/contract/utils/formatDateTime.js';
 
 const TABS = [
   { id: 'home', icon: '⌂', label: 'ទំព័រដើម' },
@@ -25,6 +26,18 @@ function formatAmount(value) {
   return Number.isFinite(amount)
     ? `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     : '—';
+}
+
+function formatOptionalReceiptAmount(value) {
+  const amount = Number(typeof value === 'string' ? value.replace(/[$,\s]/g, '') : value);
+  const roundedAmount = Math.round((amount + Number.EPSILON) * 100) / 100;
+  return Number.isFinite(amount) && roundedAmount !== 0 ? formatAmount(amount) : '';
+}
+
+function formatReceiptAmount(amount, breakdown) {
+  return breakdown?.length > 1
+    ? `${breakdown.map(formatAmount).join(' + ')} = ${formatAmount(amount)}`
+    : formatOptionalReceiptAmount(amount);
 }
 
 function formatRate(value) {
@@ -425,8 +438,6 @@ function ReceiptDialog({ event, onClose }) {
   const isCash = /cash|សាច់ប្រាក់/i.test(paymentMethod);
   const isTransfer = /^tt$/i.test(paymentMethod);
   const isBank = Boolean(paymentMethod) && !isCash && !isTransfer;
-  const optionalAmount = (value) => Number(value) > 0 ? formatAmount(value) : '';
-
   useEffect(() => {
     const previousBodyOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -493,7 +504,7 @@ function ReceiptDialog({ event, onClose }) {
         </header>
         <div className="receipt-fit-viewport" ref={fitViewportRef}>
           <div
-            className="receipt-paper"
+            className={`receipt-paper ${isDisbursement ? 'dv-receipt-paper' : 'or-receipt-paper'}`}
             ref={receiptPaperRef}
             style={{ '--receipt-scale': receiptScale }}
           >
@@ -501,11 +512,11 @@ function ReceiptDialog({ event, onClose }) {
               {isDisbursement ? 'ប័ណ្ណបញ្ចេញប្រាក់' : 'បង្កាន់ដៃទទួលប្រាក់'}
             </h3>
             <h3 className="receipt-title-en">
-              {isDisbursement ? 'DISBURSEMENT VOUCHER' : 'OFFICIAL RECEIPT'}
+              {isDisbursement ? 'DISBURSEMENT VOUCHER' : 'OFFICEAL RECEIPT'}
             </h3>
             <div className="receipt-meta">
-              <div><span>{isDisbursement ? 'DV.Receipt' : 'OR.Receipt'}:</span><strong>{details.receiptNumber || event.reference || '—'}</strong></div>
-              <div><span>Date:</span><strong>{formatDate(details.date)}{details.time ? ` · ${details.time}` : ''}</strong></div>
+              <div><span>{isDisbursement ? 'DV.Recipt' : 'OR.Recipt'}:</span><strong>{details.receiptNumber || event.reference || '—'}</strong></div>
+              <div><span>Date:</span><strong>{formatDateTime(details.date, details.time) || '—'}</strong></div>
             </div>
             {isDisbursement ? (
               <table className="receipt-table">
@@ -518,19 +529,72 @@ function ReceiptDialog({ event, onClose }) {
                 </tbody>
               </table>
             ) : (
-              <table className="receipt-table">
-                <tbody>
-                  <tr><th>ឈ្មោះអតិថិជន (Customer Name)</th><td>{details.customerName}</td><th colSpan="2">Payment by</th></tr>
-                  <tr><th>លេខកិច្ចសន្យា (Ticket No)</th><td>{details.contractNumber}</td><td>Bank</td><td>{isBank ? '✓' : ''}</td></tr>
-                  <tr><th>ប្រភេទទ្រព្យ (LOB Type)</th><td>{details.product}</td><td>TT</td><td>{isTransfer ? '✓' : ''}</td></tr>
-                  <tr><th>បង់ប្រាក់ដើម (Principal Amount)</th><td>{optionalAmount(amounts.principal)}</td><td>Cash</td><td>{isCash ? '✓' : ''}</td></tr>
-                  <tr><th>ការប្រាក់ និងសេវា (Interest & Fee)</th><td>{optionalAmount(amounts.interest)}</td><td>ដាក់បញ្ចាំថ្មី</td><td></td></tr>
-                  <tr><th>ប្រាក់ពិន័យ (Penalty)</th><td>{optionalAmount(amounts.penalty)}</td><td>បន្តសេវាបញ្ចាំ</td><td>{details.isPaid ? '✓' : ''}</td></tr>
-                  <tr><th>ផ្សេងៗ (Other)</th><td>{optionalAmount(amounts.other)}</td><td>លោះទ្រព្យបញ្ចាំ</td><td>{details.isPaidOff ? '✓' : ''}</td></tr>
-                  <tr><th>សរុប (Total)</th><td className="receipt-total">{formatAmount(amounts.total)}</td><th colSpan="2">Reason for penalty</th></tr>
-                  <tr><th colSpan="2">ជាអក្សរ (SAID IN WORDS): {khmerAmountWords(amounts.total)}</th><td colSpan="2">{details.penaltyReason || details.otherReason || '—'}</td></tr>
-                </tbody>
-              </table>
+              <div className="or-receipt-content">
+                <table className="receipt-table or-receipt-table">
+                  <tbody>
+                    <tr>
+                      <td>ឈ្មោះអតិថិជន(Customer Name)</td>
+                      <td>{details.customerName}</td>
+                      <td className="or-receipt-payment-heading" colSpan="2"><i>Payment by:</i></td>
+                    </tr>
+                    <tr>
+                      <td>លេខកិច្ចសន្យា(Ticket No)</td>
+                      <td className="receipt-blue">{details.contractNumber}</td>
+                      <td>Bank</td>
+                      <td><span className="receipt-checkbox">{details.isBank ? '✓' : ''}</span></td>
+                    </tr>
+                    <tr>
+                      <td>ប្រភេទទ្រព្យ(LOB Type)</td>
+                      <td>{details.product}</td>
+                      <td>TT</td>
+                      <td><span className="receipt-checkbox">{details.isTT ? '✓' : ''}</span></td>
+                    </tr>
+                    <tr>
+                      <td>បង់ប្រាក់ដើម(Principal Amount)</td>
+                      <td>{formatReceiptAmount(amounts.principal, details.amountBreakdown?.principal)}</td>
+                      <td>Cash</td>
+                      <td><span className="receipt-checkbox">{details.isCash ? '✓' : ''}</span></td>
+                    </tr>
+                    <tr>
+                      <td>ការប្រាក់ និងសេវ៉ា(Interest&Fee )</td>
+                      <td>{formatReceiptAmount(amounts.interest, details.amountBreakdown?.interest)}</td>
+                      <td>ដាក់បញ្ចាំថ្មី</td>
+                      <td><span className="receipt-checkbox" /></td>
+                    </tr>
+                    <tr>
+                      <td>ប្រាក់ពិន័យ(Penalty)</td>
+                      <td>{formatOptionalReceiptAmount(amounts.penalty)}</td>
+                      <td>បន្តសេវ៉ាបញ្ចាំ</td>
+                      <td><span className="receipt-checkbox">{details.isPaid ? '✓' : ''}</span></td>
+                    </tr>
+                    <tr>
+                      <td>ផ្សេងៗ(Other)</td>
+                      <td>{formatOptionalReceiptAmount(amounts.other)}</td>
+                      <td>លោះទ្រព្យបញ្ចាំ</td>
+                      <td><span className="receipt-checkbox">{details.isPaidOff ? '✓' : ''}</span></td>
+                    </tr>
+                    <tr>
+                      <td>សរុប(Total)</td>
+                      <td className="receipt-total">{formatAmount(amounts.total)}</td>
+                      <td className="or-receipt-reason-heading" colSpan="2">
+                        <i>មូលហេតុពិន័យ(Reason for penatly):</i>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="or-receipt-words" colSpan="2" rowSpan="2">
+                        <div>ជាអក្សរ(SAID IN WORDS):</div>
+                        <div className="or-receipt-words-value">{khmerAmountWords(amounts.total)}</div>
+                      </td>
+                      <td>លុបចេញពីប្រព័ន្ធ(Erased)</td>
+                      <td><span className="receipt-checkbox">{details.isErasedPhone ? '✓' : ''}</span></td>
+                    </tr>
+                    <tr>
+                      <td>ផ្សេងៗ({details.otherReason || '..........................................'})</td>
+                      <td><span className="receipt-checkbox">{details.otherReason ? '✓' : ''}</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </div>
