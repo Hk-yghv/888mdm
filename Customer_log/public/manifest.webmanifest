@@ -1,10 +1,10 @@
 {
-  "id": "/customer_log/",
+  "id": "./",
   "name": "Customer Portal",
   "short_name": "My Account",
   "description": "View your contracts and payment information.",
-  "start_url": "/customer_log/",
-  "scope": "/customer_log/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait",

@@ -1,6 +1,9 @@
 # Customer Portal
 
-This mobile-first, read-only React PWA is built from `Customer_log/` into `frontend/public/customer_log/`. The main frontend build then includes it at `/customer_log/`.
+This mobile-first, read-only React PWA can be deployed independently or embedded in the main frontend:
+
+- `npm run build` creates a standalone Vite build in `Customer_log/dist` for Vercel.
+- `npm run build:embedded` creates assets in `frontend/public/customer_log/` for the main frontend at `/customer_log/`.
 
 ## Development
 
@@ -9,6 +12,10 @@ This mobile-first, read-only React PWA is built from `Customer_log/` into `front
 3. Open `http://localhost:5174/customer_log/`; the main frontend uses this URL for QR sign-in while in development.
 
 Set `VITE_API_URL` to override the API endpoint. Set `VITE_CUSTOMER_PORTAL_URL` in the main frontend when the deployed portal is not at `/customer_log/` on the same origin. In production, set `CUSTOMER_PORTAL_ORIGIN` to the portal's exact origin when it is hosted on another origin.
+
+## Vercel
+
+Set the Vercel project Root Directory to `Customer_log`, Build Command to `npm run build`, and Output Directory to `dist`. If the backend is hosted separately, set `VITE_API_URL` to its `/api` URL in Vercel and allow the deployed portal origin with the backend's `CUSTOMER_PORTAL_ORIGIN`. Set `VITE_CUSTOMER_PORTAL_URL` in the main frontend to the standalone portal's URL so generated QR codes open the right site.
 
 QR credentials are reusable until staff regenerates or revokes them. Regenerating a code invalidates existing sessions for that customer.
 

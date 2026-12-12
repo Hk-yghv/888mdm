@@ -4,8 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0 --port 5174",
-    "build": "vite build",
+    "dev": "vite --host 0.0.0.0 --port 5174 --base /customer_log/",
+    "build": "vite build --base /",
+    "build:embedded": "vite build --base /customer_log/ --outDir ../frontend/public/customer_log --emptyOutDir",
     "preview": "vite preview --host 0.0.0.0 --port 4174"
   },
   "dependencies": {
