@@ -60,27 +60,42 @@ test('returns only customer-facing read-only contract, schedule, and payment fie
     },
     disbursement: { date: '2026-01-01', amount: 500, fromAccount: 'internal-account' },
     paymentSchedule: {
+      interestRate: 2.5,
+      termMonths: 12,
       rows: [{
         month: 1,
         dueDate: '2026-02-01',
         principal: 40,
         interest: 10,
         totalDueMonth: 50,
+        customerPaid: 25,
+        penaltyDays: 3,
+        penaltyWaivedDays: 1,
+        penalty: 2,
         status: 'paid',
         payments: [{
           date: '2026-02-01',
           paymentAmount: 50,
           orReceipt: 'OR-001',
+          penaltyDays: 3,
+          penaltyAmount: 3,
+          checkedDate: '2026-02-02',
           submittedBy: 'internal-user',
         }],
       }],
     },
-  }]);
+  }], { dailyPenaltyAmount: 1 });
 
   assert.equal(contract.data.nameKh, 'អតិថិជន');
   assert.equal(contract.registrationDate, '2026-01-15');
   assert.equal(contract.paymentSchedule.rows[0].total, 50);
   assert.equal(contract.paymentSchedule.rows[0].payments[0].receipt, 'OR-001');
+  assert.equal(contract.dailyPenaltyAmount, 1);
+  assert.equal(contract.paymentSchedule.interestRate, 2.5);
+  assert.equal(contract.paymentSchedule.termMonths, 12);
+  assert.equal(contract.paymentSchedule.rows[0].customerPaid, 25);
+  assert.equal(contract.paymentSchedule.rows[0].penaltyWaivedDays, 1);
+  assert.equal(contract.paymentSchedule.rows[0].payments[0].penaltyAmount, 3);
   assert.equal('phone' in contract.data, false);
   assert.equal('idNumber' in contract.data, false);
   assert.equal('fromAccount' in contract.disbursement, false);

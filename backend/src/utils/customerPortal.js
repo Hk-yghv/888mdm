@@ -106,10 +106,13 @@ function publicPayment(payment = {}) {
     type: payment.kind || payment.paymentType || '',
     status: payment.status || payment.paymentStatus || '',
     receipt: payment.orReceipt || payment.reference || '',
+    ...(payment.penaltyDays !== undefined ? { penaltyDays: payment.penaltyDays } : {}),
+    ...(payment.penaltyAmount !== undefined ? { penaltyAmount: payment.penaltyAmount } : {}),
+    ...(payment.checkedDate ? { checkedDate: payment.checkedDate } : {}),
   };
 }
 
-export function serializeCustomerPortalContracts(contracts) {
+export function serializeCustomerPortalContracts(contracts, { dailyPenaltyAmount = 1 } = {}) {
   return contracts.map((contract) => {
     const data = contract.data || {};
     const registrationDate = contract.registrationDate
@@ -126,6 +129,7 @@ export function serializeCustomerPortalContracts(contracts) {
       status: contract.status || '',
       createdAt: contract.createdAt || null,
       registrationDate,
+      dailyPenaltyAmount,
       disbursement: contract.disbursement ? {
         date: contract.disbursement.date || contract.disbursement.recordedAt || '',
         time: contract.disbursement.time || '',
@@ -149,12 +153,19 @@ export function serializeCustomerPortalContracts(contracts) {
         frequency: data.frequency || data.frequencyCode || '',
       },
       paymentSchedule: {
+        interestRate: contract.paymentSchedule?.interestRate ?? null,
+        termMonths: contract.paymentSchedule?.termMonths ?? null,
+        termPeriods: contract.paymentSchedule?.termPeriods ?? null,
         rows: scheduleRows.map((row, index) => ({
           month: row.month || index + 1,
           dueDate: row.dueDate || '',
           principal: row.principal ?? 0,
           interest: row.interest ?? 0,
           total: row.total ?? row.totalDueMonth ?? row.amount ?? 0,
+          customerPaid: row.customerPaid ?? 0,
+          penaltyDays: row.penaltyDays ?? 0,
+          penaltyWaivedDays: row.penaltyWaivedDays ?? 0,
+          penalty: row.penalty ?? 0,
           status: row.status || (row.paidDate ? 'Paid' : 'Pending'),
           paidDate: row.paidDate || '',
           payments: (Array.isArray(row.payments) ? row.payments : []).map(publicPayment),

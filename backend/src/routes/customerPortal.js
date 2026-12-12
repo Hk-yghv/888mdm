@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
 import Contract from '../models/Contract.js';
+import Brand from '../models/Brand.js';
 import CustomerPortalCredential from '../models/CustomerPortalCredential.js';
 import { appConnection } from '../db/connections.js';
 import { requireAccountAuth, requireSubBrandContext } from '../middleware/accountAuth.js';
@@ -167,16 +168,21 @@ router.get('/me', async (req, res, next) => {
     const tenantContext = getCredentialTenantContext(credential);
     if (!tenantContext.subBrandId) throw routeError(403, 'This Customer QR code has no active data scope');
 
-    const contracts = await runWithTenantContext(tenantContext, () => Contract.find({
-      'data.customerId': credential.customerId,
-    })
-      .select(CONTRACT_FIELDS)
-      .sort({ createdAt: 1, _id: 1 })
-      .lean()
-      .exec());
+    const [contracts, brand] = await Promise.all([
+      runWithTenantContext(tenantContext, () => Contract.find({
+        'data.customerId': credential.customerId,
+      })
+        .select(CONTRACT_FIELDS)
+        .sort({ createdAt: 1, _id: 1 })
+        .lean()
+        .exec()),
+      Brand.findById(credential.brandId).select('dailyPenaltyAmount').lean().exec(),
+    ]);
     if (!contracts.length) throw routeError(404, 'Customer contract history was not found');
 
-    const publicContracts = serializeCustomerPortalContracts(contracts);
+    const publicContracts = serializeCustomerPortalContracts(contracts, {
+      dailyPenaltyAmount: brand?.dailyPenaltyAmount ?? 1,
+    });
     const customer = publicContracts[publicContracts.length - 1].data;
     return res.json({
       customer: {

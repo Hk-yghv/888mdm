@@ -6,6 +6,7 @@ import {
   signInWithQr,
   signOutCustomerPortal,
 } from './api';
+import { getScheduleAmounts } from './schedule';
 
 const TABS = [
   { id: 'home', icon: '⌂', label: 'ទំព័រដើម' },
@@ -20,6 +21,18 @@ function formatAmount(value) {
   return Number.isFinite(amount)
     ? `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     : '—';
+}
+
+function formatRate(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  const rate = String(value).trim();
+  return rate.endsWith('%') ? rate : `${rate}%`;
+}
+
+function formatTerm(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  const term = String(value).trim();
+  return /ខែ|month/i.test(term) ? term : `${term} ខែ`;
 }
 
 function formatDate(value) {
@@ -48,6 +61,7 @@ function getScheduleRows(contracts) {
     ...row,
     contractId: contract.id,
     contractNumber: contract.contractNumber,
+    dailyPenaltyAmount: contract.dailyPenaltyAmount,
     rowKey: `${contract.id}-${row.month || index + 1}`,
   })));
 }
@@ -165,35 +179,71 @@ function HomeView({ customer, contracts, rows, events, onNavigate, onInstall, in
   );
 }
 
-function ScheduleView({ contracts }) {
-  const rows = getScheduleRows(contracts);
+function ScheduleRecord({ row }) {
+  const amounts = getScheduleAmounts(row, row.dailyPenaltyAmount);
+  const statusLabelText = amounts.remainingDue <= 0.005
+    ? 'បានបង់រួច'
+    : amounts.hasPendingPayment
+      ? 'កំពុងរង់ចាំការបញ្ជាក់'
+      : amounts.lateDays
+        ? 'ហួសកំណត់'
+        : 'មិនទាន់បង់';
+
+  return (
+    <article className="record-card">
+      <div className="record-topline">
+        <div>
+          <p className="record-title">ការបង់ប្រាក់លើកទី {row.month}</p>
+          <p className="muted">{row.contractNumber || 'កិច្ចសន្យា'}</p>
+        </div>
+        <span className={`status-pill ${amounts.remainingDue <= 0.005 ? 'status-paid' : 'status-pending'}`}>
+          {statusLabelText}
+        </span>
+      </div>
+      <div className="record-details">
+        <span>ថ្ងៃត្រូវបង់ <strong>{formatDate(row.dueDate)}</strong></span>
+        <span>ប្រាក់ដើមត្រូវបង់ <strong>{formatAmount(amounts.principal)}</strong></span>
+        <span>ការប្រាក់ <strong>{formatAmount(amounts.interest)}</strong></span>
+        <span>យឺត <strong>{amounts.lateDays} ថ្ងៃ</strong></span>
+        <span>ពិន័យ ({amounts.penaltyDays} ថ្ងៃ) <strong>{formatAmount(amounts.penalty)}</strong></span>
+        <span>បានលើកលែង ({amounts.waivedDays} ថ្ងៃ) <strong>{formatAmount(amounts.waivedAmount)}</strong></span>
+        <span>បានបង់រួច <strong>{formatAmount(amounts.totalPaid)}</strong></span>
+        {amounts.penaltyPaid > 0 && (
+          <span>បានបង់ពិន័យ <strong>{formatAmount(amounts.penaltyPaid)}</strong></span>
+        )}
+      </div>
+      <div className="record-total"><span>ត្រូវបង់សរុប</span><strong>{formatAmount(amounts.totalDue)}</strong></div>
+      <div className="record-total remaining-total">
+        <span>នៅសល់ត្រូវបង់</span><strong>{formatAmount(amounts.remainingDue)}</strong>
+      </div>
+      {amounts.totalPaid > 0 && (
+        <p className="payment-confirmation" role="status">
+          {amounts.remainingDue <= 0.005
+            ? `បានបង់គ្រប់ ${formatAmount(amounts.totalPaid)} សម្រាប់ខែទី ${row.month}។`
+            : `បានបង់ ${formatAmount(amounts.totalPaid)} សម្រាប់ខែទី ${row.month} នៅខ្វះ ${formatAmount(amounts.remainingDue)}។`}
+        </p>
+      )}
+    </article>
+  );
+}
+
+function ScheduleView({ contracts, contractId, onBack }) {
+  const selectedContracts = contractId ? contracts.filter((contract) => contract.id === contractId) : contracts;
+  const rows = getScheduleRows(selectedContracts);
   return (
     <section className="panel">
       <div className="page-heading">
         <p className="eyebrow">ការបង់ប្រាក់</p>
         <h1>កាលវិភាគបង់ប្រាក់</h1>
+        {contractId && (
+          <button type="button" className="text-button schedule-back-button" onClick={onBack}>
+            ត្រឡប់ទៅកិច្ចសន្យា
+          </button>
+        )}
       </div>
       {!rows.length ? <EmptyState>មិនទាន់មានកាលវិភាគបង់ប្រាក់ទេ។</EmptyState> : (
         <div className="record-list">
-          {rows.map((row) => (
-            <article key={row.rowKey} className="record-card">
-              <div className="record-topline">
-                <div>
-                  <p className="record-title">ការបង់ប្រាក់លើកទី {row.month}</p>
-                  <p className="muted">{row.contractNumber || 'កិច្ចសន្យា'}</p>
-                </div>
-                <span className={`status-pill ${/paid|complete/i.test(row.status) ? 'status-paid' : 'status-pending'}`}>
-                  {statusLabel(row.status)}
-                </span>
-              </div>
-              <div className="record-details">
-                <span>ថ្ងៃត្រូវបង់ <strong>{formatDate(row.dueDate)}</strong></span>
-                <span>ប្រាក់ដើម <strong>{formatAmount(row.principal)}</strong></span>
-                <span>ការប្រាក់ <strong>{formatAmount(row.interest)}</strong></span>
-              </div>
-              <div className="record-total"><span>សរុប</span><strong>{formatAmount(row.total)}</strong></div>
-            </article>
-          ))}
+          {rows.map((row) => <ScheduleRecord key={row.rowKey} row={row} />)}
         </div>
       )}
     </section>
@@ -232,7 +282,7 @@ function HistoryView({ events }) {
   );
 }
 
-function ContractsView({ contracts }) {
+function ContractsView({ contracts, onOpenContract }) {
   return (
     <section className="panel">
       <div className="page-heading">
@@ -242,7 +292,13 @@ function ContractsView({ contracts }) {
       {!contracts.length ? <EmptyState>មិនមានកិច្ចសន្យាទេ។</EmptyState> : (
         <div className="record-list">
           {contracts.slice().reverse().map((contract) => (
-            <article key={contract.id} className="record-card">
+            <button
+              type="button"
+              key={contract.id}
+              className="record-card contract-record-button"
+              onClick={() => onOpenContract(contract.id)}
+              aria-label={`មើលកាលវិភាគកិច្ចសន្យា ${contract.contractNumber || ''}`}
+            >
               <div className="record-topline">
                 <div>
                   <p className="record-title">{contract.contractNumber || 'Contract'}</p>
@@ -251,11 +307,14 @@ function ContractsView({ contracts }) {
                 <span className="status-pill">{statusLabel(contract.status)}</span>
               </div>
               <div className="record-details">
-                <span>Principal <strong>{formatAmount(contract.data.principal)}</strong></span>
-                <span>Term <strong>{contract.data.term || '—'}</strong></span>
-                <span>Frequency <strong>{contract.data.frequency || '—'}</strong></span>
+                <span>ប្រាក់ដែលបានស្នើ <strong>{formatAmount(contract.data.principal)}</strong></span>
+                <span>អត្រាការប្រាក់ <strong>{formatRate(contract.paymentSchedule?.interestRate ?? contract.data.interestRate)}</strong></span>
+                <span>ការប្រាក់សរុប <strong>{formatAmount((contract.paymentSchedule?.rows || []).reduce((total, row) => total + (Number(row.interest) || 0), 0))}</strong></span>
+                <span>រយៈពេល <strong>{formatTerm(contract.data.term || contract.paymentSchedule?.termMonths || contract.paymentSchedule?.termPeriods || contract.paymentSchedule?.rows?.length)}</strong></span>
+                <span>ប្រេកង់ <strong>{contract.data.frequency || '—'}</strong></span>
               </div>
-            </article>
+              <p className="contract-schedule-hint">ចុចដើម្បីមើលកាលវិភាគបង់ប្រាក់ ›</p>
+            </button>
           ))}
         </div>
       )}
@@ -314,6 +373,7 @@ function SignInScreen({ error, onInstall, installMessage, onQrDecoded }) {
 export default function App() {
   const [profile, setProfile] = useState(null);
   const [activeTab, setActiveTab] = useState('home');
+  const [selectedContractId, setSelectedContractId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -426,12 +486,23 @@ export default function App() {
     onNavigate: setActiveTab,
     onInstall: installPortal,
     installMessage,
+    onOpenContract: (contractId) => {
+      setSelectedContractId(contractId);
+      setActiveTab('schedule');
+    },
   };
   const activeView = {
     home: <HomeView {...viewProps} />,
-    schedule: <ScheduleView contracts={profile.contracts} />,
+    schedule: <ScheduleView
+      contracts={profile.contracts}
+      contractId={selectedContractId}
+      onBack={() => {
+        setSelectedContractId('');
+        setActiveTab('contracts');
+      }}
+    />,
     history: <HistoryView events={events} />,
-    contracts: <ContractsView contracts={profile.contracts} />,
+    contracts: <ContractsView contracts={profile.contracts} onOpenContract={viewProps.onOpenContract} />,
     devices: <DevicesView contracts={profile.contracts} />,
   }[activeTab];
 
@@ -456,7 +527,10 @@ export default function App() {
             type="button"
             key={tab.id}
             className={`nav-item ${activeTab === tab.id ? 'nav-item-active' : ''}`}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => {
+              setActiveTab(tab.id);
+              if (tab.id !== 'schedule') setSelectedContractId('');
+            }}
             aria-current={activeTab === tab.id ? 'page' : undefined}
           >
             <span className="nav-icon" aria-hidden="true">{tab.icon}</span>
