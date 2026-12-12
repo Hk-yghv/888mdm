@@ -15,10 +15,12 @@ The app defaults to `http://localhost:5000/api/partner-staff` for local developm
 
 Deploy this folder as its own Vercel project with the project root set to `staff_system`, build command `npm run build`, and output directory `dist`. The included Vercel rewrite supports direct navigation to report URLs.
 
-Set these production values:
+Set these values in Vercel Project Settings → Environment Variables (for Production, and Preview if you deploy preview builds):
 
 - `VITE_API_URL`: the absolute Partner_staff API base URL, for example `https://api.example.com/api/partner-staff`. Use an API hostname distinct from the app hostname so authenticated requests include the Origin header required by the backend.
 - `STAFF_SYSTEM_ORIGIN` in the backend: the exact HTTPS origin hosting this app, without a trailing slash. Keep `FRONTEND_ORIGIN` configured for the main system.
+
+Vercel does not load `.env.example` automatically. Production builds now fail with a clear message if `VITE_API_URL` is missing, rather than deploying an app that tries to call localhost.
 
 The backend allows credentialed CORS only from the configured frontend origins. Prefer serving the staff app and API on the same site (for example, sibling subdomains), while keeping their hostnames distinct. If they must be on different sites, configure `SESSION_COOKIE_SAME_SITE=None` over HTTPS; browsers may still restrict cross-site cookies.
 

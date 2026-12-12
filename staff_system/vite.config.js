@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -7,16 +8,29 @@ const appDirectory = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, appDirectory, '');
+  const apiUrl = env.VITE_API_URL || (
+    mode === 'production' ? '' : 'http://localhost:5000/api/partner-staff'
+  );
+  if (!apiUrl) {
+    throw new Error('Set VITE_API_URL to the absolute Partner_staff API URL before building for production.');
+  }
+
   return {
     root: appDirectory,
     define: {
-      'import.meta.env.VITE_API_URL': JSON.stringify(
-        env.VITE_API_URL || 'http://localhost:5000/api/partner-staff',
-      ),
+      'import.meta.env.VITE_API_URL': JSON.stringify(apiUrl),
     },
     plugins: [react(), tailwindcss()],
     resolve: {
       dedupe: ['react', 'react-dom'],
+      alias: [
+        'react-icons',
+        'react-router-dom',
+        'exceljs',
+      ].map((packageName) => ({
+        find: packageName,
+        replacement: resolve(appDirectory, 'node_modules', packageName),
+      })),
     },
     server: {
       port: 5176,
