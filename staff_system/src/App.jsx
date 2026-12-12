@@ -1,0 +1,331 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom';
+import {
+  FaBars,
+  FaChartLine,
+  FaChevronDown,
+  FaFileAlt,
+  FaSignOutAlt,
+  FaTimes,
+} from 'react-icons/fa';
+import Dashboard from '../../frontend/src/App/dashboard/Dashboard.jsx';
+import Login from '../../frontend/src/App/auth/Login.jsx';
+import LostUnlostReport from '../../frontend/src/App/Report/LostUnlostReport.jsx';
+import PaidRedeemRenewReport from '../../frontend/src/App/Report/PaidRedeemRenewReport.jsx';
+import StockPawnReport from '../../frontend/src/App/Report/StockPawnReport.jsx';
+import AccountNameContext from '../../frontend/src/utils/accountNameContext.js';
+import { PagePermissionsContext } from '../../frontend/src/utils/pageTabPermissions.js';
+import { canReadRoute } from '../../frontend/src/utils/routePermissions.js';
+import { setCurrentBrandContext } from '../../frontend/src/utils/currentBrand.js';
+import { getCurrentSession, logoutAccount } from '../../frontend/src/services/accounts.js';
+
+const PAGES = [
+  { path: '/dashboard', label: 'Dashboard', icon: FaChartLine, element: <Dashboard /> },
+  {
+    path: '/report/paid-redeem-renew/list',
+    label: 'Paid / Redeem / Renew',
+    icon: FaFileAlt,
+    element: <PaidRedeemRenewReport />,
+  },
+  {
+    path: '/report/stock-pawn/list',
+    label: 'Stock Pawn',
+    icon: FaFileAlt,
+    element: <StockPawnReport />,
+  },
+  {
+    path: '/report/lost-unlost/list',
+    label: 'Lost / Unlost',
+    icon: FaFileAlt,
+    element: <LostUnlostReport />,
+  },
+];
+
+function getId(value) {
+  return String(value?._id || value || '');
+}
+
+function getBrandSubBrands(session, brandId) {
+  return (session?.subBrands || []).filter((subBrand) => (
+    !session?.account?.isSuperAdmin || getId(subBrand?.brandId) === brandId
+  ));
+}
+
+function AppShell() {
+  const location = useLocation();
+  const [session, setSession] = useState(null);
+  const [selectedBrandId, setSelectedBrandId] = useState('');
+  const [selectedSubBrandId, setSelectedSubBrandId] = useState('');
+  const [subBrandSelectionByBrand, setSubBrandSelectionByBrand] = useState({});
+  const [loadingSession, setLoadingSession] = useState(true);
+  const [sessionError, setSessionError] = useState('');
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  const acceptSession = useCallback((sessionData) => {
+    if (!sessionData?.account?._id) {
+      setSessionError('The server returned an invalid Account session');
+      setLoadingSession(false);
+      return;
+    }
+    const brands = Array.isArray(sessionData.brands)
+      ? sessionData.brands
+      : sessionData.brand ? [sessionData.brand] : [];
+    const activeBrandId = getId(brands[0]);
+    const activeSubBrandId = getId(getBrandSubBrands(sessionData, activeBrandId)[0]);
+    setCurrentBrandContext(activeBrandId, activeSubBrandId);
+    setSession(sessionData);
+    setSelectedBrandId(activeBrandId);
+    setSelectedSubBrandId(activeSubBrandId);
+    setSubBrandSelectionByBrand({ [activeBrandId]: activeSubBrandId });
+    setSessionError('');
+    setLoadingSession(false);
+  }, []);
+
+  const loadSession = useCallback(async () => {
+    setLoadingSession(true);
+    setSessionError('');
+    try {
+      acceptSession(await getCurrentSession());
+    } catch (error) {
+      if (error.status === 401) {
+        setSession(null);
+        setSelectedBrandId('');
+        setSelectedSubBrandId('');
+        setCurrentBrandContext('', '');
+      } else {
+        setSessionError(error.message || 'Could not load the Account session');
+      }
+      setLoadingSession(false);
+    }
+  }, [acceptSession]);
+
+  useEffect(() => {
+    loadSession();
+  }, [loadSession]);
+
+  useEffect(() => {
+    const handleExpiredSession = () => {
+      setSession(null);
+      setSelectedBrandId('');
+      setSelectedSubBrandId('');
+      setCurrentBrandContext('', '');
+      setSessionError('Your session has expired. Please sign in again.');
+    };
+    window.addEventListener('account-session-expired', handleExpiredSession);
+    return () => window.removeEventListener('account-session-expired', handleExpiredSession);
+  }, []);
+
+  useEffect(() => {
+    setIsMenuOpen(false);
+  }, [location.pathname]);
+
+  const permissions = session?.account?.permissions || {};
+  const accessiblePages = useMemo(
+    () => PAGES.filter(({ path }) => canReadRoute(path, permissions)),
+    [permissions],
+  );
+  const fallbackPath = accessiblePages[0]?.path || '/dashboard';
+  const routeTarget = accessiblePages.some(({ path }) => path === location.pathname)
+    ? location.pathname
+    : fallbackPath;
+
+  const selectBrand = (brandId) => {
+    if (!session?.account?.isSuperAdmin
+      || !session.brands?.some((brand) => getId(brand) === brandId)) return;
+    const subBrandIds = getBrandSubBrands(session, brandId).map(getId);
+    const savedSubBrandId = subBrandSelectionByBrand[brandId];
+    const activeSubBrandId = savedSubBrandId === 'all' && subBrandIds.length
+      ? 'all'
+      : subBrandIds.includes(savedSubBrandId) ? savedSubBrandId : subBrandIds[0] || '';
+    setCurrentBrandContext(brandId, activeSubBrandId);
+    setSubBrandSelectionByBrand((current) => ({ ...current, [brandId]: activeSubBrandId }));
+    setSelectedBrandId(brandId);
+    setSelectedSubBrandId(activeSubBrandId);
+  };
+
+  const selectSubBrand = (subBrandId) => {
+    const subBrands = getBrandSubBrands(session, selectedBrandId);
+    if (subBrandId !== 'all' && !subBrands.some((subBrand) => getId(subBrand) === subBrandId)) return;
+    setCurrentBrandContext(selectedBrandId, subBrandId);
+    setSubBrandSelectionByBrand((current) => ({ ...current, [selectedBrandId]: subBrandId }));
+    setSelectedSubBrandId(subBrandId);
+  };
+
+  const signOut = async () => {
+    setSessionError('');
+    try {
+      await logoutAccount();
+      setSession(null);
+      setCurrentBrandContext('', '');
+      setSelectedBrandId('');
+      setSelectedSubBrandId('');
+    } catch (error) {
+      setSessionError(error.message || 'Could not sign out');
+    }
+  };
+
+  if (loadingSession) {
+    return <main className="staff-loading">Loading Account…</main>;
+  }
+  if (!session) {
+    return (
+      <>
+        {sessionError && (
+          <div className="staff-session-error" role="alert">
+            {sessionError}
+            {sessionError !== 'Your session has expired. Please sign in again.' && (
+              <button type="button" onClick={loadSession}>Retry</button>
+            )}
+          </div>
+        )}
+        <Login onAuthenticated={acceptSession} />
+      </>
+    );
+  }
+  if (!accessiblePages.length) {
+    return (
+      <main className="staff-no-access">
+        <h1>No staff pages are available</h1>
+        <p>Ask an administrator to grant access to the Dashboard or a supported report.</p>
+        <button type="button" className="staff-signout" onClick={signOut}>
+          <FaSignOutAlt aria-hidden="true" /> Sign out
+        </button>
+        {sessionError && <p role="alert">{sessionError}</p>}
+      </main>
+    );
+  }
+
+  const brands = session.brands || (session.brand ? [session.brand] : []);
+  const subBrands = getBrandSubBrands(session, selectedBrandId);
+
+  return (
+    <PagePermissionsContext.Provider value={{
+      permissions,
+      isSuperAdmin: session.account.isSuperAdmin,
+    }}>
+      <AccountNameContext.Provider value={session.account.name || ''}>
+        <div className="staff-app">
+          <header className="staff-topbar">
+            <button
+              type="button"
+              className="staff-menu-toggle"
+              aria-label={isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={isMenuOpen}
+              onClick={() => setIsMenuOpen((open) => !open)}
+            >
+              {isMenuOpen ? <FaTimes /> : <FaBars />}
+            </button>
+            <Link to={fallbackPath} className="staff-brand">
+              <span className="staff-brand-mark">MDM</span>
+              <span><strong>SYSTEM MDM</strong><small>Staff Portal</small></span>
+            </Link>
+            <div className="staff-header-controls">
+              {session.account.isSuperAdmin && brands.length > 1 && (
+                <label className="staff-select-wrap">
+                  <span className="sr-only">Brand</span>
+                  <select value={selectedBrandId} onChange={(event) => selectBrand(event.target.value)}>
+                    {brands.map((brand) => (
+                      <option key={getId(brand)} value={getId(brand)}>{brand.name}</option>
+                    ))}
+                  </select>
+                  <FaChevronDown aria-hidden="true" />
+                </label>
+              )}
+              {subBrands.length > 0 && (
+                <label className="staff-select-wrap staff-subbrand-select">
+                  <span className="sr-only">Subbrand</span>
+                  <select value={selectedSubBrandId} onChange={(event) => selectSubBrand(event.target.value)}>
+                    {subBrands.length > 1 && <option value="all">All Subbrands</option>}
+                    {subBrands.map((subBrand) => (
+                      <option key={getId(subBrand)} value={getId(subBrand)}>{subBrand.name}</option>
+                    ))}
+                  </select>
+                  <FaChevronDown aria-hidden="true" />
+                </label>
+              )}
+              <span className="staff-account-name" title={session.account.username}>
+                {session.account.name || session.account.username}
+              </span>
+              <button type="button" className="staff-signout" onClick={signOut}>
+                <FaSignOutAlt aria-hidden="true" />
+                <span>Sign out</span>
+              </button>
+            </div>
+          </header>
+
+          <div className={`staff-layout ${isMenuOpen ? 'menu-open' : ''}`}>
+            {isMenuOpen && (
+              <button
+                type="button"
+                aria-label="Close navigation menu"
+                className="staff-menu-backdrop"
+                onClick={() => setIsMenuOpen(false)}
+              />
+            )}
+            <aside className={`staff-sidebar ${isMenuOpen ? 'is-open' : ''}`}>
+              <p className="staff-nav-caption">Workspace</p>
+              {subBrands.length > 1 && (
+                <label className="staff-sidebar-filter">
+                  <span>Subbrand</span>
+                  <select value={selectedSubBrandId} onChange={(event) => selectSubBrand(event.target.value)}>
+                    <option value="all">All Subbrands</option>
+                    {subBrands.map((subBrand) => (
+                      <option key={getId(subBrand)} value={getId(subBrand)}>{subBrand.name}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <nav aria-label="Staff pages">
+                {accessiblePages.map(({ path, label, icon: Icon }) => (
+                  <Link
+                    key={path}
+                    to={path}
+                    className={`staff-nav-link ${routeTarget === path ? 'is-active' : ''}`}
+                    aria-current={routeTarget === path ? 'page' : undefined}
+                  >
+                    <Icon aria-hidden="true" />
+                    <span>{label}</span>
+                  </Link>
+                ))}
+              </nav>
+              <div className="staff-sidebar-footer">
+                <span className="staff-status-dot" />
+                <span>Read-only staff access</span>
+              </div>
+            </aside>
+
+            <main className="staff-main">
+              {sessionError && <p className="staff-inline-error" role="alert">{sessionError}</p>}
+              <div
+                key={`${session.account._id}:${selectedBrandId}:${selectedSubBrandId}`}
+                className="staff-page"
+              >
+                <Routes>
+                  {accessiblePages.map(({ path, element }) => (
+                    <Route key={path} path={path} element={element} />
+                  ))}
+                  <Route path="*" element={<Navigate to={fallbackPath} replace />} />
+                </Routes>
+              </div>
+            </main>
+          </div>
+        </div>
+      </AccountNameContext.Provider>
+    </PagePermissionsContext.Provider>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AppShell />
+    </BrowserRouter>
+  );
+}

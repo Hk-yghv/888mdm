@@ -1,0 +1,30 @@
+const STAFF_SYSTEM_PAGES = new Set([
+  '/dashboard',
+  '/report/paid-redeem-renew/list',
+  '/report/stock-pawn/list',
+  '/report/lost-unlost/list',
+]);
+
+export function requirePartnerStaffPageRead(req, res, next) {
+  const page = req.get('x-partner-staff-page');
+  if (!STAFF_SYSTEM_PAGES.has(page)) {
+    return res.status(403).json({ message: 'Select an authorized staff page' });
+  }
+
+  const permissions = req.account?.permissions || {};
+  if (req.isSuperAdmin || !Object.keys(permissions).length || permissions[page]?.read === true) {
+    return next();
+  }
+  return res.status(403).json({ message: 'Read permission is required for this staff page' });
+}
+
+export function requirePartnerStaffReadOnly(req, res, next) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  res.set('Allow', 'GET, HEAD, OPTIONS');
+  return res.status(405).json({ message: 'Partner_staff API is read-only' });
+}
+
+export function requirePartnerStaffCollectionRoot(req, res, next) {
+  if (req.path === '/') return next();
+  return res.status(404).json({ message: 'Not found' });
+}

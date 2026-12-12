@@ -112,7 +112,9 @@ test('includes the Account page permissions in its session shape', () => {
 
 test('requires the configured frontend Origin for authenticated API requests', async () => {
   const previousOrigin = process.env.FRONTEND_ORIGIN;
+  const previousStaffOrigin = process.env.STAFF_SYSTEM_ORIGIN;
   process.env.FRONTEND_ORIGIN = 'https://sys-888.houv.online';
+  process.env.STAFF_SYSTEM_ORIGIN = 'https://staff-888.houv.online';
 
   function createResponse() {
     return {
@@ -137,18 +139,57 @@ test('requires the configured frontend Origin for authenticated API requests', a
       const res = createResponse();
       await requireAccountAuth(req, res, () => assert.fail('Unexpectedly allowed an invalid Origin'));
       assert.equal(res.statusCode, 403);
+      assert.match(res.body.message, /STAFF_SYSTEM_ORIGIN/);
     }
 
-    const req = {
-      headers: {},
-      get: (name) => (name === 'origin' ? 'https://sys-888.houv.online' : undefined),
-    };
-    const res = createResponse();
-    await requireAccountAuth(req, res, () => assert.fail('Unexpectedly authenticated without a session'));
-    assert.equal(res.statusCode, 401);
+    for (const origin of ['https://sys-888.houv.online', 'https://staff-888.houv.online']) {
+      const req = {
+        headers: {},
+        get: (name) => (name === 'origin' ? origin : undefined),
+      };
+      const res = createResponse();
+      await requireAccountAuth(req, res, () => assert.fail('Unexpectedly authenticated without a session'));
+      assert.equal(res.statusCode, 401);
+    }
   } finally {
     if (previousOrigin === undefined) delete process.env.FRONTEND_ORIGIN;
     else process.env.FRONTEND_ORIGIN = previousOrigin;
+    if (previousStaffOrigin === undefined) delete process.env.STAFF_SYSTEM_ORIGIN;
+    else process.env.STAFF_SYSTEM_ORIGIN = previousStaffOrigin;
+  }
+});
+
+test('allows the local staff app Origin when no staff origin is configured', async () => {
+  const previousStaffOrigin = process.env.STAFF_SYSTEM_ORIGIN;
+  const previousNodeEnv = process.env.NODE_ENV;
+  delete process.env.STAFF_SYSTEM_ORIGIN;
+  process.env.NODE_ENV = 'development';
+
+  try {
+    for (const origin of ['http://localhost:5176', 'http://127.0.0.1:5176']) {
+      const req = {
+        headers: {},
+        get: (name) => (name === 'origin' ? origin : undefined),
+      };
+      const res = {
+        statusCode: 200,
+        json(body) {
+          this.body = body;
+          return this;
+        },
+        status(code) {
+          this.statusCode = code;
+          return this;
+        },
+      };
+      await requireAccountAuth(req, res, () => assert.fail('Unexpectedly authenticated without a session'));
+      assert.equal(res.statusCode, 401);
+    }
+  } finally {
+    if (previousStaffOrigin === undefined) delete process.env.STAFF_SYSTEM_ORIGIN;
+    else process.env.STAFF_SYSTEM_ORIGIN = previousStaffOrigin;
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
   }
 });
 

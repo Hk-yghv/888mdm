@@ -3,6 +3,7 @@ import Account from '../models/Account.js';
 import Brand from '../models/Brand.js';
 import SubBrand from '../models/SubBrand.js';
 import { runWithTenantContext } from './tenantContext.js';
+import { getAllowedFrontendOrigins } from '../utils/frontendOrigins.js';
 
 const SESSION_COOKIE = 'mdm_session';
 const SESSION_TTL_SECONDS = 12 * 60 * 60;
@@ -82,9 +83,11 @@ export function clearSessionCookie(res) {
 export async function requireAccountAuth(req, res, next) {
   try {
     const requestOrigin = req.get('origin');
-    const allowedOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
-    if (requestOrigin !== allowedOrigin) {
-      return res.status(403).json({ message: 'Requests must come from the configured frontend origin' });
+    const allowedOrigins = getAllowedFrontendOrigins();
+    if (!allowedOrigins.has(requestOrigin)) {
+      return res.status(403).json({
+        message: 'Request Origin is not allowed. Configure FRONTEND_ORIGIN or STAFF_SYSTEM_ORIGIN to match the app URL.',
+      });
     }
 
     const token = verifySessionToken(getCookie(req, SESSION_COOKIE));

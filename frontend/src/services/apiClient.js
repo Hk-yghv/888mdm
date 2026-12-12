@@ -12,6 +12,9 @@ export async function apiRequest(path, options = {}) {
     const brandId = tenantContext ? getCurrentBrandId() : '';
     if (brandId) headers['X-Brand-ID'] = brandId;
     if (subBrandId) headers['X-Subbrand-ID'] = subBrandId;
+    if (API_URL.includes('/api/partner-staff') && typeof window !== 'undefined') {
+        headers['X-Partner-Staff-Page'] = window.location.pathname;
+    }
 
     const response = await fetch(`${API_URL}${path}`, {
         ...requestOptions,
