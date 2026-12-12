@@ -7,6 +7,8 @@ import AlertDelivery from '../src/models/AlertDelivery.js';
 import Brand from '../src/models/Brand.js';
 import CalculateSchedule from '../src/models/CalculateSchedule.js';
 import Contract from '../src/models/Contract.js';
+import CustomerContractDocument from '../src/models/CustomerContractDocument.js';
+import CustomerPortalCredential from '../src/models/CustomerPortalCredential.js';
 import LostModeBotSetting from '../src/models/LostModeBotSetting.js';
 import LostModeSetting from '../src/models/LostModeSetting.js';
 import NameSetting from '../src/models/NameSetting.js';
@@ -34,7 +36,15 @@ const settingsModels = [
   SubBrand,
   TelegramBot,
 ];
-const appModels = [AlertDelivery, CalculateSchedule, Contract, TeamDayOff, TeamMember];
+const appModels = [
+  AlertDelivery,
+  CalculateSchedule,
+  Contract,
+  CustomerContractDocument,
+  CustomerPortalCredential,
+  TeamDayOff,
+  TeamMember,
+];
 
 async function createModelIndexes(models) {
   for (const model of models) {

@@ -208,7 +208,7 @@ test('filters disbursement and payment totals to an inclusive custom date range'
     assert.equal(metrics.summary.interestCollected, 10);
     assert.equal(metrics.summary.latePenaltyCollected, 5);
     assert.equal(metrics.summary.nonCompliancePenaltyCollected, 7);
-    assert.equal(metrics.summary.principalOutstanding, 225);
+    assert.equal(metrics.summary.principalOutstanding, 100);
     assert.equal(metrics.summary.interestOutstanding, 10);
     assert.equal(metrics.summary.penaltyOutstanding, 31);
     assert.equal(metrics.statusGroups.find(({ id }) => id === 'activated').count, 1);
@@ -255,12 +255,61 @@ test('sums unpaid scheduled principal across contracts and includes disbursed co
     const allTime = buildDashboardMetrics(balanceContracts, { isAll: true }, '2026-06-01');
     const filtered = buildDashboardMetrics(balanceContracts, {
         isAll: false,
-        start: '2026-02-01',
-        end: '2026-02-28',
+        start: '2026-01-01',
+        end: '2026-01-03',
     }, '2026-06-01');
 
     assert.equal(allTime.summary.principalOutstanding, 425);
     assert.equal(filtered.summary.principalOutstanding, 425);
+});
+
+test('filters outstanding principal, interest, and penalties by contract disbursement date', () => {
+    const outstandingContracts = [
+        {
+            _id: 'in-range',
+            status: 'activated',
+            paymentSchedule: {
+                finalizedAt: '2026-03-02',
+                totalPrincipal: 100,
+                rows: [{
+                    month: 1,
+                    dueDate: '2026-03-10',
+                    principal: 100,
+                    interest: 10,
+                    customerPaid: 0,
+                    penaltyDays: 0,
+                    payments: [],
+                }],
+            },
+        },
+        {
+            _id: 'outside-range',
+            status: 'activated',
+            paymentSchedule: {
+                finalizedAt: '2026-02-28',
+                totalPrincipal: 200,
+                rows: [{
+                    month: 1,
+                    dueDate: '2026-03-10',
+                    principal: 200,
+                    interest: 20,
+                    customerPaid: 0,
+                    penaltyDays: 0,
+                    payments: [],
+                }],
+            },
+        },
+    ];
+
+    const metrics = buildDashboardMetrics(outstandingContracts, {
+        isAll: false,
+        start: '2026-03-01',
+        end: '2026-03-31',
+    }, '2026-03-10');
+
+    assert.equal(metrics.summary.principalOutstanding, 100);
+    assert.equal(metrics.summary.interestOutstanding, 10);
+    assert.equal(metrics.summary.penaltyOutstanding, 0);
 });
 
 test('filters all dashboard metrics and charts across the 2000-4000 date range by year', () => {

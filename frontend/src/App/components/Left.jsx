@@ -14,6 +14,7 @@ import { canReadRoute, hasConfiguredPermissions, matchesRoute } from "../../util
 const SIDEBAR_ROUTE_GROUPS = [
     { menuRoute: Route.dashboard, paths: [Route.start, Route.dashboard] },
     { menuRoute: Route.customer, paths: [Route.customer] },
+    { menuRoute: Route.customerContract.list, paths: [Route.customerContract.list, Route.customerContract.create] },
     { menuRoute: Route.calculateSchedule, paths: [Route.calculateSchedule] },
     { menuRoute: Route.contract.applicant, paths: [Route.contract.applicant, Route.contract.applicant_create] },
     { menuRoute: Route.contract.approval, paths: [Route.contract.approval] },
@@ -242,6 +243,13 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                         </div>
                     </div>
                 </div>
+
+                <Link to={Route.customerContract.list} className={`block ${canRead(Route.customerContract.list) ? '' : 'hidden'}`}>
+                    <div className={topLevelClassName(activeRoute === Route.customerContract.list || activeRoute === Route.customerContract.create)}>
+                        <FaFileContract />
+                        <span>Customer Contract</span>
+                    </div>
+                </Link>
 
                 <Link to={Route.calculateSchedule} className={`block ${canRead(Route.calculateSchedule) ? '' : 'hidden'}`}>
                     <div className={topLevelClassName(activeRoute === Route.calculateSchedule)}>

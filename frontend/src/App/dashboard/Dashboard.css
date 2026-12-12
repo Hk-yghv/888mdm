@@ -553,6 +553,131 @@
     font-size: 11px;
 }
 
+.dashboard-transactions-card {
+    width: 100%;
+    max-width: 520px;
+    margin-top: 4px;
+    padding: 14px;
+}
+
+.dashboard-transaction-total {
+    padding: 5px 9px;
+    border: 1px solid rgba(13, 148, 136, 0.18);
+    border-radius: 999px;
+    background: rgba(240, 253, 250, 0.9);
+    color: #0f766e;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.dashboard-transactions-scroll {
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.dashboard-transaction-item {
+    padding: 9px 2px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.dashboard-transaction-item:last-child {
+    border-bottom: 0;
+}
+
+.dashboard-transaction-main {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 7px;
+}
+
+.dashboard-transaction-index {
+    flex: 0 0 auto;
+    color: #94a3b8;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.dashboard-transaction-receipt {
+    min-width: 0;
+    overflow: hidden;
+    color: #334155;
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dashboard-transaction-amount {
+    flex: 0 0 auto;
+    margin-left: auto;
+    font-size: 11px;
+}
+
+.dashboard-transaction-accounts {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 5px;
+    margin: 4px 0 0 23px;
+    overflow: hidden;
+    color: #64748b;
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dashboard-transaction-time {
+    flex: 0 0 auto;
+    margin-left: auto;
+    color: #94a3b8;
+}
+
+.dashboard-transaction-type {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 6px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    font-size: 9px;
+    font-weight: 700;
+}
+
+.dashboard-transaction-type.income,
+.dashboard-transaction-income {
+    color: #047857;
+}
+
+.dashboard-transaction-type.expense,
+.dashboard-transaction-expense {
+    color: #be123c;
+}
+
+.dashboard-transaction-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 12px;
+    margin: 4px 0 0 23px;
+    color: #64748b;
+    font-size: 10px;
+}
+
+.dashboard-transaction-meta span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dashboard-transactions-message {
+    margin: 0;
+    padding: 24px 12px;
+    color: var(--dash-sub);
+    font-size: 12px;
+    text-align: center;
+}
+
 .custom-legend {
     gap: 8px;
     flex-wrap: wrap;
@@ -740,12 +865,6 @@
     filter: drop-shadow(0 3px 6px rgba(16, 185, 129, 0.25));
 }
 
-.chart-line-animated {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-    animation: dashboard-line-draw 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
 .chart-hover-guide {
     stroke: #94a3b8;
     stroke-width: 1.25;
@@ -849,6 +968,28 @@
 }
 
 .donut-segment.is-dimmed {
+    opacity: 0.35;
+}
+
+.device-model-pie-chart {
+    width: min(50%, 190px);
+    flex: 0 0 auto;
+    overflow: visible;
+}
+
+.device-model-pie-slice {
+    cursor: pointer;
+    stroke: #fff;
+    stroke-width: 1.5;
+    transition: opacity 0.2s ease, filter 0.2s ease, stroke-width 0.2s ease;
+}
+
+.device-model-pie-slice.is-hovered {
+    stroke-width: 3;
+    filter: drop-shadow(0 0 6px rgba(15, 23, 42, 0.2));
+}
+
+.device-model-pie-slice.is-dimmed {
     opacity: 0.35;
 }
 

@@ -58,6 +58,8 @@ import PaidRedeemRenewReport from "../App/Report/PaidRedeemRenewReport.jsx";
 import LostUnlostReport from "../App/Report/LostUnlostReport.jsx";
 import KhmerCalender from "../App/calender/KhmerCalendarPage.jsx";
 import Customer from "../App/customer/Customer.jsx";
+import CustomerContract from "../App/customerContract/CustomerContract.jsx";
+import CreateCustomerContract from "../App/customerContract/CreateCustomerContract.jsx";
 import DailyEntry from "../App/dataManagement/DailyEntry.jsx";
 import ReportDaily from "../App/dataManagement/ReportDaily.jsx";
 import Transactions from "../App/accounting/Transactions.jsx";
@@ -67,6 +69,7 @@ import BusinessEntries from "../App/accounting/BusinessEntries.jsx";
 const sidebarRouteOrder = [
   json.dashboard,
   json.customer,
+  json.customerContract.list,
   json.calculateSchedule,
   json.contract.applicant,
   json.contract.approval,
@@ -277,6 +280,8 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       />
       <Route path={json.dashboard} element={<Container><Dashboard /></Container>} />
       <Route path={json.customer} element={<Container><Customer /></Container>} />
+      <Route path={json.customerContract.list} element={<Container><CustomerContract /></Container>} />
+      <Route path={json.customerContract.create} element={<Container><CreateCustomerContract /></Container>} />
       <Route path={json.contract.applicant} element={<Container><Applicant /></Container>} />
       <Route path={json.contract.applicant_create} element={<Container><CreateContract /></Container>} />
       <Route path={json.contract.approval} element={<Container><Approval /></Container>} />

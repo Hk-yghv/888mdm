@@ -88,7 +88,8 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
 };
 
 export const PAGE_ROUTE_ACTIONS = {
-    '/customer': [],
+    '/customer': ['portal_qr'],
+    '/customer-contract': ['create', 'print'],
     '/accounting/transactions': ['create', 'edit', 'delete'],
     '/accounting/items': ['create', 'edit', 'delete'],
     '/accounting/business-expense': ['create', 'edit', 'delete'],

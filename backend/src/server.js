@@ -6,6 +6,8 @@ import { initializeApp } from 'firebase/app';
 import { collection, getDocs, getFirestore } from 'firebase/firestore';
 import authRouter from './routes/auth.js';
 import contractsRouter from './routes/contracts.js';
+import customerContractDocumentsRouter from './routes/customerContractDocuments.js';
+import customerPortalRouter from './routes/customerPortal.js';
 import dailyEntriesRouter from './routes/dailyEntries.js';
 import dailyReportsRouter from './routes/dailyReports.js';
 import accountingTransactionsRouter from './routes/accountingTransactions.js';
@@ -40,10 +42,17 @@ import { createAddressSync } from './services/addressSync.js';
 
 const app = express();
 const port = Number(process.env.PORT || 5000);
+const allowedOrigins = new Set([
+  process.env.FRONTEND_ORIGIN || 'http://localhost:5173',
+  process.env.CUSTOMER_PORTAL_ORIGIN
+    || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5174'),
+].filter(Boolean));
 
 app.set('trust proxy', 'loopback');
 app.use(cors({
-  origin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173',
+  origin(origin, callback) {
+    callback(null, !origin || allowedOrigins.has(origin));
+  },
   credentials: true,
 }));
 app.use('/api/product-settings', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, productSettingsRouter);
@@ -52,6 +61,8 @@ app.use(express.json({ limit: '1mb' }));
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', authRouter);
 app.use('/api/contracts', requireAccountAuth, requireSubBrandContext, responseCache, contractsRouter);
+app.use('/api/customer-contracts', requireAccountAuth, requireSubBrandContext, customerContractDocumentsRouter);
+app.use('/api/customer-portal', customerPortalRouter);
 app.use('/api/daily-entries', requireAccountAuth, requireSubBrandContext, dailyEntriesRouter);
 app.use('/api/daily-reports', requireAccountAuth, requireSubBrandContext, dailyReportsRouter);
 app.use('/api/accounting/transactions', requireAccountAuth, requireSubBrandContext, accountingTransactionsRouter);

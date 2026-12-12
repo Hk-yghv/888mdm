@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FaEdit, FaEye, FaPlus, FaSearch, FaTrashAlt } from 'react-icons/fa';
+import { FaArrowDown, FaArrowUp, FaEdit, FaEye, FaPlus, FaSearch, FaTrashAlt } from 'react-icons/fa';
 import { MdClose } from 'react-icons/md';
 import {
     createAccountingTransaction,
@@ -468,32 +468,35 @@ export default function Transactions() {
                             <table className="min-w-full whitespace-nowrap text-left text-xs">
                                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 shadow-[0_1px_0_0_#e2e8f0]">
                                     <tr className="uppercase tracking-wide">
+                                        <th className="px-3 py-3">Type</th>
+                                        <th className="px-3 py-3">Receipt No.</th>
+                                        <th className="px-3 py-3 text-right">Amount</th>
                                         <th className="px-3 py-3">From Account</th>
                                         <th className="px-3 py-3">To Account</th>
-                                        <th className="px-3 py-3">Type</th>
+                                        <th className="px-3 py-3">Reference</th>
                                         <th className="px-3 py-3">Created Date</th>
                                         <th className="px-3 py-3">Payment Method</th>
                                         <th className="px-3 py-3">Status</th>
-                                        <th className="px-3 py-3">Receipt No.</th>
                                         <th className="px-3 py-3">Processing Date / Time</th>
-                                        <th className="px-3 py-3 text-right">Amount</th>
                                         <th className="px-3 py-3 text-center">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody ref={tableBodyRef} className="divide-y divide-slate-100 text-slate-800">
                                     {loading ? (
-                                        <tr><td colSpan={10} className="p-8 text-center text-slate-500">កំពុងផ្ទុកប្រតិបត្តិការ...</td></tr>
+                                        <tr><td colSpan={11} className="p-8 text-center text-slate-500">កំពុងផ្ទុកប្រតិបត្តិការ...</td></tr>
                                     ) : visibleEntries.length === 0 ? (
-                                        <tr><td colSpan={10} className="p-8 text-center text-slate-500">មិនមានប្រតិបត្តិការក្នុងលក្ខខណ្ឌស្វែងរកនេះទេ។</td></tr>
+                                        <tr><td colSpan={11} className="p-8 text-center text-slate-500">មិនមានប្រតិបត្តិការក្នុងលក្ខខណ្ឌស្វែងរកនេះទេ។</td></tr>
                                     ) : visibleEntries.map((entry) => (
                                         <tr key={entry._id} className="transition-colors hover:bg-blue-50/40">
-                                            <td className="max-w-40 truncate px-3 py-3 font-medium" title={entry.fromAccount || entry.customer}>{entry.fromAccount || entry.customer || '—'}</td>
-                                            <td className="max-w-40 truncate px-3 py-3" title={entry.toAccount}>{entry.toAccount || '—'}</td>
-                                            <td className="px-3 py-3">{entry.type === 'income' ? 'Income' : 'Expense'}</td>
-                                            <td className="px-3 py-3">{formatDate(String(entry.createdAt || '').slice(0, 10))}</td>
-                                            <td className="max-w-36 truncate px-3 py-3" title={entry.account}>{entry.account || '—'}</td>
                                             <td className="px-3 py-3">
-                                                <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">Recorded</span>
+                                                <span className={`inline-flex items-center gap-1.5 font-medium ${
+                                                    entry.type === 'income' ? 'text-emerald-700' : 'text-rose-700'
+                                                }`}>
+                                                    {entry.type === 'income'
+                                                        ? <FaArrowDown aria-hidden="true" />
+                                                        : <FaArrowUp aria-hidden="true" />}
+                                                    {entry.type === 'income' ? 'Income' : 'Expense'}
+                                                </span>
                                             </td>
                                             <td className="px-3 py-3">
                                                 <button
@@ -504,14 +507,22 @@ export default function Transactions() {
                                                     {entry.receiptNumber}
                                                 </button>
                                             </td>
-                                            <td className="px-3 py-3">
-                                                <span className="block">{formatDate(entry.date)}</span>
-                                                <span className="mt-1 block text-[10px] text-slate-500">{entry.time || getTimeFromCreatedAt(entry.createdAt) || '—'}</span>
-                                            </td>
                                             <td className={`px-3 py-3 text-right font-semibold ${
                                                 entry.type === 'income' ? 'text-emerald-700' : 'text-rose-700'
                                             }`}>
                                                 {entry.type === 'income' ? '+' : '−'}{formatMoney(entry.amount, entry.currency || 'USD')}
+                                            </td>
+                                            <td className="max-w-40 truncate px-3 py-3 font-medium" title={entry.fromAccount || entry.customer}>{entry.fromAccount || entry.customer || '—'}</td>
+                                            <td className="max-w-40 truncate px-3 py-3" title={entry.toAccount}>{entry.toAccount || '—'}</td>
+                                            <td className="max-w-40 truncate px-3 py-3" title={entry.reference || ''}>{entry.reference || '—'}</td>
+                                            <td className="px-3 py-3">{formatDate(String(entry.createdAt || '').slice(0, 10))}</td>
+                                            <td className="max-w-36 truncate px-3 py-3" title={entry.account}>{entry.account || '—'}</td>
+                                            <td className="px-3 py-3">
+                                                <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">Recorded</span>
+                                            </td>
+                                            <td className="px-3 py-3">
+                                                <span className="block">{formatDate(entry.date)}</span>
+                                                <span className="mt-1 block text-[10px] text-slate-500">{entry.time || getTimeFromCreatedAt(entry.createdAt) || '—'}</span>
                                             </td>
                                             <td className="px-3 py-3">
                                                 <div className="flex justify-center gap-1">

@@ -4,13 +4,14 @@ export async function listAccountingTransactions({
   fromDate = '',
   toDate = '',
   type = '',
+  signal,
 } = {}) {
   const params = new URLSearchParams();
   if (fromDate) params.set('fromDate', fromDate);
   if (toDate) params.set('toDate', toDate);
   if (type) params.set('type', type);
   const suffix = params.toString() ? `?${params}` : '';
-  const payload = await apiRequest(`/accounting/transactions${suffix}`);
+  const payload = await apiRequest(`/accounting/transactions${suffix}`, { signal });
   if (!Array.isArray(payload.entries)) {
     throw new Error('The server returned an invalid Accounting Transactions list');
   }

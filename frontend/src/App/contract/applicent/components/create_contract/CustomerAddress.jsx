@@ -35,7 +35,7 @@ const ADDRESS_LEVELS = [
     { level: 'village', suffix: 'Village', label: 'ភូមិ', placeholder: 'ជ្រើសរើស ភូមិ' },
 ];
 
-const AddressLocationFields = ({ prefix, formData, updateFormData }) => {
+const AddressLocationFields = ({ prefix, formData, updateFormData, requiredLevelCount = 3 }) => {
     const [locationIndex, setLocationIndex] = useState(null);
     const [loadError, setLoadError] = useState('');
 
@@ -120,7 +120,7 @@ const AddressLocationFields = ({ prefix, formData, updateFormData }) => {
             <div key={fieldName}>
                 <label className={labelClass}>
                     {label}
-                    {index < 3 && <span className="text-red-500"> *</span>}
+                    {index < requiredLevelCount && <span className="text-red-500"> *</span>}
                 </label>
                 {loadError ? (
                     <ClearableInput
@@ -151,6 +151,46 @@ const AddressLocationFields = ({ prefix, formData, updateFormData }) => {
     });
 };
 
+export const CurrentAddressFields = ({ formData, updateFormData, requireVillage = false }) => (
+    <div>
+        <div className="flex items-center gap-2 mb-4 pb-2 border-b border-gray-100">
+            <FaMapMarkerAlt className="text-blue-600 text-sm" />
+            <h2 className="text-sm font-bold text-gray-800 uppercase tracking-wider">
+                Current Address
+            </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <AddressLocationFields
+                prefix="current"
+                formData={formData}
+                updateFormData={updateFormData}
+                requiredLevelCount={requireVillage ? 4 : 3}
+            />
+            <div>
+                <label className={labelClass}>ផ្លូវ</label>
+                <ClearableInput
+                    type="text"
+                    value={formData.currentStreet}
+                    onChange={(value) => updateFormData({ currentStreet: value })}
+                    placeholder="បញ្ចូល លេខផ្លូវ ឬ ឈ្មោះផ្លូវ"
+                    clearLabel="ផ្លូវ"
+                />
+            </div>
+            <div>
+                <label className={labelClass}>ផ្ទះ</label>
+                <ClearableInput
+                    type="text"
+                    value={formData.currentHouse}
+                    onChange={(value) => updateFormData({ currentHouse: value })}
+                    placeholder="បញ្ចូល លេខផ្ទះ"
+                    clearLabel="ផ្ទះ"
+                />
+            </div>
+        </div>
+    </div>
+);
+
 const CustomerAddress = ({ formData, updateFormData }) => {
     const handleCopyCurrentToBirth = () => {
         updateFormData({
@@ -165,42 +205,7 @@ const CustomerAddress = ({ formData, updateFormData }) => {
 
     return (
         <div className="space-y-8 animate-in fade-in duration-150">
-            <div>
-                <div className="flex items-center gap-2 mb-4 pb-2 border-b border-gray-100">
-                    <FaMapMarkerAlt className="text-blue-600 text-sm" />
-                    <h2 className="text-sm font-bold text-gray-800 uppercase tracking-wider">
-                        Current Address
-                    </h2>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <AddressLocationFields
-                        prefix="current"
-                        formData={formData}
-                        updateFormData={updateFormData}
-                    />
-                    <div>
-                        <label className={labelClass}>ផ្លូវ</label>
-                        <ClearableInput
-                            type="text"
-                            value={formData.currentStreet}
-                            onChange={(value) => updateFormData({ currentStreet: value })}
-                            placeholder="បញ្ចូល លេខផ្លូវ ឬ ឈ្មោះផ្លូវ"
-                            clearLabel="ផ្លូវ"
-                        />
-                    </div>
-                    <div>
-                        <label className={labelClass}>ផ្ទះ</label>
-                        <ClearableInput
-                            type="text"
-                            value={formData.currentHouse}
-                            onChange={(value) => updateFormData({ currentHouse: value })}
-                            placeholder="បញ្ចូល លេខផ្ទះ"
-                            clearLabel="ផ្ទះ"
-                        />
-                    </div>
-                </div>
-            </div>
+            <CurrentAddressFields formData={formData} updateFormData={updateFormData} />
 
             <div className="border-t border-gray-200 my-6"></div>
 

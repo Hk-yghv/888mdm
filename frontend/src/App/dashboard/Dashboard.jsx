@@ -9,6 +9,7 @@ import {
     FaHandHoldingUsd,
     FaMobileAlt,
     FaRedoAlt,
+    FaReceipt,
     FaSyncAlt,
     FaUsers,
     FaWallet,
@@ -16,6 +17,7 @@ import {
 import DateFilterDropdown from '../components/DateFilterDropdown';
 import CustomSelect from '../contract/applicent/components/create_contract/CustomSelect';
 import { getDashboardContracts } from '../../services/dashboard';
+import { listAccountingTransactions } from '../../services/accountingTransactions';
 import {
     buildContractBarSeries,
     buildDashboardMetrics,
@@ -134,6 +136,74 @@ function MetricCard({ card, value, index, loading }) {
     );
 }
 
+function formatTransactionMoney(value, currency = 'USD') {
+    const amount = Number(value || 0);
+    if (currency === 'KHR') {
+        return `៛${amount.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+    }
+    return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function DashboardTransactionsList({ entries, loading, error, filterLabel }) {
+    return (
+        <section className="chart-card dashboard-transactions-card dashboard-enter">
+            <ChartHeading
+                icon={FaReceipt}
+                title="# Transactions"
+                subtitle={filterLabel}
+                iconClass="green-icon"
+                rightSlot={!loading && !error
+                    ? <span className="dashboard-transaction-total">{formatCount(entries.length)} total</span>
+                    : null}
+            />
+            {error ? (
+                <p role="alert" className="dashboard-alert">
+                    មិនអាចទាញយក Transactions បាន៖ {error}
+                </p>
+            ) : loading ? (
+                <p role="status" className="dashboard-transactions-message">កំពុងផ្ទុក Transactions...</p>
+            ) : entries.length === 0 ? (
+                <p className="dashboard-transactions-message">មិនមាន Transactions ក្នុងលក្ខខណ្ឌស្វែងរកនេះទេ។</p>
+            ) : (
+                <div className="dashboard-transactions-scroll">
+                    {entries.map((entry, index) => (
+                        <article className="dashboard-transaction-item" key={entry._id || entry.receiptNumber}>
+                            <div className="dashboard-transaction-main">
+                                <span className="dashboard-transaction-index">#{index + 1}</span>
+                                <strong className="dashboard-transaction-receipt">{entry.receiptNumber || '—'}</strong>
+                                <span className={`dashboard-transaction-type ${
+                                    entry.type === 'income' ? 'income' : 'expense'
+                                }`}>
+                                    {entry.type === 'income'
+                                        ? <FaArrowDown aria-hidden="true" />
+                                        : <FaArrowUp aria-hidden="true" />}
+                                    {entry.type === 'income' ? 'Income' : 'Expense'}
+                                </span>
+                                <strong className={`dashboard-transaction-amount ${
+                                    entry.type === 'income' ? 'dashboard-transaction-income' : 'dashboard-transaction-expense'
+                                }`}>
+                                    {entry.type === 'income' ? '+' : '−'}
+                                    {formatTransactionMoney(entry.amount, entry.currency || 'USD')}
+                                </strong>
+                            </div>
+                            <p className="dashboard-transaction-accounts">
+                                {entry.fromAccount || entry.customer || '—'} <span aria-hidden="true">→</span> {entry.toAccount || '—'}
+                                <span className="dashboard-transaction-time">{entry.time || '—'}</span>
+                            </p>
+                            {(entry.description || entry.reference) && (
+                                <div className="dashboard-transaction-meta">
+                                    {entry.description && <span title={entry.description}>Description: {entry.description}</span>}
+                                    {entry.reference && <span title={entry.reference}>Reference: {entry.reference}</span>}
+                                </div>
+                            )}
+                        </article>
+                    ))}
+                </div>
+            )}
+        </section>
+    );
+}
+
 function ChartHeading({ icon: Icon, title, subtitle, iconClass = 'green-icon', rightSlot = null }) {
     return (
         <div className="c-head-row">
@@ -203,7 +273,7 @@ function formatChartDate(value, granularity) {
     return value.slice(5);
 }
 
-const MONEY_FLOW_BOUNDS = { left: 54, top: 18, width: 716, height: 164 };
+const MONEY_FLOW_BOUNDS = { left: 54, top: 18, width: 728, height: 164 };
 
 function MoneyFlowChart({
     points,
@@ -305,6 +375,7 @@ function MoneyFlowChart({
                         <svg
                             key={animationKey}
                             viewBox="0 0 800 220"
+                            preserveAspectRatio="none"
                             role="img"
                             aria-label="Money out and money in over time"
                             onMouseMove={handleMouseMove}
@@ -327,7 +398,7 @@ function MoneyFlowChart({
                                 const value = maxValue * (1 - step / 3);
                                 return (
                                     <g key={step}>
-                                        <line x1={bounds.left} x2="782" y1={y} y2={y} className="chart-grid-line" />
+                                        <line x1={bounds.left} x2="790" y1={y} y2={y} className="chart-grid-line" />
                                         <text x="46" y={y + 4} textAnchor="end" className="chart-axis-label">{compactMoney(value)}</text>
                                     </g>
                                 );
@@ -371,13 +442,11 @@ function MoneyFlowChart({
                                 <>
                                     <path
                                         d={buildSmoothPath(disbursedCoords)}
-                                        pathLength="1"
-                                        className="chart-line chart-line-out chart-line-animated"
+                                        className="chart-line chart-line-out"
                                     />
                                     <path
                                         d={buildSmoothPath(collectedCoords)}
-                                        pathLength="1"
-                                        className="chart-line chart-line-in chart-line-animated"
+                                        className="chart-line chart-line-in"
                                     />
                                 </>
                             )}
@@ -551,22 +620,32 @@ function StatusDonut({ groups }) {
     );
 }
 
-function DeviceModelDonut({ groups, statusFilter, onStatusFilterChange }) {
+function buildPieSlicePath(cx, cy, radius, startAngle, endAngle) {
+    const pointAt = (angle) => {
+        const radians = (angle * Math.PI) / 180;
+        return {
+            x: cx + radius * Math.cos(radians),
+            y: cy + radius * Math.sin(radians),
+        };
+    };
+    const span = endAngle - startAngle;
+    const start = pointAt(startAngle);
+    const end = pointAt(endAngle);
+    if (span >= 359.999) {
+        const middle = pointAt(startAngle + 180);
+        return `M ${cx} ${cy} L ${start.x} ${start.y} A ${radius} ${radius} 0 1 1 ${middle.x} ${middle.y} A ${radius} ${radius} 0 1 1 ${end.x} ${end.y} Z`;
+    }
+    return `M ${cx} ${cy} L ${start.x} ${start.y} A ${radius} ${radius} 0 ${span > 180 ? 1 : 0} 1 ${end.x} ${end.y} Z`;
+}
+
+function DeviceModelPie({ groups, statusFilter, onStatusFilterChange }) {
     const total = groups.reduce((sum, group) => sum + group.count, 0);
-    const radius = 62;
-    const circumference = 2 * Math.PI * radius;
     const [hoveredId, setHoveredId] = useState(null);
-    let offset = 0;
+    let startAngle = -90;
 
     useEffect(() => {
         setHoveredId(null);
     }, [groups]);
-
-    const hoveredGroup = groups.find((group) => group.id === hoveredId) || null;
-    const centerValue = hoveredGroup ? hoveredGroup.count : total;
-    const centerLabel = hoveredGroup
-        ? `${hoveredGroup.label} · ${hoveredGroup.percent.toFixed(0)}%`
-        : 'Phone Models';
 
     return (
         <section className="chart-card dashboard-panel dashboard-enter" style={{ animationDelay: '360ms' }}>
@@ -589,33 +668,27 @@ function DeviceModelDonut({ groups, statusFilter, onStatusFilterChange }) {
                 )}
             />
             <div className="donut-layout">
-                <svg className="donut-chart" viewBox="0 0 180 180" role="img" aria-label="Phone models by contract count">
-                    <circle cx="90" cy="90" r={radius} className="donut-track" />
+                <svg className="device-model-pie-chart" viewBox="0 0 180 180" role="img" aria-label="Phone models by contract count">
                     {groups.filter(({ count }) => count > 0).map((group) => {
-                        const length = total > 0 ? (group.count / total) * circumference : 0;
+                        const span = total > 0 ? (group.count / total) * 360 : 0;
+                        const endAngle = startAngle + span;
                         const isHovered = hoveredId === group.id;
                         const isDimmed = hoveredId !== null && !isHovered;
                         const segment = (
-                            <circle
+                            <path
                                 key={group.id}
-                                cx="90"
-                                cy="90"
-                                r={radius}
-                                className={`donut-segment ${isHovered ? 'is-hovered' : ''} ${isDimmed ? 'is-dimmed' : ''}`}
-                                stroke={group.color}
-                                strokeDasharray={`${length} ${circumference - length}`}
-                                strokeDashoffset={-offset}
+                                d={buildPieSlicePath(90, 90, 78, startAngle, endAngle)}
+                                className={`device-model-pie-slice ${isHovered ? 'is-hovered' : ''} ${isDimmed ? 'is-dimmed' : ''}`}
+                                fill={group.color}
                                 onMouseEnter={() => setHoveredId(group.id)}
                                 onMouseLeave={() => setHoveredId(null)}
                             >
-                                <title>{`${group.label}: ${formatCount(group.count)}`}</title>
-                            </circle>
+                                <title>{`${group.label}: ${formatCount(group.count)} (${Math.round((group.count / total) * 100)}%)`}</title>
+                            </path>
                         );
-                        offset += length;
+                        startAngle = endAngle;
                         return segment;
                     })}
-                    <text x="90" y="84" textAnchor="middle" className="donut-total">{formatCount(centerValue)}</text>
-                    <text x="90" y="104" textAnchor="middle" className="donut-caption">{centerLabel}</text>
                 </svg>
                 {groups.length > 0 ? (
                     <div className="chart-legend-list model-legend-list">
@@ -928,6 +1001,9 @@ function Dashboard() {
     const [contracts, setContracts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [dashboardTransactions, setDashboardTransactions] = useState([]);
+    const [dashboardTransactionsLoading, setDashboardTransactionsLoading] = useState(true);
+    const [dashboardTransactionsError, setDashboardTransactionsError] = useState('');
     const [refreshVersion, setRefreshVersion] = useState(0);
     const [range, setRange] = useState({ isAll: true });
     const [barGranularity, setBarGranularity] = useState('auto');
@@ -968,6 +1044,33 @@ function Dashboard() {
             controller.abort();
         };
     }, [refreshVersion]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        let isCurrent = true;
+        setDashboardTransactionsLoading(true);
+        setDashboardTransactionsError('');
+        listAccountingTransactions({
+            ...(range.isAll ? {} : { fromDate: range.start, toDate: range.end }),
+            signal: controller.signal,
+        })
+            .then((entries) => {
+                if (isCurrent) setDashboardTransactions(entries);
+            })
+            .catch((requestError) => {
+                if (isCurrent && !controller.signal.aborted) {
+                    setDashboardTransactions([]);
+                    setDashboardTransactionsError(requestError.message || 'Could not load transactions');
+                }
+            })
+            .finally(() => {
+                if (isCurrent) setDashboardTransactionsLoading(false);
+            });
+        return () => {
+            isCurrent = false;
+            controller.abort();
+        };
+    }, [refreshVersion, range]);
 
     const metrics = useMemo(
         () => buildDashboardMetrics(contracts, range, today, moneyFlowGranularity),
@@ -1123,7 +1226,7 @@ function Dashboard() {
 
                 <div className="dashboard-bottom-grid">
                     <DeviceGauge groups={metrics.deviceGroups} />
-                    <DeviceModelDonut
+                    <DeviceModelPie
                         groups={deviceModelGroups}
                         statusFilter={deviceModelStatusFilter}
                         onStatusFilterChange={setDeviceModelStatusFilter}
@@ -1178,6 +1281,15 @@ function Dashboard() {
                         <p className="dashboard-note">Outstanding និង Lost Mode គិតតាមស្ថានភាពបច្ចុប្បន្ន។</p>
                     </aside>
                 </div>
+
+                <DashboardTransactionsList
+                    entries={dashboardTransactions}
+                    loading={dashboardTransactionsLoading}
+                    error={dashboardTransactionsError}
+                    filterLabel={range.isAll
+                        ? 'All transactions · All time'
+                        : `Transactions · ${range.start} — ${range.end}`}
+                />
             </div>
         </main>
     );

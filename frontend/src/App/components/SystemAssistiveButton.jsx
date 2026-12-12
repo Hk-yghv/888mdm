@@ -246,10 +246,11 @@ export default function SystemAssistiveButton({
                 onPointerMove={handlePointerMove}
                 onPointerUp={finishDragging}
                 onPointerCancel={finishDragging}
-                className="flex h-11 w-11 touch-none cursor-grab items-center justify-center rounded-full border border-white/70 bg-slate-700/35 shadow-[0_6px_18px_rgba(15,23,42,0.25)] backdrop-blur-xl transition hover:bg-slate-700/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white active:cursor-grabbing active:scale-95"
+                className="group flex h-11 w-11 touch-none cursor-grab items-center justify-center rounded-full border border-slate-500/25 bg-white/20 text-slate-600/60 shadow-[0_2px_8px_rgba(15,23,42,0.08)] backdrop-blur-[1px] transition hover:border-white/80 hover:bg-slate-700/65 hover:text-white hover:shadow-[0_8px_24px_rgba(15,23,42,0.32)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white active:cursor-grabbing active:scale-95"
+                style={{ backdropFilter: 'blur(1px)', WebkitBackdropFilter: 'blur(1px)' }}
             >
-                <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white/90 shadow-[0_0_8px_rgba(255,255,255,0.55)]">
-                    <span className="h-2.5 w-2.5 rounded-full bg-white/95 shadow-sm" />
+                <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-slate-600/40 shadow-[0_0_4px_rgba(15,23,42,0.08)] transition group-hover:border-white/95 group-hover:shadow-[0_0_8px_rgba(255,255,255,0.55)]">
+                    <span className="h-2.5 w-2.5 rounded-full bg-slate-600/50 shadow-sm transition group-hover:bg-white" />
                 </span>
             </button>
 

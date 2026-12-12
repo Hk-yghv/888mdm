@@ -3,6 +3,10 @@
     "profile": "/profile",
     "dashboard": "/dashboard",
     "customer": "/customer",
+    "customerContract": {
+        "list": "/customer-contract",
+        "create": "/customer-contract/create"
+    },
     "contract": {
         "applicant": "/contract/applicant/applicant_list",
         "applicant_create": "/contract/applicant/applicant_create",

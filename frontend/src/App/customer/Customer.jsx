@@ -3,7 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import { getCustomerDetails } from '../../services/contracts';
 import formatDateTime from '../contract/utils/formatDateTime';
 import { normalizeRelativePhones } from '../../utils/relativePhones';
-import CustomerIdLink from './CustomerIdLink';
+import Route from '../../routes/Routes.json';
+import { usePageActionPermissions } from '../../utils/pageTabPermissions';
+import CustomerPortalQrModal from './CustomerPortalQrModal';
 
 const TABS = [
     { id: 'personal', label: 'Customer Info' },
@@ -215,6 +217,7 @@ function PaymentHistory({ contracts }) {
 }
 
 export default function Customer() {
+    const canPerform = usePageActionPermissions(Route.customer);
     const [searchParams] = useSearchParams();
     const customerId = (searchParams.get('customerId') || '').trim();
     const [customer, setCustomer] = useState(null);
@@ -222,6 +225,7 @@ export default function Customer() {
     const [error, setError] = useState('');
     const [activeTab, setActiveTab] = useState('personal');
     const [selectedContractId, setSelectedContractId] = useState('');
+    const [isQrModalOpen, setIsQrModalOpen] = useState(false);
 
     useEffect(() => {
         if (!customerId) {
@@ -292,7 +296,18 @@ export default function Customer() {
                         </div>
                         <div className="rounded-lg bg-white/10 px-4 py-3">
                             <p className="mb-1 text-xs uppercase tracking-wide text-violet-200">Customer ID</p>
-                            <CustomerIdLink customerId={customerId} className="text-white hover:text-violet-200 focus-visible:outline-white" />
+                            {canPerform('portal_qr') ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setIsQrModalOpen(true)}
+                                    className="font-semibold text-white underline decoration-1 underline-offset-2 hover:text-violet-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                                    aria-label={`Show or manage portal QR for Customer ${customerId}`}
+                                >
+                                    {customerId}
+                                </button>
+                            ) : (
+                                <span className="font-semibold text-white">{customerId}</span>
+                            )}
                         </div>
                     </section>
 
@@ -538,6 +553,9 @@ export default function Customer() {
                     </section>
                 </div>
             ) : null}
+            {isQrModalOpen && canPerform('portal_qr') && (
+                <CustomerPortalQrModal customerId={customerId} onClose={() => setIsQrModalOpen(false)} />
+            )}
         </main>
     );
 }

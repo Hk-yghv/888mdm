@@ -198,6 +198,7 @@ export function buildDashboardMetrics(
         const scheduleRows = Array.isArray(contract.paymentSchedule.rows)
             ? contract.paymentSchedule.rows
             : [];
+        const includeOutstandingForRange = isDateInRange(getDisbursementDate(contract), range);
         const dailyPenalty = amount(contract.dailyPenaltyAmount ?? 1);
         const allPayments = scheduleRows.flatMap((row, rowIndex) => (
             (Array.isArray(row.payments) ? row.payments : [])
@@ -254,11 +255,13 @@ export function buildDashboardMetrics(
             );
             const penaltyDue = penaltyDays * dailyPenalty;
             const penaltyOutstanding = Math.max(0, penaltyDue - paidLatePenalty);
-            dueRows.push({
-                principalOutstanding: principal * (1 - paidRatio),
-                interestOutstanding: interest * (1 - paidRatio),
-                penaltyOutstanding,
-            });
+            if (includeOutstandingForRange) {
+                dueRows.push({
+                    principalOutstanding: principal * (1 - paidRatio),
+                    interestOutstanding: interest * (1 - paidRatio),
+                    penaltyOutstanding,
+                });
+            }
 
             const payments = (Array.isArray(row.payments) ? row.payments : [])
                 .filter(isConfirmedPayment);
@@ -308,7 +311,7 @@ export function buildDashboardMetrics(
             0,
             getDisbursementAmount(contract) - scheduledPrincipal,
         );
-        if (unallocatedPrincipal > 0) {
+        if (unallocatedPrincipal > 0 && includeOutstandingForRange) {
             dueRows.push({
                 principalOutstanding: unallocatedPrincipal,
                 interestOutstanding: 0,
@@ -318,7 +321,10 @@ export function buildDashboardMetrics(
     });
 
     allDisbursedPool
-        .filter((contract) => !contract.paymentSchedule?.finalizedAt)
+        .filter((contract) => (
+            !contract.paymentSchedule?.finalizedAt
+            && isDateInRange(getDisbursementDate(contract), range)
+        ))
         .forEach((contract) => {
             dueRows.push({
                 principalOutstanding: getDisbursementAmount(contract),

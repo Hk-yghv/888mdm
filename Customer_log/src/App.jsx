@@ -1,0 +1,469 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import QrSignIn from './QrSignIn';
+import { getCustomerPortalToken } from './qrToken';
+import {
+  getCustomerPortalProfile,
+  signInWithQr,
+  signOutCustomerPortal,
+} from './api';
+
+const TABS = [
+  { id: 'home', icon: '⌂', label: 'ទំព័រដើម' },
+  { id: 'schedule', icon: '▦', label: 'កាលវិភាគ' },
+  { id: 'history', icon: '↻', label: 'ប្រវត្តិ' },
+  { id: 'contracts', icon: '▤', label: 'កិច្ចសន្យា' },
+  { id: 'devices', icon: '▣', label: 'ឧបករណ៍' },
+];
+
+function formatAmount(value) {
+  const amount = Number(value);
+  return Number.isFinite(amount)
+    ? `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : '—';
+}
+
+function formatDate(value) {
+  if (!value) return '—';
+  const raw = String(typeof value === 'object' && value.date ? value.date : value);
+  const dayFirst = raw.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+  if (dayFirst) return `${dayFirst[1]}/${dayFirst[2]}/${dayFirst[3]}`;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? raw : date.toLocaleDateString();
+}
+
+function dateSortValue(value) {
+  const raw = String(typeof value === 'object' && value.date ? value.date : value || '');
+  const dayFirst = raw.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+  const sortable = dayFirst ? `${dayFirst[3]}-${dayFirst[2]}-${dayFirst[1]}` : raw;
+  const parsed = new Date(sortable).getTime();
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function statusLabel(value) {
+  return String(value || 'Unknown').replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function getScheduleRows(contracts) {
+  return contracts.flatMap((contract) => (contract.paymentSchedule?.rows || []).map((row, index) => ({
+    ...row,
+    contractId: contract.id,
+    contractNumber: contract.contractNumber,
+    rowKey: `${contract.id}-${row.month || index + 1}`,
+  })));
+}
+
+function getPaymentEvents(contracts) {
+  const events = [];
+  contracts.forEach((contract) => {
+    if (contract.disbursement) {
+      events.push({
+        id: `${contract.id}-disbursement`,
+        date: contract.disbursement.date,
+        time: contract.disbursement.time,
+        title: 'Loan disbursed',
+        amount: contract.disbursement.amount,
+        reference: contract.disbursement.receipt,
+        contractNumber: contract.contractNumber,
+      });
+    }
+    (contract.paymentSchedule?.rows || []).forEach((row, index) => {
+      if (row.payments?.length) {
+        row.payments.forEach((payment, paymentIndex) => {
+          events.push({
+            id: `${contract.id}-${row.month || index + 1}-${paymentIndex}`,
+            date: payment.date,
+            time: payment.time,
+            title: payment.type || 'Payment',
+            amount: payment.amount,
+            status: payment.status,
+            reference: payment.receipt,
+            contractNumber: contract.contractNumber,
+          });
+        });
+      } else if (row.paidDate) {
+        events.push({
+          id: `${contract.id}-${row.month || index + 1}-paid`,
+          date: row.paidDate,
+          title: `Installment ${row.month || index + 1}`,
+          amount: row.total,
+          status: 'Paid',
+          contractNumber: contract.contractNumber,
+        });
+      }
+    });
+  });
+  return events.sort((left, right) => dateSortValue(right.date) - dateSortValue(left.date));
+}
+
+function EmptyState({ children }) {
+  return <div className="empty-state">{children}</div>;
+}
+
+function SummaryCard({ label, value, note }) {
+  return (
+    <article className="summary-card">
+      <p className="summary-label">{label}</p>
+      <p className="summary-value">{value}</p>
+      {note && <p className="summary-note">{note}</p>}
+    </article>
+  );
+}
+
+function HomeView({ customer, contracts, rows, events, onNavigate, onInstall, installMessage }) {
+  const nextPayment = rows.find((row) => !/paid|complete/i.test(row.status || ''));
+  const activeContracts = contracts.filter((contract) => /activated|pending/i.test(contract.status));
+
+  return (
+    <>
+      <section className="welcome-card">
+        <p className="eyebrow">CUSTOMER PORTAL</p>
+        <h1>សួស្តី{customer.nameKh ? ` ${customer.nameKh}` : ''}</h1>
+        {customer.nameEn && <p className="welcome-name">{customer.nameEn}</p>}
+        <p className="welcome-id">Customer ID · {customer.customerId}</p>
+      </section>
+
+      <section className="summary-grid" aria-label="Account overview">
+        <SummaryCard label="កិច្ចសន្យា" value={contracts.length} note={`${activeContracts.length} កំពុងដំណើរការ`} />
+        <SummaryCard label="ប្រវត្តិបង់ប្រាក់" value={events.length} note="រួមទាំងកិច្ចសន្យាទាំងអស់" />
+      </section>
+
+      <section className="panel next-payment">
+        <div className="panel-heading">
+          <div>
+            <p className="eyebrow">បង់ប្រាក់បន្ទាប់</p>
+            <h2>កាលវិភាគបង់ប្រាក់</h2>
+          </div>
+          <button type="button" className="text-button" onClick={() => onNavigate('schedule')}>មើលទាំងអស់</button>
+        </div>
+        {nextPayment ? (
+          <div className="payment-highlight">
+            <div>
+              <p className="muted">{nextPayment.contractNumber || 'កិច្ចសន្យា'} · លើកទី {nextPayment.month}</p>
+              <p className="large-date">{formatDate(nextPayment.dueDate)}</p>
+            </div>
+            <strong>{formatAmount(nextPayment.total)}</strong>
+          </div>
+        ) : (
+          <EmptyState>មិនមានកាលវិភាគបង់ប្រាក់បន្ទាប់ទេ។</EmptyState>
+        )}
+      </section>
+
+      <section className="quick-links" aria-label="Customer information">
+        {TABS.slice(1).map((tab) => (
+          <button type="button" key={tab.id} className="quick-link" onClick={() => onNavigate(tab.id)}>
+            <span className="quick-icon" aria-hidden="true">{tab.icon}</span>
+            <span>{tab.label}</span>
+            <span className="quick-arrow" aria-hidden="true">›</span>
+          </button>
+        ))}
+      </section>
+      <div className="install-area">
+        <button type="button" className="install-button" onClick={onInstall}>បន្ថែមទៅអេក្រង់ដើម</button>
+        {installMessage && <p className="install-message" role="status">{installMessage}</p>}
+      </div>
+    </>
+  );
+}
+
+function ScheduleView({ contracts }) {
+  const rows = getScheduleRows(contracts);
+  return (
+    <section className="panel">
+      <div className="page-heading">
+        <p className="eyebrow">ការបង់ប្រាក់</p>
+        <h1>កាលវិភាគបង់ប្រាក់</h1>
+      </div>
+      {!rows.length ? <EmptyState>មិនទាន់មានកាលវិភាគបង់ប្រាក់ទេ។</EmptyState> : (
+        <div className="record-list">
+          {rows.map((row) => (
+            <article key={row.rowKey} className="record-card">
+              <div className="record-topline">
+                <div>
+                  <p className="record-title">ការបង់ប្រាក់លើកទី {row.month}</p>
+                  <p className="muted">{row.contractNumber || 'កិច្ចសន្យា'}</p>
+                </div>
+                <span className={`status-pill ${/paid|complete/i.test(row.status) ? 'status-paid' : 'status-pending'}`}>
+                  {statusLabel(row.status)}
+                </span>
+              </div>
+              <div className="record-details">
+                <span>ថ្ងៃត្រូវបង់ <strong>{formatDate(row.dueDate)}</strong></span>
+                <span>ប្រាក់ដើម <strong>{formatAmount(row.principal)}</strong></span>
+                <span>ការប្រាក់ <strong>{formatAmount(row.interest)}</strong></span>
+              </div>
+              <div className="record-total"><span>សរុប</span><strong>{formatAmount(row.total)}</strong></div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function HistoryView({ events }) {
+  return (
+    <section className="panel">
+      <div className="page-heading">
+        <p className="eyebrow">គណនីរបស់អ្នក</p>
+        <h1>ប្រវត្តិបង់ប្រាក់</h1>
+      </div>
+      {!events.length ? <EmptyState>មិនមានប្រវត្តិបង់ប្រាក់ទេ។</EmptyState> : (
+        <div className="record-list">
+          {events.map((event) => (
+            <article key={event.id} className="record-card">
+              <div className="record-topline">
+                <div>
+                  <p className="record-title">{event.title}</p>
+                  <p className="muted">{event.contractNumber || 'កិច្ចសន្យា'}</p>
+                </div>
+                <strong className="history-amount">{formatAmount(event.amount)}</strong>
+              </div>
+              <div className="record-details">
+                <span>កាលបរិច្ឆេទ <strong>{formatDate(event.date)}</strong></span>
+                {event.time && <span>ម៉ោង <strong>{event.time}</strong></span>}
+                {event.status && <span>ស្ថានភាព <strong>{statusLabel(event.status)}</strong></span>}
+              </div>
+              {event.reference && <p className="reference">បង្កាន់ដៃ · {event.reference}</p>}
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ContractsView({ contracts }) {
+  return (
+    <section className="panel">
+      <div className="page-heading">
+        <p className="eyebrow">កិច្ចសន្យា</p>
+        <h1>កិច្ចសន្យារបស់ខ្ញុំ</h1>
+      </div>
+      {!contracts.length ? <EmptyState>មិនមានកិច្ចសន្យាទេ។</EmptyState> : (
+        <div className="record-list">
+          {contracts.slice().reverse().map((contract) => (
+            <article key={contract.id} className="record-card">
+              <div className="record-topline">
+                <div>
+                  <p className="record-title">{contract.contractNumber || 'Contract'}</p>
+                  <p className="muted">{formatDate(contract.registrationDate || contract.createdAt)}</p>
+                </div>
+                <span className="status-pill">{statusLabel(contract.status)}</span>
+              </div>
+              <div className="record-details">
+                <span>Principal <strong>{formatAmount(contract.data.principal)}</strong></span>
+                <span>Term <strong>{contract.data.term || '—'}</strong></span>
+                <span>Frequency <strong>{contract.data.frequency || '—'}</strong></span>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function DevicesView({ contracts }) {
+  return (
+    <section className="panel">
+      <div className="page-heading">
+        <p className="eyebrow">ព័ត៌មានឧបករណ៍</p>
+        <h1>ឧបករណ៍របស់ខ្ញុំ</h1>
+      </div>
+      {!contracts.length ? <EmptyState>មិនមានព័ត៌មានឧបករណ៍ទេ។</EmptyState> : (
+        <div className="record-list">
+          {contracts.slice().reverse().map((contract) => (
+            <article key={contract.id} className="device-card">
+              <div className="device-icon" aria-hidden="true">▣</div>
+              <div className="device-content">
+                <p className="record-title">{contract.data.deviceModel || contract.data.product || 'Device'}</p>
+                <p className="muted">{contract.contractNumber || 'Contract'} · {statusLabel(contract.status)}</p>
+                <dl className="device-details">
+                  <div><dt>Model / capacity</dt><dd>{[contract.data.modelNumber, contract.data.capacity].filter(Boolean).join(' / ') || '—'}</dd></div>
+                  <div><dt>Color</dt><dd>{contract.data.color || '—'}</dd></div>
+                  <div><dt>IMEI / Serial</dt><dd>{contract.data.imei || contract.data.serialNumber || '—'}</dd></div>
+                </dl>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SignInScreen({ error, onInstall, installMessage, onQrDecoded }) {
+  return (
+    <main className="sign-in-screen">
+      <div className="sign-in-card">
+        <div className="portal-mark" aria-hidden="true">C</div>
+        <p className="eyebrow">CUSTOMER PORTAL</p>
+        <h1>ចូលដោយស្កេន QR Code</h1>
+        <p className="muted">ប្រើកាមេរ៉ាស្កេន QR ឬជ្រើសរូប QR ពីទូរស័ព្ទរបស់អ្នក។</p>
+        {error && <p className="error-message" role="alert">{error}</p>}
+        <QrSignIn onDecoded={onQrDecoded} />
+        <div className="install-area">
+          <button type="button" className="install-button" onClick={onInstall}>បន្ថែមទៅអេក្រង់ដើម</button>
+          {installMessage && <p className="install-message" role="status">{installMessage}</p>}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+export default function App() {
+  const [profile, setProfile] = useState(null);
+  const [activeTab, setActiveTab] = useState('home');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [installMessage, setInstallMessage] = useState('');
+
+  useEffect(() => {
+    const handleInstallPrompt = (event) => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    window.addEventListener('beforeinstallprompt', handleInstallPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', handleInstallPrompt);
+  }, []);
+
+  const loadProfile = useCallback(async () => {
+    const result = await getCustomerPortalProfile();
+    setProfile(result);
+    setError('');
+  }, []);
+
+  const handleQrDecoded = useCallback(async (value) => {
+    try {
+      const token = getCustomerPortalToken(value);
+      setLoading(true);
+      setError('');
+      await signInWithQr(token);
+      await loadProfile();
+    } catch (requestError) {
+      setProfile(null);
+      setError(requestError.message || 'មិនអាចចូល Customer Portal បានទេ។');
+    } finally {
+      setLoading(false);
+    }
+  }, [loadProfile]);
+
+  useEffect(() => {
+    let active = true;
+    const token = new URLSearchParams(window.location.search).get('token');
+    if (token) window.history.replaceState(null, '', import.meta.env.BASE_URL);
+
+    const load = async () => {
+      setLoading(true);
+      setError('');
+      try {
+        if (token) await signInWithQr(token);
+        await loadProfile();
+      } catch (requestError) {
+        if (active) {
+          setProfile(null);
+          setError(requestError.status === 401 && !token
+            ? ''
+            : requestError.message || 'Could not load your Customer Portal');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => { active = false; };
+  }, [loadProfile]);
+
+  const rows = useMemo(() => getScheduleRows(profile?.contracts || []), [profile]);
+  const events = useMemo(() => getPaymentEvents(profile?.contracts || []), [profile]);
+
+  const logout = async () => {
+    setError('');
+    try {
+      await signOutCustomerPortal();
+      setProfile(null);
+      setActiveTab('home');
+    } catch (requestError) {
+      setError(requestError.message || 'Could not sign out');
+    }
+  };
+
+  const installPortal = async () => {
+    if (!installPrompt) {
+      setInstallMessage('សូមបើក Menu របស់ Browser ហើយជ្រើស “Add to Home Screen” ឬ “Install app”។');
+      return;
+    }
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      setInstallMessage(choice.outcome === 'accepted' ? 'បានបន្ថែមទៅអេក្រង់ដើម។' : '');
+      setInstallPrompt(null);
+    } catch (installError) {
+      setInstallMessage(installError.message || 'មិនអាចដំឡើង Customer Portal បានទេ។');
+    }
+  };
+
+  if (loading) {
+    return <main className="loading-screen"><span className="loader" />កំពុងផ្ទុកគណនី…</main>;
+  }
+  if (!profile) {
+    return (
+      <SignInScreen
+        error={error}
+        onInstall={installPortal}
+        installMessage={installMessage}
+        onQrDecoded={handleQrDecoded}
+      />
+    );
+  }
+
+  const viewProps = {
+    customer: profile.customer,
+    contracts: profile.contracts,
+    rows,
+    events,
+    onNavigate: setActiveTab,
+    onInstall: installPortal,
+    installMessage,
+  };
+  const activeView = {
+    home: <HomeView {...viewProps} />,
+    schedule: <ScheduleView contracts={profile.contracts} />,
+    history: <HistoryView events={events} />,
+    contracts: <ContractsView contracts={profile.contracts} />,
+    devices: <DevicesView contracts={profile.contracts} />,
+  }[activeTab];
+
+  return (
+    <div className="portal-shell">
+      <header className="top-bar">
+        <div className="brand-lockup">
+          <span className="portal-mark small" aria-hidden="true">C</span>
+          <span>Customer Portal</span>
+        </div>
+        <button type="button" className="sign-out-button" onClick={logout}>Sign out</button>
+      </header>
+
+      <main className="portal-content">
+        {error && <p className="error-message" role="alert">{error}</p>}
+        {activeView}
+      </main>
+
+      <nav className="bottom-nav" aria-label="Customer portal sections">
+        {TABS.map((tab) => (
+          <button
+            type="button"
+            key={tab.id}
+            className={`nav-item ${activeTab === tab.id ? 'nav-item-active' : ''}`}
+            onClick={() => setActiveTab(tab.id)}
+            aria-current={activeTab === tab.id ? 'page' : undefined}
+          >
+            <span className="nav-icon" aria-hidden="true">{tab.icon}</span>
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
