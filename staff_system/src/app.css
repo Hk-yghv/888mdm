@@ -396,6 +396,38 @@
     padding: 8px 6px;
   }
 
+  .staff-page > main > header {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .staff-page > main > header > section[aria-label*="report"] {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .staff-page > main > header > section[aria-label*="report"] > div {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .staff-page > main > header > section[aria-label*="report"] > div > .relative.inline-block {
+    display: flex;
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .staff-page > main > header > section[aria-label*="report"] .absolute.z-50 {
+    right: 0;
+    left: auto;
+    width: min(21rem, calc(100vw - 32px));
+    max-width: calc(100vw - 32px);
+  }
+
   .staff-page .overflow-x-auto {
     overflow-x: hidden;
   }
