@@ -328,7 +328,6 @@ function ScheduleRecord({ row }) {
         <span>ការប្រាក់ <strong>{formatAmount(amounts.interest)}</strong></span>
         <span>យឺត <strong>{amounts.lateDays} ថ្ងៃ</strong></span>
         <span>ពិន័យ ({amounts.penaltyDays} ថ្ងៃ) <strong>{formatAmount(amounts.penalty)}</strong></span>
-        <span>បានលើកលែង ({amounts.waivedDays} ថ្ងៃ) <strong>{formatAmount(amounts.waivedAmount)}</strong></span>
         <span>បានបង់រួច <strong>{formatAmount(amounts.totalPaid)}</strong></span>
         {amounts.penaltyPaid > 0 && (
           <span>បានបង់ពិន័យ <strong>{formatAmount(amounts.penaltyPaid)}</strong></span>
