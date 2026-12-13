@@ -64,6 +64,16 @@ test('rejects unknown pages and pages without read permission', () => {
   }
 });
 
+test('records the authorized staff page for downstream read-only data checks', () => {
+  const req = {
+    isSuperAdmin: false,
+    account: { permissions: { '/dashboard': { read: true } } },
+    get: () => '/dashboard',
+  };
+  requirePartnerStaffPageRead(req, createResponse(), () => {});
+  assert.equal(req.partnerStaffPage, '/dashboard');
+});
+
 test('allows only read-only HTTP methods', () => {
   for (const method of ['GET', 'HEAD', 'OPTIONS']) {
     let passed = false;

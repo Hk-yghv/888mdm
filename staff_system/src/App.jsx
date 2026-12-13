@@ -28,7 +28,12 @@ import { setCurrentBrandContext } from '../../frontend/src/utils/currentBrand.js
 import { getCurrentSession, logoutAccount } from '../../frontend/src/services/accounts.js';
 
 const PAGES = [
-  { path: '/dashboard', label: 'Dashboard', icon: FaChartLine, element: <Dashboard /> },
+  {
+    path: '/dashboard',
+    label: 'Dashboard',
+    icon: FaChartLine,
+    element: <Dashboard targetProgressPermissionRoute="/dashboard" />,
+  },
   {
     path: '/report/paid-redeem-renew/list',
     label: 'Paid / Redeem / Renew',

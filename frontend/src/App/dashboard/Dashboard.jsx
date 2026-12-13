@@ -1229,8 +1229,8 @@ function CashflowBarChart({ series, onGranularityChange, animationKey }) {
     );
 }
 
-function Dashboard() {
-    const canPerformTargetAction = usePageActionPermissions(Route.target);
+function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
+    const canPerformTargetAction = usePageActionPermissions(targetProgressPermissionRoute);
     const canReadTargets = canPerformTargetAction('read');
     const [contracts, setContracts] = useState([]);
     const [loading, setLoading] = useState(true);

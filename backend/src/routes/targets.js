@@ -29,7 +29,11 @@ function requirePermission(req, action) {
   const permissions = req.account?.permissions || {};
   if (req.isSuperAdmin || !Object.keys(permissions).length) return;
   const permission = permissions[ROUTE];
-  if (permission?.read !== true || (action && permission[action] !== true)) {
+  const canReadDashboardProgress = !action
+    && req.partnerStaffPage === '/dashboard'
+    && permissions['/dashboard']?.read === true;
+  if ((!canReadDashboardProgress && permission?.read !== true)
+    || (action && permission?.[action] !== true)) {
     throw routeError(403, `${action || 'Read'} permission is required for Target`);
   }
 }

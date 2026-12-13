@@ -13,6 +13,7 @@ export function requirePartnerStaffPageRead(req, res, next) {
 
   const permissions = req.account?.permissions || {};
   if (req.isSuperAdmin || !Object.keys(permissions).length || permissions[page]?.read === true) {
+    req.partnerStaffPage = page;
     return next();
   }
   return res.status(403).json({ message: 'Read permission is required for this staff page' });
