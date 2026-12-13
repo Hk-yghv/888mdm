@@ -187,7 +187,9 @@ export function buildDashboardMetrics(
     const allContracts = Array.isArray(contracts) ? contracts : [];
     const finalizedContracts = allContracts.filter((contract) => contract.paymentSchedule?.finalizedAt);
     const allDisbursedPool = allContracts.filter(hasDisbursedRecord);
-    const renewedContractIds = getRenewedContractIds(allDisbursedPool, () => true);
+    const renewedContractIds = getRenewedContractIds(allDisbursedPool, () => true, {
+        includeRenewalMarkedContracts: false,
+    });
     const disbursedContracts = allDisbursedPool.filter((contract) => (
         isDateInRange(getDisbursementDate(contract), range)
     ));
@@ -411,6 +413,32 @@ export function buildDashboardMetrics(
         new: disbursedContracts.length - renewedContractCount,
     };
 
+    const dailyFinancialTotals = new Map();
+    const getDailyFinancialTotals = (date) => {
+        if (!dailyFinancialTotals.has(date)) {
+            dailyFinancialTotals.set(date, {
+                receivedAmount: 0,
+                principalPaidAmount: 0,
+                redeemPrincipalAmount: 0,
+                nonComplianceAmount: 0,
+            });
+        }
+        return dailyFinancialTotals.get(date);
+    };
+    paidPayments.forEach((payment) => {
+        const totals = getDailyFinancialTotals(payment.date);
+        totals.receivedAmount += payment.amount;
+        totals.principalPaidAmount += payment.principal;
+        if (payment.kind === 'payoff') totals.redeemPrincipalAmount += payment.principal;
+        totals.nonComplianceAmount += payment.nonCompliancePenalty;
+    });
+    const financialTotalsByDate = Object.fromEntries(
+        Array.from(dailyFinancialTotals, ([date, totals]) => [
+            date,
+            Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, roundMoney(value)])),
+        ]),
+    );
+
     const paidDates = paidPayments.map((payment) => payment.date).filter(Boolean);
     const eventDates = [...disbursedContracts.map(getDisbursementDate), ...paidDates]
         .filter(Boolean)
@@ -502,6 +530,7 @@ export function buildDashboardMetrics(
         deviceGroups,
         contractCounts,
         statusCount: statusContracts.length,
+        dailyFinancialTotals: financialTotalsByDate,
     };
 }
 
@@ -541,18 +570,42 @@ export function buildContractBarSeries(
     range,
     requestedGranularity = 'auto',
     today = getCambodiaDate(),
+    dailyFinancialTotals = {},
 ) {
     const allContracts = Array.isArray(contracts) ? contracts : [];
     const allDisbursedPool = allContracts.filter(hasDisbursedRecord);
-    const renewedContractIds = getRenewedContractIds(allDisbursedPool, () => true);
+    const renewedContractIds = getRenewedContractIds(allDisbursedPool, () => true, {
+        includeRenewalMarkedContracts: false,
+    });
     const disbursedContracts = allDisbursedPool.filter((contract) => (
         isDateInRange(getDisbursementDate(contract), range)
     ));
+    const amounts = disbursedContracts.reduce((totals, contract) => {
+        const value = getDisbursementAmount(contract);
+        const isRenewed = renewedContractIds.has(String(contract._id || contract.id));
+        totals.total += value;
+        totals[isRenewed ? 'renewed' : 'new'] += value;
+        return totals;
+    }, { total: 0, new: 0, renewed: 0 });
+    const cashTotals = Object.entries(dailyFinancialTotals || {}).reduce((totals, [date, daily]) => {
+        if (!isDateInRange(date, range)) return totals;
+        totals.received += amount(daily.receivedAmount);
+        totals.principal += amount(daily.principalPaidAmount);
+        totals.redeem += amount(daily.redeemPrincipalAmount);
+        totals.nonCompliance += amount(daily.nonComplianceAmount);
+        return totals;
+    }, { received: 0, principal: 0, redeem: 0, renewal: amounts.renewed, nonCompliance: 0 });
+    Object.keys(amounts).forEach((key) => {
+        amounts[key] = roundMoney(amounts[key]);
+    });
+    Object.keys(cashTotals).forEach((key) => {
+        cashTotals[key] = roundMoney(cashTotals[key]);
+    });
 
-    const eventDates = disbursedContracts
-        .map(getDisbursementDate)
-        .filter(Boolean)
-        .sort();
+    const eventDates = [
+        ...disbursedContracts.map(getDisbursementDate),
+        ...Object.keys(dailyFinancialTotals || {}).filter((date) => isDateInRange(date, range)),
+    ].filter(Boolean).sort();
 
     const start = range?.isAll ? eventDates[0] : range?.start;
     const end = range?.isAll ? (eventDates[eventDates.length - 1] || today) : range?.end;
@@ -574,9 +627,22 @@ export function buildContractBarSeries(
     }
 
     if (!start || !end || spanDays <= 0 || (range?.isAll && eventDates.length === 0)) {
-        return { granularity: resolvedGranularity, points: [] };
+        return { granularity: resolvedGranularity, points: [], amounts, cashTotals, spanDays };
     }
 
+    const createPoint = (date) => ({
+        date,
+        total: 0,
+        new: 0,
+        renewed: 0,
+        disbursedAmount: 0,
+        newDisbursedAmount: 0,
+        renewedDisbursedAmount: 0,
+        receivedAmount: 0,
+        principalPaidAmount: 0,
+        redeemPrincipalAmount: 0,
+        nonComplianceAmount: 0,
+    });
     const points = [];
     if (resolvedGranularity === 'year') {
         const startYear = Number(start.slice(0, 4));
@@ -586,7 +652,7 @@ export function buildContractBarSeries(
         );
         for (let year = startYear; year <= endYear; year += 1) {
             const key = String(year);
-            points.push({ date: key, total: 0, new: 0, renewed: 0 });
+            points.push(createPoint(key));
         }
     } else if (resolvedGranularity === 'month') {
         let cursor = range?.isAll
@@ -597,14 +663,14 @@ export function buildContractBarSeries(
             : end.slice(0, 7);
         while (cursor.slice(0, 7) <= lastMonth) {
             const key = cursor.slice(0, 7);
-            points.push({ date: key, total: 0, new: 0, renewed: 0 });
+            points.push(createPoint(key));
             const [year, month] = key.split('-').map(Number);
             cursor = addDays(cursor, new Date(Date.UTC(year, month, 0)).getUTCDate());
         }
     } else {
         const dayStart = range?.isAll && spanDays > 60 ? addDays(end, -59) : start;
         for (let cursor = dayStart; cursor <= end; cursor = addDays(cursor, 1)) {
-            points.push({ date: cursor, total: 0, new: 0, renewed: 0 });
+            points.push(createPoint(cursor));
         }
     }
 
@@ -620,12 +686,45 @@ export function buildContractBarSeries(
         const bucket = byKey.get(key);
         if (!bucket) return;
         bucket.total += 1;
+        const disbursedAmount = getDisbursementAmount(contract);
+        bucket.disbursedAmount += disbursedAmount;
         if (renewedContractIds.has(String(contract._id || contract.id))) {
             bucket.renewed += 1;
+            bucket.renewedDisbursedAmount += disbursedAmount;
         } else {
             bucket.new += 1;
+            bucket.newDisbursedAmount += disbursedAmount;
         }
     });
 
-    return { granularity: resolvedGranularity, points };
+    Object.entries(dailyFinancialTotals || {}).forEach(([date, daily]) => {
+        if (!isDateInRange(date, range)) return;
+        const key = resolvedGranularity === 'year'
+            ? date.slice(0, 4)
+            : resolvedGranularity === 'month'
+                ? date.slice(0, 7)
+                : date;
+        const bucket = byKey.get(key);
+        if (!bucket) return;
+        bucket.receivedAmount += amount(daily.receivedAmount);
+        bucket.principalPaidAmount += amount(daily.principalPaidAmount);
+        bucket.redeemPrincipalAmount += amount(daily.redeemPrincipalAmount);
+        bucket.nonComplianceAmount += amount(daily.nonComplianceAmount);
+    });
+
+    points.forEach((point) => {
+        [
+            'disbursedAmount',
+            'newDisbursedAmount',
+            'renewedDisbursedAmount',
+            'receivedAmount',
+            'principalPaidAmount',
+            'redeemPrincipalAmount',
+            'nonComplianceAmount',
+        ].forEach((key) => {
+            point[key] = roundMoney(point[key]);
+        });
+    });
+
+    return { granularity: resolvedGranularity, points, amounts, cashTotals, spanDays };
 }

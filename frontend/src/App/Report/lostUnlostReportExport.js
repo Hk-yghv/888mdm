@@ -1,4 +1,5 @@
 import formatContractNumber from '../contract/utils/formatContractNumber.js';
+import { summarizeLostUnlostRows } from './lostUnlostReportUtils.js';
 
 const BORDER = {
     top: { style: 'thin', color: { argb: 'FF000000' } },
@@ -128,6 +129,35 @@ export async function buildLostUnlostReportWorkbook(rows) {
         };
         row.getCell(5).alignment = { vertical: 'middle', horizontal: 'left', wrapText: false };
     });
+
+    if (rows.length > 0) {
+        const totals = summarizeLostUnlostRows(rows);
+        const totalRow = worksheet.addRow([
+            `សរុបរួម (${totals.totalCount})`,
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            totals.lostAmount,
+            totals.unlostAmount,
+            totals.daysLateTotal,
+            totals.lostCount,
+            totals.unlostCount,
+            '',
+        ]);
+        worksheet.mergeCells(`A${totalRow.number}:H${totalRow.number}`);
+        totalRow.eachCell({ includeEmpty: true }, (cell) => {
+            cell.font = { ...cell.font, bold: true };
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF5DEB3' } };
+        });
+        totalRow.getCell(1).alignment = { vertical: 'middle', horizontal: 'left' };
+        [9, 10].forEach((column) => {
+            totalRow.getCell(column).numFmt = '$#,##0.00;[Red]($#,##0.00);-';
+        });
+    }
 
     worksheet.views = [{ state: 'frozen', ySplit: 4 }];
     worksheet.pageSetup.fitToPage = false;

@@ -3,6 +3,7 @@ import accountingTransactionsRouter from './accountingTransactions.js';
 import authRouter from './auth.js';
 import contractsRouter from './contracts.js';
 import namesRouter from './names.js';
+import targetsRouter from './targets.js';
 import { requireAccountAuth, requireSubBrandContext } from '../middleware/accountAuth.js';
 import {
   requirePartnerStaffCollectionRoot,
@@ -39,6 +40,15 @@ router.use(
   requirePartnerStaffPageRead,
   requirePartnerStaffReadOnly,
   accountingTransactionsRouter,
+);
+router.use(
+  '/targets',
+  requireAccountAuth,
+  requireSubBrandContext,
+  requirePartnerStaffPageRead,
+  requirePartnerStaffReadOnly,
+  requirePartnerStaffCollectionRoot,
+  targetsRouter,
 );
 
 export default router;

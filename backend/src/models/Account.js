@@ -5,6 +5,7 @@ const accountSchema = new mongoose.Schema({
   accountId: { type: String, required: true, unique: true, trim: true },
   name: { type: String, required: true, trim: true },
   username: { type: String, required: true, unique: true, trim: true, lowercase: true },
+  usernameDisplay: { type: String, default: '', trim: true },
   passwordHash: { type: String, required: true, select: false },
   twoFactorEnabled: { type: Boolean, default: false },
   telegramBotId: { type: mongoose.Schema.Types.ObjectId, ref: 'TelegramBot', default: null },

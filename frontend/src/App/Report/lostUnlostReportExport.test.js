@@ -22,6 +22,23 @@ const rows = [
         unlostStatus: '',
         contract: { contractNumber: '1001' },
     },
+    {
+        id: 'unlost',
+        eventDate: '2026-03-03',
+        eventType: 'unlost',
+        customerName: 'CUSTOMER',
+        phoneNumber: '012345678',
+        assetDescription: 'System Phone:Model X MX-1 / 128GB',
+        pawnDate: '2026-01-02',
+        maturityDate: '2026-06-02',
+        reason: 'Customer paid',
+        daysLate: 3,
+        principalAmount: 100,
+        interestAmount: 10,
+        lostStatus: '',
+        unlostStatus: 1,
+        contract: { contractNumber: '1001' },
+    },
 ];
 
 test('exports Lost & Unlost grouped columns and event-specific values', async () => {
@@ -45,6 +62,13 @@ test('exports Lost & Unlost grouped columns and event-specific values', async ()
     assert.equal(sheet.getCell('K5').value, 5);
     assert.equal(sheet.getCell('I5').value, 200);
     assert.equal(sheet.getCell('J5').value, '');
+    assert.equal(sheet.getCell('B6').value.toISOString(), '2026-03-03T00:00:00.000Z');
+    assert.equal(sheet.getCell('I7').value, 200);
+    assert.equal(sheet.getCell('J7').value, 100);
+    assert.equal(sheet.getCell('K7').value, 8);
+    assert.equal(sheet.getCell('L7').value, 1);
+    assert.equal(sheet.getCell('M7').value, 1);
+    assert.equal(sheet.getCell('A7').value, 'សរុបរួម (2)');
     assert.equal(sheet.columnCount, 14);
     assert.equal(sheet.getRow(5).height, 26.25);
     assert.equal(sheet.getCell('E5').font.name, 'Calibri');

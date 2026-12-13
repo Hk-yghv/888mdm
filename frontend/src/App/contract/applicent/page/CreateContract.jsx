@@ -92,6 +92,14 @@ const CreateContract = () => {
         currentStreet: initialData.currentStreet || '',
         currentHouse: initialData.currentHouse || '',
 
+        // Customer Address - Permanent
+        permanentProvince: initialData.permanentProvince || '',
+        permanentDistrict: initialData.permanentDistrict || '',
+        permanentCommune: initialData.permanentCommune || '',
+        permanentVillage: initialData.permanentVillage || '',
+        permanentStreet: initialData.permanentStreet || '',
+        permanentHouse: initialData.permanentHouse || '',
+
         // Customer Address - Birth
         birthProvince: initialData.birthProvince || '',
         birthDistrict: initialData.birthDistrict || '',

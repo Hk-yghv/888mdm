@@ -1,4 +1,5 @@
-const CONTRACT_TYPES = new Set(['purchase', 'rental']);
+const CONTRACT_TYPES = new Set(['purchase', 'rental', 'dual']);
+const CONTACT_COUNT = 4;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ADDRESS_FIELDS = [
   'currentHouse',
@@ -54,16 +55,37 @@ function requiredAmount(value, label) {
   return Math.round((parsed + Number.EPSILON) * 100) / 100;
 }
 
+function normalizeContacts(value) {
+  const contacts = value ?? [];
+  if (!Array.isArray(contacts) || contacts.length > CONTACT_COUNT) {
+    throw new Error(`Contacts must contain no more than ${CONTACT_COUNT} entries`);
+  }
+
+  return Array.from({ length: CONTACT_COUNT }, (_, index) => {
+    const contact = contacts[index] ?? {};
+    if (typeof contact !== 'object' || Array.isArray(contact)) {
+      throw new Error(`Contact ${index + 1} must be an object`);
+    }
+
+    return {
+      name: optionalText(contact.name, `Contact ${index + 1} name`, 160),
+      phoneNumber: optionalText(contact.phoneNumber, `Contact ${index + 1} phone number`, 40),
+      relationship: optionalText(contact.relationship, `Contact ${index + 1} relationship`, 100),
+    };
+  });
+}
+
 export function normalizeCustomerContractDocument(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new Error('Customer Contract data is required');
   }
-  if (!CONTRACT_TYPES.has(input.contractType)) {
+  const contractType = input.contractType || 'dual';
+  if (!CONTRACT_TYPES.has(contractType)) {
     throw new Error('Select a valid contract type');
   }
 
   const normalized = {
-    contractType: input.contractType,
+    contractType,
     customerNameKh: requiredText(input.customerNameKh, 'Khmer customer name', 160),
     dateOfBirth: requiredDate(input.dateOfBirth, 'Date of birth'),
     idNumber: requiredText(input.idNumber, 'Identity number', 80),
@@ -73,7 +95,8 @@ export function normalizeCustomerContractDocument(input) {
     deviceModel: requiredText(input.deviceModel, 'Phone model', 120),
     color: requiredText(input.color, 'Phone color', 80),
     imeiSerial: requiredText(input.imeiSerial, 'IMEI/Serial number', 120),
-    amount: requiredAmount(input.amount, input.contractType === 'rental' ? 'Monthly rent' : 'Amount'),
+    contacts: normalizeContacts(input.contacts),
+    amount: requiredAmount(input.amount, contractType === 'rental' ? 'Monthly rent' : 'Amount'),
     amountInWords: optionalText(input.amountInWords, 'Amount in words', 240),
     rentalTerm: '',
     dailyLatePenalty: 0,
@@ -88,7 +111,7 @@ export function normalizeCustomerContractDocument(input) {
     throw new Error('Village, commune, district, and province are required');
   }
 
-  if (input.contractType === 'rental') {
+  if (contractType === 'rental' || contractType === 'dual') {
     normalized.rentalTerm = requiredText(input.rentalTerm, 'Rental term', 80);
     normalized.dailyLatePenalty = requiredAmount(input.dailyLatePenalty, 'Daily late penalty');
     normalized.defaultPeriod = optionalText(input.defaultPeriod, 'Non-payment period', 80);

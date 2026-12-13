@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { FaFileContract, FaPlus, FaPrint } from 'react-icons/fa';
+import { FaEdit, FaEye, FaFileContract, FaPlus, FaTrashAlt } from 'react-icons/fa';
 import Route from '../../routes/Routes.json';
-import { listCustomerContractDocuments } from '../../services/customerContractDocuments';
-import { openCustomerContractPdf } from '../../utils/customerContractPdf';
+import {
+  deleteCustomerContractDocument,
+  listCustomerContractDocuments,
+} from '../../services/customerContractDocuments';
 import { usePageActionPermissions } from '../../utils/pageTabPermissions';
 
 const formatMoney = (value) => Number(value || 0).toLocaleString('en-US', {
@@ -23,8 +25,8 @@ export default function CustomerContract() {
   const [contracts, setContracts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [printError, setPrintError] = useState('');
-  const [printingId, setPrintingId] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [deletingId, setDeletingId] = useState('');
   const [reloadVersion, setReloadVersion] = useState(0);
 
   const loadContracts = useCallback((signal) => {
@@ -48,15 +50,20 @@ export default function CustomerContract() {
     return () => controller.abort();
   }, [loadContracts]);
 
-  const printContract = async (contract) => {
-    setPrintingId(contract._id);
-    setPrintError('');
+  const deleteContract = async (contract) => {
+    if (!window.confirm(`Delete the Customer Contract for ${contract.customerNameKh}? This cannot be undone.`)) {
+      return;
+    }
+
+    setDeletingId(contract._id);
+    setActionError('');
     try {
-      await openCustomerContractPdf(contract);
-    } catch (printFailure) {
-      setPrintError(printFailure.message || 'Could not create the printable Customer Contract');
+      await deleteCustomerContractDocument(contract._id);
+      setContracts((current) => current.filter((item) => item._id !== contract._id));
+    } catch (deleteFailure) {
+      setActionError(deleteFailure.message || 'Could not delete this Customer Contract');
     } finally {
-      setPrintingId('');
+      setDeletingId('');
     }
   };
 
@@ -85,9 +92,9 @@ export default function CustomerContract() {
           {location.state.success}
         </p>
       )}
-      {printError && (
+      {actionError && (
         <p className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
-          {printError}
+          {actionError}
         </p>
       )}
       {error && (
@@ -100,10 +107,9 @@ export default function CustomerContract() {
       )}
 
       <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white shadow-sm">
-        <table className="w-full min-w-[780px] text-left text-sm">
+        <table className="w-full min-w-[720px] text-left text-sm">
           <thead className="bg-gray-50 text-xs uppercase text-gray-600">
             <tr>
-              <th className="px-4 py-3">Type</th>
               <th className="px-4 py-3">Customer</th>
               <th className="px-4 py-3">Contract date</th>
               <th className="px-4 py-3">Phone / model</th>
@@ -113,27 +119,42 @@ export default function CustomerContract() {
           </thead>
           <tbody className="divide-y divide-gray-100">
             {loading ? (
-              <tr><td colSpan="6" className="px-4 py-10 text-center text-gray-500">Loading Customer Contracts…</td></tr>
+              <tr><td colSpan="5" className="px-4 py-10 text-center text-gray-500">Loading Customer Contracts…</td></tr>
             ) : contracts.length === 0 ? (
-              <tr><td colSpan="6" className="px-4 py-10 text-center text-gray-500">No Customer Contracts have been saved.</td></tr>
+              <tr><td colSpan="5" className="px-4 py-10 text-center text-gray-500">No Customer Contracts have been saved.</td></tr>
             ) : contracts.map((contract) => (
               <tr key={contract._id} className="hover:bg-gray-50">
-                <td className="px-4 py-3 font-medium text-gray-800">
-                  {contract.contractType === 'rental' ? 'Rental' : 'Purchase'}
-                </td>
                 <td className="px-4 py-3 text-gray-800">{contract.customerNameKh}</td>
                 <td className="px-4 py-3 text-gray-600">{formatDate(contract.signedDate)}</td>
                 <td className="px-4 py-3 text-gray-600">{[contract.phoneBrand, contract.deviceModel].filter(Boolean).join(' · ')}</td>
                 <td className="px-4 py-3 text-right tabular-nums text-gray-800">${formatMoney(contract.amount)}</td>
-                <td className="px-4 py-3 text-center">
-                  <button
-                    type="button"
-                    disabled={Boolean(printingId)}
-                    onClick={() => printContract(contract)}
-                    className="inline-flex items-center gap-2 rounded-md border border-blue-200 px-3 py-1.5 font-medium text-blue-700 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60"
-                  >
-                    <FaPrint /> {printingId === contract._id ? 'Preparing…' : 'Print'}
-                  </button>
+                <td className="px-4 py-3">
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Link
+                      to={Route.customerContract.view.replace(':contractId', encodeURIComponent(contract._id))}
+                      className="inline-flex items-center gap-2 rounded-md border border-blue-200 px-3 py-1.5 font-medium text-blue-700 hover:bg-blue-50"
+                    >
+                      <FaEye /> View Contract
+                    </Link>
+                    {canPerform('edit') && (
+                      <Link
+                        to={Route.customerContract.edit.replace(':contractId', encodeURIComponent(contract._id))}
+                        className="inline-flex items-center gap-2 rounded-md border border-amber-200 px-3 py-1.5 font-medium text-amber-700 hover:bg-amber-50"
+                      >
+                        <FaEdit /> Edit
+                      </Link>
+                    )}
+                    {canPerform('delete') && (
+                      <button
+                        type="button"
+                        disabled={Boolean(deletingId)}
+                        onClick={() => deleteContract(contract)}
+                        className="inline-flex items-center gap-2 rounded-md border border-red-200 px-3 py-1.5 font-medium text-red-700 hover:bg-red-50 disabled:cursor-wait disabled:opacity-60"
+                      >
+                        <FaTrashAlt /> {deletingId === contract._id ? 'Deleting…' : 'Delete'}
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

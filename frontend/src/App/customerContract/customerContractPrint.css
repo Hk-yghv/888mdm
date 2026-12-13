@@ -1,0 +1,107 @@
+.customer-contract-view {
+  overflow: auto;
+  background: #f3f4f6;
+}
+
+.customer-contract-paper {
+  box-sizing: border-box;
+  width: 210mm;
+  height: 297mm;
+  background: #fff;
+  box-shadow: 0 2px 12px rgb(15 23 42 / 14%);
+}
+
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  body.customer-contract-printing > #root > *:not(:has(.customer-contract-view)) {
+    display: none !important;
+  }
+
+  body.customer-contract-printing > #root > *:has(.customer-contract-view) {
+    display: block !important;
+    width: 210mm !important;
+    min-width: 210mm !important;
+  }
+
+  body.customer-contract-printing #primary-navigation {
+    display: none !important;
+  }
+
+  body.customer-contract-printing .route-viewport {
+    position: static !important;
+    display: block !important;
+    width: 210mm !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.customer-contract-printing .route-page:not(:has(.customer-contract-view)) {
+    display: none !important;
+  }
+
+  body.customer-contract-printing .route-page:has(.customer-contract-view) {
+    position: static !important;
+    inset: auto !important;
+    width: 210mm !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+
+  html,
+  body,
+  #root {
+    width: 210mm !important;
+    min-width: 210mm !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  .customer-contract-view {
+    display: block !important;
+    width: 210mm !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  .customer-contract-view > :not(.customer-contract-paper) {
+    display: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .customer-contract-paper:empty {
+    display: none !important;
+  }
+
+  .customer-contract-paper {
+    display: block !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .customer-contract-paper:not(:empty):has(~ .customer-contract-paper:not(:empty)) {
+    break-after: page;
+    page-break-after: always;
+  }
+}

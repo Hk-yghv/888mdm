@@ -27,6 +27,7 @@ import lostModesRouter from './routes/lostModes.js';
 import teamMembersRouter from './routes/teamMembers.js';
 import teamDayOffsRouter from './routes/teamDayOffs.js';
 import accountsRouter from './routes/accounts.js';
+import targetsRouter from './routes/targets.js';
 import { requireAccountAuth, requireSubBrandContext } from './middleware/accountAuth.js';
 import { appConnection, dailyEntryConnection, settingsConnection } from './db/connections.js';
 import { getMongoIdentity } from './db/mongoUri.js';
@@ -84,6 +85,7 @@ app.use('/api/lost-modes', requireAccountAuth, responseCache, lostModesRouter);
 app.use('/api/team-members', requireAccountAuth, responseCache, teamMembersRouter);
 app.use('/api/team-dayoffs', requireAccountAuth, responseCache, teamDayOffsRouter);
 app.use('/api/accounts', requireAccountAuth, responseCache, accountsRouter);
+app.use('/api/targets', requireAccountAuth, targetsRouter);
 
 app.use((error, _req, res, _next) => {
   console.error(error);

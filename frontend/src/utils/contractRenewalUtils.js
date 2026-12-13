@@ -60,12 +60,16 @@ function isCompletedRenewContract(contract) {
         && isRenewalMarkedContract(contract);
 }
 
-export function getRenewedContractIds(contracts, isEligibleContract) {
-    const renewedIds = new Set(
-        contracts
+export function getRenewedContractIds(
+    contracts,
+    isEligibleContract,
+    { includeRenewalMarkedContracts = true } = {},
+) {
+    const renewedIds = new Set(includeRenewalMarkedContracts
+        ? contracts
             .filter(isRenewalMarkedContract)
-            .map((contract) => String(contract._id || contract.id)),
-    );
+            .map((contract) => String(contract._id || contract.id))
+        : []);
     const orderedContracts = [...contracts].sort((left, right) => (
         getContractTimestamp(left) - getContractTimestamp(right)
         || String(left.contractNumber || '').localeCompare(String(right.contractNumber || ''), undefined, {

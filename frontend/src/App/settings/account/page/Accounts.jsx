@@ -80,6 +80,13 @@ function flattenRoutes(routes, parent = '') {
 const PERMISSION_GROUPS = [
     { id: 'dashboard', label: 'Dashboard', paths: [Route.dashboard], defaultPaths: [Route.dashboard] },
     { id: 'customer', label: 'Customer', paths: [Route.customer], defaultPaths: [Route.customer] },
+    { id: 'target', label: 'Target', paths: [Route.target], defaultPaths: [Route.target] },
+    {
+        id: 'customerContract',
+        label: 'Customer Contract',
+        paths: [Route.customerContract.list],
+        defaultPaths: [Route.customerContract.list],
+    },
     {
         id: 'contract',
         label: 'Contract',
@@ -173,6 +180,8 @@ const PERMISSION_GROUPS = [
 const PERMISSION_ROUTE_LABELS = {
     [Route.dashboard]: 'Dashboard',
     [Route.customer]: 'Customer',
+    [Route.target]: 'Target',
+    [Route.customerContract.list]: 'Customer Contract',
     [Route.contract.applicant]: 'Applicant List',
     [Route.contract.applicant_create]: 'Create Contract',
     [Route.contract.approval]: 'Approve',
@@ -361,6 +370,7 @@ const Accounts = () => {
             account.accountId,
             account.name,
             account.username,
+            account.usernameDisplay,
             account.roleId?.name,
             account.brandId?.name,
             ...getAccountSubBrands(account).map((subBrand) => subBrand?.name),
@@ -447,7 +457,7 @@ const Accounts = () => {
         setFormAccount(account);
         setForm({
             name: account.name || '',
-            username: account.username || '',
+            username: account.usernameDisplay || account.username || '',
             password: '',
             twoFactorEnabled: Boolean(account.twoFactorEnabled),
             telegramBotId: getId(account.telegramBotId),
@@ -725,7 +735,7 @@ const Accounts = () => {
                                             <tr key={account._id} className="hover:bg-gray-50">
                                                 <td className="px-3 py-2 font-mono">{account.accountId}</td>
                                                 <td className="px-3 py-2 font-semibold">{account.name}</td>
-                                                <td className="px-3 py-2">{account.username}</td>
+                                                <td className="px-3 py-2">{account.usernameDisplay || account.username}</td>
                                                 <td className="px-3 py-2">{account.twoFactorEnabled ? 'Enabled' : 'Disabled'}</td>
                                                 <td className="px-3 py-2">{account.telegramBotId?.name || '—'}</td>
                                                 <td className="px-3 py-2">{account.roleId?.name || '—'}</td>

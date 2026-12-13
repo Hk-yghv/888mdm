@@ -192,20 +192,59 @@ export const CurrentAddressFields = ({ formData, updateFormData, requireVillage 
 );
 
 const CustomerAddress = ({ formData, updateFormData }) => {
-    const handleCopyCurrentToBirth = () => {
+    const handleCopyPermanentToBirth = () => {
         updateFormData({
-            birthProvince: formData.currentProvince,
-            birthDistrict: formData.currentDistrict,
-            birthCommune: formData.currentCommune,
-            birthVillage: formData.currentVillage,
-            birthStreet: formData.currentStreet,
-            birthHouse: formData.currentHouse
+            birthProvince: formData.permanentProvince,
+            birthDistrict: formData.permanentDistrict,
+            birthCommune: formData.permanentCommune,
+            birthVillage: formData.permanentVillage,
+            birthStreet: formData.permanentStreet,
+            birthHouse: formData.permanentHouse
         });
     };
 
     return (
         <div className="space-y-8 animate-in fade-in duration-150">
             <CurrentAddressFields formData={formData} updateFormData={updateFormData} />
+
+            <div className="border-t border-gray-200 my-6"></div>
+
+            <div>
+                <div className="flex items-center gap-2 mb-4 pb-2 border-b border-gray-100">
+                    <FaHome className="text-amber-600 text-sm" />
+                    <h2 className="text-sm font-bold text-gray-800 uppercase tracking-wider">
+                        Permanent Address
+                    </h2>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <AddressLocationFields
+                        prefix="permanent"
+                        formData={formData}
+                        updateFormData={updateFormData}
+                    />
+                    <div>
+                        <label className={labelClass}>ផ្លូវ</label>
+                        <ClearableInput
+                            type="text"
+                            value={formData.permanentStreet}
+                            onChange={(value) => updateFormData({ permanentStreet: value })}
+                            placeholder="បញ្ចូល លេខផ្លូវ ឬ ឈ្មោះផ្លូវ"
+                            clearLabel="ផ្លូវ"
+                        />
+                    </div>
+                    <div>
+                        <label className={labelClass}>ផ្ទះ</label>
+                        <ClearableInput
+                            type="text"
+                            value={formData.permanentHouse}
+                            onChange={(value) => updateFormData({ permanentHouse: value })}
+                            placeholder="បញ្ចូល លេខផ្ទះ"
+                            clearLabel="ផ្ទះ"
+                        />
+                    </div>
+                </div>
+            </div>
 
             <div className="border-t border-gray-200 my-6"></div>
 
@@ -220,11 +259,11 @@ const CustomerAddress = ({ formData, updateFormData }) => {
 
                     <button
                         type="button"
-                        onClick={handleCopyCurrentToBirth}
+                        onClick={handleCopyPermanentToBirth}
                         className="flex items-center gap-1.5 px-3 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold rounded-[5px] border border-amber-200 transition cursor-pointer active:scale-95 shadow-2xs"
                     >
                         <FaCopy className="text-xs" />
-                        <span>Same as Current Address</span>
+                        <span>Same as Permanent Address</span>
                     </button>
                 </div>
 

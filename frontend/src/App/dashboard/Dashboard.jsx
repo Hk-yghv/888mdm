@@ -18,12 +18,16 @@ import DateFilterDropdown from '../components/DateFilterDropdown';
 import CustomSelect from '../contract/applicent/components/create_contract/CustomSelect';
 import { getDashboardContracts } from '../../services/dashboard';
 import { listAccountingTransactions } from '../../services/accountingTransactions';
+import { listTargets } from '../../services/targets';
+import Route from '../../routes/Routes.json';
 import {
     buildContractBarSeries,
     buildDashboardMetrics,
     buildDeviceModelGroups,
     getCambodiaDate,
 } from '../../utils/dashboardMetrics';
+import { usePageActionPermissions } from '../../utils/pageTabPermissions';
+import TargetProgressCard from './TargetProgressCard';
 import './Dashboard.css';
 
 const toLocalDateKey = (date) => {
@@ -819,22 +823,42 @@ function formatBarPeriodFull(value, granularity) {
     return `ថ្ងៃ ${value}`;
 }
 
-function ContractBarChart({ series, counts, onGranularityChange, animationKey }) {
-    const { granularity, points } = series;
+function ContractBarChart({
+    series,
+    counts,
+    metricMode,
+    onMetricModeChange,
+    onGranularityChange,
+    animationKey,
+}) {
+    const {
+        granularity,
+        points,
+        amounts = { total: 0, new: 0, renewed: 0 },
+        spanDays = 0,
+    } = series;
     const [hoverIndex, setHoverIndex] = useState(null);
 
     useEffect(() => {
         setHoverIndex(null);
-    }, [points, granularity]);
+    }, [points, granularity, metricMode]);
 
-    const rawMax = Math.max(1, ...points.flatMap((point) => [point.total, point.new, point.renewed]));
+    const keys = metricMode === 'money'
+        ? ['disbursedAmount', 'newDisbursedAmount', 'renewedDisbursedAmount']
+        : ['total', 'new', 'renewed'];
+    const summaryValues = metricMode === 'money' ? amounts : counts;
+    const formatBarValue = metricMode === 'money' ? compactMoney : formatCount;
+    const rawMax = Math.max(1, ...points.flatMap((point) => keys.map((key) => point[key] || 0)));
     const yTicks = [rawMax, Math.ceil(rawMax / 2), 0];
     const hoveredPoint = hoverIndex !== null ? points[hoverIndex] : null;
     const prevPoint = hoverIndex !== null && hoverIndex > 0 ? points[hoverIndex - 1] : null;
+    const getComparisonValue = (point) => metricMode === 'money' ? point.disbursedAmount : point.total;
 
     let diffPct = null;
-    if (hoveredPoint && prevPoint && prevPoint.total > 0) {
-        diffPct = Math.round(((hoveredPoint.total - prevPoint.total) / prevPoint.total) * 100);
+    if (hoveredPoint && prevPoint && getComparisonValue(prevPoint) > 0) {
+        diffPct = Math.round(
+            ((getComparisonValue(hoveredPoint) - getComparisonValue(prevPoint)) / getComparisonValue(prevPoint)) * 100,
+        );
     }
 
     return (
@@ -842,23 +866,39 @@ function ContractBarChart({ series, counts, onGranularityChange, animationKey })
             <ChartHeading
                 icon={FaUsers}
                 title="ប្រៀបធៀបចំនួនកិច្ចសន្យាអតិថិជនតាមរយៈពេល"
-                subtitle="Compare Total, New, and Renew contracts across days, months, or years"
+                subtitle="ប្រៀបធៀបចំនួនកិច្ចសន្យា ឬទឹកប្រាក់បញ្ចេញ តាមថ្ងៃ ខែ និងឆ្នាំ"
                 iconClass="blue-icon"
                 rightSlot={(
                     <div className="compare-header-controls">
                         <div className="custom-legend">
                             <span className="legend-badge legend-pill-blue">
                                 <i className="legend-dot dot-blue" />
-                                <span>សរុប ({formatCount(counts.total)})</span>
+                                <span>សរុប ({formatBarValue(summaryValues.total)})</span>
                             </span>
                             <span className="legend-badge legend-pill-green">
                                 <i className="legend-dot dot-green" />
-                                <span>ថ្មី ({formatCount(counts.new)})</span>
+                                <span>ថ្មី ({formatBarValue(summaryValues.new)})</span>
                             </span>
                             <span className="legend-badge legend-pill-purple">
                                 <i className="legend-dot dot-purple" />
-                                <span>ដាក់ឡើងវិញ ({formatCount(counts.renewed)})</span>
+                                <span>ដាក់ឡើងវិញ ({formatBarValue(summaryValues.renewed)})</span>
                             </span>
+                        </div>
+                        <div className="timeframe-switch" role="group" aria-label="Contract chart value type">
+                            {[
+                                { id: 'count', label: 'ចំនួន' },
+                                { id: 'money', label: 'ទឹកប្រាក់' },
+                            ].map((option) => (
+                                <button
+                                    key={option.id}
+                                    type="button"
+                                    aria-pressed={metricMode === option.id}
+                                    className={`btn-timeframe ${metricMode === option.id ? 'active' : ''}`}
+                                    onClick={() => onMetricModeChange(option.id)}
+                                >
+                                    {option.label}
+                                </button>
+                            ))}
                         </div>
                         <div className="timeframe-switch" role="group" aria-label="Bar chart period grouping">
                             {[
@@ -870,7 +910,7 @@ function ContractBarChart({ series, counts, onGranularityChange, animationKey })
                                     key={option.id}
                                     type="button"
                                     className={`btn-timeframe ${granularity === option.id ? 'active' : ''}`}
-                                    disabled={points.length > 730 && option.id !== 'year'}
+                                    disabled={spanDays > 730 && option.id !== 'year'}
                                     onClick={() => onGranularityChange(option.id)}
                                 >
                                     {option.label}
@@ -888,7 +928,7 @@ function ContractBarChart({ series, counts, onGranularityChange, animationKey })
                     <>
                         <div className="compare-y-axis" aria-hidden="true">
                             {yTicks.map((tick, idx) => (
-                                <span key={`${tick}-${idx}`}>{formatCount(tick)}</span>
+                                <span key={`${tick}-${idx}`}>{formatBarValue(tick)}</span>
                             ))}
                         </div>
 
@@ -898,7 +938,7 @@ function ContractBarChart({ series, counts, onGranularityChange, animationKey })
                                 className="compare-bars-plot"
                                 style={{ '--period-count': points.length }}
                                 role="img"
-                                aria-label="Comparative customer contracts bar chart"
+                                aria-label={`${metricMode === 'money' ? 'Contract disbursement amounts' : 'Contract counts'} bar chart`}
                             >
                                 <div className="compare-grid-lines" aria-hidden="true">
                                     <span />
@@ -912,21 +952,21 @@ function ContractBarChart({ series, counts, onGranularityChange, animationKey })
                                         {
                                             id: 'total',
                                             label: 'សរុប',
-                                            value: point.total,
+                                            value: metricMode === 'money' ? point.disbursedAmount : point.total,
                                             gradient: 'linear-gradient(180deg, #60a5fa 0%, #2563eb 100%)',
                                             shadow: 'rgba(37, 99, 235, 0.25)',
                                         },
                                         {
                                             id: 'new',
                                             label: 'ថ្មី',
-                                            value: point.new,
+                                            value: metricMode === 'money' ? point.newDisbursedAmount : point.new,
                                             gradient: 'linear-gradient(180deg, #34d399 0%, #059669 100%)',
                                             shadow: 'rgba(5, 150, 105, 0.25)',
                                         },
                                         {
                                             id: 'renewed',
                                             label: 'ដាក់ឡើងវិញ',
-                                            value: point.renewed,
+                                            value: metricMode === 'money' ? point.renewedDisbursedAmount : point.renewed,
                                             gradient: 'linear-gradient(180deg, #a78bfa 0%, #7c3aed 100%)',
                                             shadow: 'rgba(124, 58, 237, 0.25)',
                                         },
@@ -947,7 +987,9 @@ function ContractBarChart({ series, counts, onGranularityChange, animationKey })
                                                     return (
                                                         <div className="compare-bar-slot" key={bar.id}>
                                                             {bar.value > 0 && (
-                                                                <span className="compare-bar-num">{formatCount(bar.value)}</span>
+                                                                <span className={`compare-bar-num ${metricMode === 'money' ? 'is-money' : ''}`}>
+                                                                    {formatBarValue(bar.value)}
+                                                                </span>
                                                             )}
                                                             <div className="compare-bar-track">
                                                                 <div
@@ -984,9 +1026,199 @@ function ContractBarChart({ series, counts, onGranularityChange, animationKey })
                                     )}
                                 </div>
                                 <div className="compare-tooltip-stats">
-                                    <span><i className="legend-dot dot-blue" /> សរុប: <strong>{formatCount(hoveredPoint.total)}</strong></span>
-                                    <span><i className="legend-dot dot-green" /> ថ្មី: <strong>{formatCount(hoveredPoint.new)}</strong></span>
-                                    <span><i className="legend-dot dot-purple" /> ដាក់ឡើងវិញ: <strong>{formatCount(hoveredPoint.renewed)}</strong></span>
+                                    <span><i className="legend-dot dot-blue" /> សរុប: <strong>{formatCount(hoveredPoint.total)} · {money(hoveredPoint.disbursedAmount)}</strong></span>
+                                    <span><i className="legend-dot dot-green" /> ថ្មី: <strong>{formatCount(hoveredPoint.new)} · {money(hoveredPoint.newDisbursedAmount)}</strong></span>
+                                    <span><i className="legend-dot dot-purple" /> ដាក់ឡើងវិញ: <strong>{formatCount(hoveredPoint.renewed)} · {money(hoveredPoint.renewedDisbursedAmount)}</strong></span>
+                                </div>
+                            </div>
+                        )}
+                    </>
+                )}
+            </div>
+        </section>
+    );
+}
+
+function CashflowBarChart({ series, onGranularityChange, animationKey }) {
+    const { granularity, points, cashTotals, spanDays = 0 } = series;
+    const [hoverIndex, setHoverIndex] = useState(null);
+    const categories = [
+        {
+            id: 'received',
+            label: 'ទទួលបាន',
+            pointKey: 'receivedAmount',
+            total: cashTotals.received,
+            gradient: 'linear-gradient(180deg, #60a5fa 0%, #2563eb 100%)',
+            shadow: 'rgba(37, 99, 235, 0.25)',
+            dot: 'dot-blue',
+        },
+        {
+            id: 'principal',
+            label: 'បង់ដើម',
+            pointKey: 'principalPaidAmount',
+            total: cashTotals.principal,
+            gradient: 'linear-gradient(180deg, #34d399 0%, #059669 100%)',
+            shadow: 'rgba(5, 150, 105, 0.25)',
+            dot: 'dot-green',
+        },
+        {
+            id: 'redeem',
+            label: 'លោះ',
+            pointKey: 'redeemPrincipalAmount',
+            total: cashTotals.redeem,
+            gradient: 'linear-gradient(180deg, #a78bfa 0%, #7c3aed 100%)',
+            shadow: 'rgba(124, 58, 237, 0.25)',
+            dot: 'dot-purple',
+        },
+        {
+            id: 'renewal',
+            label: 'ដាក់ឡើងវិញ',
+            pointKey: 'renewedDisbursedAmount',
+            total: cashTotals.renewal,
+            gradient: 'linear-gradient(180deg, #fbbf24 0%, #d97706 100%)',
+            shadow: 'rgba(217, 119, 6, 0.25)',
+            dot: 'dot-orange',
+        },
+        {
+            id: 'nonCompliance',
+            label: 'ខុសលក្ខខណ្ឌ',
+            pointKey: 'nonComplianceAmount',
+            total: cashTotals.nonCompliance,
+            gradient: 'linear-gradient(180deg, #fb7185 0%, #e11d48 100%)',
+            shadow: 'rgba(225, 29, 72, 0.25)',
+            dot: 'dot-red',
+        },
+    ];
+    const rawMax = Math.max(1, ...points.flatMap((point) => (
+        categories.map(({ pointKey }) => Number(point[pointKey]) || 0)
+    )));
+    const yTicks = [rawMax, Math.ceil(rawMax / 2), 0];
+    const hoveredPoint = hoverIndex !== null ? points[hoverIndex] : null;
+    const previousPoint = hoverIndex !== null && hoverIndex > 0 ? points[hoverIndex - 1] : null;
+    const previousReceived = Number(previousPoint?.receivedAmount) || 0;
+    const received = Number(hoveredPoint?.receivedAmount) || 0;
+    const receivedChange = previousReceived > 0
+        ? Math.round(((received - previousReceived) / previousReceived) * 100)
+        : null;
+
+    useEffect(() => {
+        setHoverIndex(null);
+    }, [points, granularity]);
+
+    return (
+        <section className="chart-card dashboard-panel dashboard-enter compare-chart-card dashboard-cashflow-chart">
+            <ChartHeading
+                icon={FaCoins}
+                title="ប្រៀបធៀបទឹកប្រាក់ទទួលបាន និងប្រភេទបង់ប្រាក់តាមរយៈពេល"
+                subtitle="ទឹកប្រាក់សរុប បង់ដើម លោះ ដាក់ឡើងវិញ និងខុសលក្ខខណ្ឌ"
+                iconClass="green-icon"
+                rightSlot={(
+                    <div className="compare-header-controls">
+                        <div className="custom-legend">
+                            {categories.map((category) => (
+                                <span key={category.id} className="legend-badge">
+                                    <i className={`legend-dot ${category.dot}`} />
+                                    <span>{category.label} ({compactMoney(category.total)})</span>
+                                </span>
+                            ))}
+                        </div>
+                        <div className="timeframe-switch" role="group" aria-label="Cashflow chart period grouping">
+                            {[
+                                { id: 'day', label: 'តាមថ្ងៃ' },
+                                { id: 'month', label: 'តាមខែ' },
+                                { id: 'year', label: 'តាមឆ្នាំ' },
+                            ].map((option) => (
+                                <button
+                                    key={option.id}
+                                    type="button"
+                                    aria-pressed={granularity === option.id}
+                                    className={`btn-timeframe ${granularity === option.id ? 'active' : ''}`}
+                                    disabled={spanDays > 730 && option.id !== 'year'}
+                                    onClick={() => onGranularityChange(option.id)}
+                                >
+                                    {option.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+            />
+            <div className="compare-bars-shell">
+                {points.length === 0 ? (
+                    <div className="chart-empty">មិនមានទិន្នន័យទឹកប្រាក់ក្នុងចន្លោះថ្ងៃនេះទេ</div>
+                ) : (
+                    <>
+                        <div className="compare-y-axis" aria-hidden="true">
+                            {yTicks.map((tick, index) => (
+                                <span key={`${tick}-${index}`}>{compactMoney(tick)}</span>
+                            ))}
+                        </div>
+                        <div className="compare-bars-scroll">
+                            <div
+                                key={`${animationKey}-${granularity}-cashflow`}
+                                className="compare-bars-plot"
+                                style={{ '--period-count': points.length }}
+                                role="img"
+                                aria-label="Cashflow amounts by period"
+                            >
+                                <div className="compare-grid-lines" aria-hidden="true">
+                                    <span />
+                                    <span />
+                                    <span />
+                                </div>
+                                {points.map((point, index) => (
+                                    <div
+                                        key={point.date}
+                                        className={`compare-period-col ${hoverIndex === index ? 'is-active' : ''}`}
+                                        onMouseEnter={() => setHoverIndex(index)}
+                                        onMouseLeave={() => setHoverIndex(null)}
+                                    >
+                                        <div className="compare-group-bars compare-group-bars-financial">
+                                            {categories.map((category, categoryIndex) => {
+                                                const value = Number(point[category.pointKey]) || 0;
+                                                const heightPct = value > 0 ? Math.max(6, (value / rawMax) * 100) : 0;
+                                                return (
+                                                    <div className="compare-bar-slot" key={category.id}>
+                                                        <div className="compare-bar-track">
+                                                            <div
+                                                                className="compare-bar-fill"
+                                                                title={`${category.label}: ${money(value)}`}
+                                                                style={{
+                                                                    height: `${heightPct}%`,
+                                                                    background: category.gradient,
+                                                                    boxShadow: value > 0 ? `0 4px 10px -3px ${category.shadow}` : 'none',
+                                                                    animationDelay: `${Math.min(index * 35 + categoryIndex * 25, 420)}ms`,
+                                                                }}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                        <span className="compare-period-label">
+                                            {formatBarPeriodLabel(point.date, granularity)}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                        {hoveredPoint && (
+                            <div className="compare-floating-summary" role="status">
+                                <div className="compare-tooltip-head">
+                                    <strong>{formatBarPeriodFull(hoveredPoint.date, granularity)}</strong>
+                                    {receivedChange !== null && (
+                                        <span className={`compare-delta-badge ${receivedChange >= 0 ? 'delta-up' : 'delta-down'}`}>
+                                            {receivedChange >= 0 ? `+${receivedChange}%` : `${receivedChange}%`} ទទួលបានធៀបមុន
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="compare-tooltip-stats compare-cashflow-tooltip-stats">
+                                    {categories.map((category) => (
+                                        <span key={category.id}>
+                                            <i className={`legend-dot ${category.dot}`} />
+                                            {category.label}: <strong>{money(hoveredPoint[category.pointKey])}</strong>
+                                        </span>
+                                    ))}
                                 </div>
                             </div>
                         )}
@@ -998,15 +1230,21 @@ function ContractBarChart({ series, counts, onGranularityChange, animationKey })
 }
 
 function Dashboard() {
+    const canPerformTargetAction = usePageActionPermissions(Route.target);
+    const canReadTargets = canPerformTargetAction('read');
     const [contracts, setContracts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [dashboardTransactions, setDashboardTransactions] = useState([]);
     const [dashboardTransactionsLoading, setDashboardTransactionsLoading] = useState(true);
     const [dashboardTransactionsError, setDashboardTransactionsError] = useState('');
+    const [dashboardTargets, setDashboardTargets] = useState([]);
+    const [dashboardTargetsLoading, setDashboardTargetsLoading] = useState(true);
+    const [dashboardTargetsError, setDashboardTargetsError] = useState('');
     const [refreshVersion, setRefreshVersion] = useState(0);
     const [range, setRange] = useState({ isAll: true });
     const [barGranularity, setBarGranularity] = useState('auto');
+    const [barMetricMode, setBarMetricMode] = useState('count');
     const [moneyFlowGranularity, setMoneyFlowGranularity] = useState('month');
     const [moneyFlowChartMode, setMoneyFlowChartMode] = useState('both');
     const [deviceModelStatusFilter, setDeviceModelStatusFilter] = useState('activated');
@@ -1072,14 +1310,45 @@ function Dashboard() {
         };
     }, [refreshVersion, range]);
 
+    useEffect(() => {
+        if (!canReadTargets) {
+            setDashboardTargets([]);
+            setDashboardTargetsError('');
+            setDashboardTargetsLoading(false);
+            return undefined;
+        }
+
+        const controller = new AbortController();
+        let isCurrent = true;
+        setDashboardTargetsLoading(true);
+        setDashboardTargetsError('');
+        listTargets({ signal: controller.signal, includePeriods: true })
+            .then(({ targets }) => {
+                if (isCurrent) setDashboardTargets(targets);
+            })
+            .catch((requestError) => {
+                if (isCurrent && !controller.signal.aborted) {
+                    setDashboardTargets([]);
+                    setDashboardTargetsError(requestError.message || 'Could not load Target progress');
+                }
+            })
+            .finally(() => {
+                if (isCurrent) setDashboardTargetsLoading(false);
+            });
+        return () => {
+            isCurrent = false;
+            controller.abort();
+        };
+    }, [canReadTargets, refreshVersion]);
+
     const metrics = useMemo(
         () => buildDashboardMetrics(contracts, range, today, moneyFlowGranularity),
         [contracts, range, today, moneyFlowGranularity],
     );
 
     const contractBarSeries = useMemo(
-        () => buildContractBarSeries(contracts, range, barGranularity, today),
-        [contracts, range, barGranularity, today],
+        () => buildContractBarSeries(contracts, range, barGranularity, today, metrics.dailyFinancialTotals),
+        [contracts, range, barGranularity, today, metrics.dailyFinancialTotals],
     );
 
     const deviceModelGroups = useMemo(
@@ -1219,6 +1488,13 @@ function Dashboard() {
                     <ContractBarChart
                         series={contractBarSeries}
                         counts={metrics.contractCounts}
+                        metricMode={barMetricMode}
+                        onMetricModeChange={setBarMetricMode}
+                        onGranularityChange={setBarGranularity}
+                        animationKey={animationKey}
+                    />
+                    <CashflowBarChart
+                        series={contractBarSeries}
                         onGranularityChange={setBarGranularity}
                         animationKey={animationKey}
                     />
@@ -1290,6 +1566,14 @@ function Dashboard() {
                         ? 'All transactions · All time'
                         : `Transactions · ${range.start} — ${range.end}`}
                 />
+
+                {canReadTargets && (
+                    <TargetProgressCard
+                        targets={dashboardTargets}
+                        loading={dashboardTargetsLoading}
+                        error={dashboardTargetsError}
+                    />
+                )}
             </div>
         </main>
     );

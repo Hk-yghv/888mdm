@@ -89,7 +89,8 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
 
 export const PAGE_ROUTE_ACTIONS = {
     '/customer': ['portal_qr'],
-    '/customer-contract': ['create', 'print'],
+    '/customer-contract': ['create', 'edit', 'delete', 'print'],
+    '/target': ['create', 'edit', 'delete'],
     '/accounting/transactions': ['create', 'edit', 'delete'],
     '/accounting/items': ['create', 'edit', 'delete'],
     '/accounting/business-expense': ['create', 'edit', 'delete'],
@@ -128,6 +129,27 @@ export const PAGE_ROUTE_ACTIONS = {
 };
 
 export const PAGE_PERMISSION_ALIASES = {
+    '/customer-contract/create': [
+        {
+            route: '/customer-contract',
+            readActions: ['create'],
+            actions: { create: ['create'] },
+        },
+    ],
+    '/customer-contract/:contractId/edit': [
+        {
+            route: '/customer-contract',
+            readActions: ['edit'],
+            actions: { edit: ['edit'] },
+        },
+    ],
+    '/customer-contract/:contractId/view': [
+        {
+            route: '/customer-contract',
+            readActions: ['read'],
+            actions: {},
+        },
+    ],
     '/contract/applicant/applicant_create': [
         {
             route: '/contract/applicant/applicant_list',

@@ -34,19 +34,42 @@ function requireBrand(req) {
   }
 }
 
+function getSubBrandScope(req) {
+  return req.allSubBrands
+    ? { $in: req.availableSubBrandIds }
+    : req.subBrandId;
+}
+
 router.get('/', async (req, res, next) => {
   try {
     requirePermission(req, 'read');
     requireDatabase();
     requireBrand(req);
-    const subBrandId = req.allSubBrands
-      ? { $in: req.availableSubBrandIds }
-      : req.subBrandId;
     const contracts = await CustomerContractDocument.find({
       brandId: req.brandId,
-      subBrandId,
+      subBrandId: getSubBrandScope(req),
     }).sort({ createdAt: -1, _id: -1 }).limit(1000).lean().exec();
     return res.json({ contracts });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/:id', async (req, res, next) => {
+  try {
+    requirePermission(req, 'read');
+    requireDatabase();
+    requireBrand(req);
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      throw routeError(400, 'Invalid Customer Contract ID');
+    }
+    const contract = await CustomerContractDocument.findOne({
+      _id: req.params.id,
+      brandId: req.brandId,
+      subBrandId: getSubBrandScope(req),
+    }).lean().exec();
+    if (!contract) throw routeError(404, 'Customer Contract was not found');
+    return res.json({ contract });
   } catch (error) {
     return next(error);
   }
@@ -74,6 +97,57 @@ router.post('/', async (req, res, next) => {
       createdBy: String(req.account?.name || req.account?.accountId || 'Unknown').trim(),
     });
     return res.status(201).json({ contract });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.put('/:id', async (req, res, next) => {
+  try {
+    requirePermission(req, 'edit');
+    requireDatabase();
+    requireBrand(req);
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      throw routeError(400, 'Invalid Customer Contract ID');
+    }
+
+    let values;
+    try {
+      values = normalizeCustomerContractDocument(req.body);
+    } catch (validationError) {
+      throw routeError(400, validationError.message);
+    }
+    const contract = await CustomerContractDocument.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        brandId: req.brandId,
+        subBrandId: getSubBrandScope(req),
+      },
+      { $set: values },
+      { new: true, runValidators: true },
+    );
+    if (!contract) throw routeError(404, 'Customer Contract was not found');
+    return res.json({ contract });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.delete('/:id', async (req, res, next) => {
+  try {
+    requirePermission(req, 'delete');
+    requireDatabase();
+    requireBrand(req);
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      throw routeError(400, 'Invalid Customer Contract ID');
+    }
+    const contract = await CustomerContractDocument.findOneAndDelete({
+      _id: req.params.id,
+      brandId: req.brandId,
+      subBrandId: getSubBrandScope(req),
+    });
+    if (!contract) throw routeError(404, 'Customer Contract was not found');
+    return res.json({ success: true });
   } catch (error) {
     return next(error);
   }

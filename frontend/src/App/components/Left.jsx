@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from "react-router-dom";
 import { MdDashboard, MdEmail, MdEventRepeat, MdEventAvailable } from "react-icons/md";
 import { IoChevronDownOutline } from "react-icons/io5";
-import { FaFileContract, FaUser } from "react-icons/fa";
+import { FaBullseye, FaFileContract, FaUser } from "react-icons/fa";
 import { FaAnglesLeft } from "react-icons/fa6";
 import { LuWallet, LuMonitorSmartphone, LuSettings, LuPrinter, LuChartNoAxesCombined, LuDatabase } from "react-icons/lu";
 
@@ -32,8 +32,7 @@ const SIDEBAR_ROUTE_GROUPS = [
     { menuRoute: Route.installment.recipt, paths: [Route.installment.recipt] },
     { menuRoute: Route.installment.calender, paths: [Route.installment.calender] },
     { menuRoute: Route.deviceCustomer.lostMode, paths: [Route.deviceCustomer.lostMode] },
-    { menuRoute: Route.team.member, paths: [Route.team.member] },
-    { menuRoute: Route.team.dayoff, paths: [Route.team.dayoff] },
+    { menuRoute: Route.team.member, paths: [Route.team.member, Route.team.dayoff, Route.target] },
 
     {
         menuRoute: Route.settings.brandSubbrand,
@@ -118,7 +117,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
     const showPrintMenu = [Route.print.printID, Route.print.printDocument].some(canRead);
     const showInstallmentMenu = INSTALLMENT_MENU_ROUTES.some(canRead);
     const showDeviceCustomerMenu = canRead(Route.deviceCustomer.lostMode);
-    const showTeamMenu = [Route.team.member, Route.team.dayoff].some(canRead);
+    const showTeamMenu = [Route.team.member, Route.team.dayoff, Route.target].some(canRead);
     const showSettingsMenu = SETTINGS_MENU_ROUTES.some(canRead);
     const showReportMenu = REPORT_MENU_ROUTES.some(canRead);
     const showDataManagementMenu = DATA_MANAGEMENT_MENU_ROUTES.some(canRead);
@@ -522,15 +521,22 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                         <div className="sidebar-dropdown__inner">
                             <div className="ml-3 pl-1 pt-2">
 
-                                <Link to={Route.team.member} className={`${submenuLinkClassName(activeRoute === Route.team.member)} ${canRead(Route.team.member) ? '' : 'hidden'}`}>
+                                <Link to={Route.team.member} className={`${submenuLinkClassName(pathname === Route.team.member)} ${canRead(Route.team.member) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Member</span>
                                     </li>
                                 </Link>
 
-                                <Link to={Route.team.dayoff} className={`${submenuLinkClassName(activeRoute === Route.team.dayoff)} ${canRead(Route.team.dayoff) ? '' : 'hidden'}`}>
+                                <Link to={Route.team.dayoff} className={`${submenuLinkClassName(pathname === Route.team.dayoff)} ${canRead(Route.team.dayoff) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Day Off</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.target} className={`${submenuLinkClassName(pathname === Route.target)} ${canRead(Route.target) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <FaBullseye />
+                                        <span>Target</span>
                                     </li>
                                 </Link>
 

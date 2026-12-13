@@ -57,6 +57,7 @@ export async function ensureProtectedAdministrator() {
       accountId,
       name: config.name,
       username: config.username,
+      usernameDisplay: config.username,
       passwordHash: config.passwordHash,
       twoFactorEnabled: true,
       telegramBotId: bots[0]._id,
@@ -81,6 +82,7 @@ export async function ensureProtectedAdministrator() {
   const values = {
     name: config.name,
     username: config.username,
+    usernameDisplay: config.username,
     passwordHash: config.passwordHash,
     twoFactorEnabled: true,
     telegramBotId: bots[0]._id,

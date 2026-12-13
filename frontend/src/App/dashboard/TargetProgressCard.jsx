@@ -1,0 +1,238 @@
+import { useState } from 'react';
+import { FaBullseye } from 'react-icons/fa';
+import { getTargetProgressSummary } from '../../utils/targetProgress';
+
+const METRIC_LABELS = {
+    money: 'ប្រាក់ (USD)',
+    device: 'ឧបករណ៍',
+    customer: 'អតិថិជន',
+};
+const PERIOD_LABELS = {
+    day: 'ថ្ងៃ',
+    month: 'ខែ',
+    year: 'ឆ្នាំ',
+};
+const MAX_VISIBLE_PERIODS = 36;
+
+function formatMetricValue(metric, value) {
+    const number = Number(value) || 0;
+    return metric === 'money'
+        ? `$${number.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+        : Math.round(number).toLocaleString('en-US');
+}
+
+function formatAxisValue(metric, value) {
+    const number = Number(value) || 0;
+    if (metric !== 'money') return Math.round(number).toLocaleString('en-US');
+    if (number >= 1000000) return `$${(number / 1000000).toFixed(1)}m`;
+    if (number >= 1000) return `$${(number / 1000).toFixed(1)}k`;
+    return `$${number.toFixed(0)}`;
+}
+
+function formatPeriod(value, periodType) {
+    if (periodType === 'year') return value;
+    if (periodType === 'month') return `${value.slice(5, 7)}/${value.slice(0, 4)}`;
+    return `${value.slice(8, 10)}/${value.slice(5, 7)}`;
+}
+
+function formatDate(value) {
+    if (!value) return '—';
+    const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return match ? `${match[3]}-${match[2]}-${match[1]}` : String(value);
+}
+
+function TargetBarChart({ target }) {
+    const periods = Array.isArray(target.periods) ? target.periods : [];
+    const visiblePeriods = periods.slice(-MAX_VISIBLE_PERIODS);
+    if (visiblePeriods.length === 0) {
+        return <p className="dashboard-target-empty">មិនទាន់មានទិន្នន័យតាមរយៈពេលនេះទេ។</p>;
+    }
+
+    const goal = Number(target.goal) || 0;
+    const maxValue = Math.max(goal, ...visiblePeriods.map(({ actual }) => Number(actual) || 0), 1) * 1.15;
+    const chartHeight = 250;
+    const left = 64;
+    const right = 28;
+    const top = 24;
+    const bottom = 194;
+    const plotHeight = bottom - top;
+    const width = Math.max(640, left + right + visiblePeriods.length * 58);
+    const plotWidth = width - left - right;
+    const slotWidth = plotWidth / visiblePeriods.length;
+    const targetY = bottom - (goal / maxValue) * plotHeight;
+    const latestPeriod = periods[periods.length - 1];
+    const summary = getTargetProgressSummary(latestPeriod);
+    const deltaPercent = Math.abs(summary.percentage - 100);
+    const progressWidth = Math.min(summary.percentage, 100);
+
+    return (
+        <>
+            <div className="dashboard-target-summary">
+                <div>
+                    <span className="dashboard-target-period-label">វឌ្ឍនភាពរយៈពេល {formatPeriod(latestPeriod.period, target.period)}</span>
+                    <strong className="dashboard-target-value">
+                        {formatMetricValue(target.metric, summary.actual)}
+                        <span> / {formatMetricValue(target.metric, summary.goal)}</span>
+                    </strong>
+                </div>
+                <div className="dashboard-target-result">
+                    <strong className={summary.achieved ? 'is-achieved' : 'is-below'}>
+                        {summary.percentage.toLocaleString('en-US', { maximumFractionDigits: 1 })}%
+                    </strong>
+                    <span>
+                        {summary.achieved
+                            ? `លើសគោលដៅ ${deltaPercent.toLocaleString('en-US', { maximumFractionDigits: 1 })}% · ${formatMetricValue(target.metric, summary.excess)}`
+                            : `ខ្វះ ${deltaPercent.toLocaleString('en-US', { maximumFractionDigits: 1 })}% · ${formatMetricValue(target.metric, summary.remaining)}`}
+                    </span>
+                </div>
+            </div>
+            <div className="dashboard-target-progress-track" aria-label={`Target achievement ${summary.percentage.toFixed(1)} percent`}>
+                <div
+                    className={summary.achieved ? 'dashboard-target-progress-fill is-achieved' : 'dashboard-target-progress-fill'}
+                    style={{ width: `${progressWidth}%` }}
+                />
+            </div>
+            <div className="dashboard-target-chart-scroll">
+                <svg
+                    className="dashboard-target-chart"
+                    width={width}
+                    height={chartHeight}
+                    viewBox={`0 0 ${width} ${chartHeight}`}
+                    role="img"
+                    aria-label={`${target.metric} target actuals grouped by ${target.period}`}
+                >
+                    <defs>
+                        <linearGradient id="target-actual-gradient" x1="0" x2="0" y1="0" y2="1">
+                            <stop offset="0%" stopColor="#38bdf8" />
+                            <stop offset="100%" stopColor="#2563eb" />
+                        </linearGradient>
+                    </defs>
+                    {[0, 0.5, 1].map((fraction) => {
+                        const y = bottom - fraction * plotHeight;
+                        const value = fraction * maxValue;
+                        return (
+                            <g key={fraction}>
+                                <line x1={left} x2={width - right} y1={y} y2={y} className="dashboard-target-grid-line" />
+                                <text x={left - 8} y={y + 4} textAnchor="end" className="dashboard-target-axis-label">
+                                    {formatAxisValue(target.metric, value)}
+                                </text>
+                            </g>
+                        );
+                    })}
+                    <line
+                        x1={left}
+                        x2={width - right}
+                        y1={targetY}
+                        y2={targetY}
+                        className="dashboard-target-goal-line"
+                    />
+                    <text x={width - right} y={targetY - 7} textAnchor="end" className="dashboard-target-goal-label">
+                        គោលដៅ {formatMetricValue(target.metric, goal)}
+                    </text>
+                    {visiblePeriods.map((period, index) => {
+                        const actual = Number(period.actual) || 0;
+                        const barHeight = (actual / maxValue) * plotHeight;
+                        const barWidth = Math.min(34, slotWidth * 0.58);
+                        const x = left + index * slotWidth + (slotWidth - barWidth) / 2;
+                        const y = bottom - barHeight;
+                        const pointSummary = getTargetProgressSummary(period);
+                        return (
+                            <g key={period.period}>
+                                <title>
+                                    {formatPeriod(period.period, target.period)}: {formatMetricValue(target.metric, actual)}
+                                    {' / '}{formatMetricValue(target.metric, goal)} ({pointSummary.percentage.toFixed(1)}%)
+                                </title>
+                                <rect
+                                    x={x}
+                                    y={Math.min(y, bottom - 2)}
+                                    width={barWidth}
+                                    height={Math.max(2, barHeight)}
+                                    rx="4"
+                                    fill="url(#target-actual-gradient)"
+                                />
+                                <text
+                                    x={x + barWidth / 2}
+                                    y={bottom + 19}
+                                    textAnchor="middle"
+                                    className="dashboard-target-axis-label"
+                                >
+                                    {formatPeriod(period.period, target.period)}
+                                </text>
+                            </g>
+                        );
+                    })}
+                </svg>
+            </div>
+            <div className="dashboard-target-chart-legend">
+                <span><i className="dashboard-target-legend-bar" /> លទ្ធផលពិត</span>
+                <span><i className="dashboard-target-legend-line" /> គោលដៅ {formatMetricValue(target.metric, goal)}</span>
+                {Number(target.periodsCount) > visiblePeriods.length && <span>បង្ហាញ {visiblePeriods.length} រយៈពេលថ្មីៗបំផុត</span>}
+            </div>
+        </>
+    );
+}
+
+export default function TargetProgressCard({ targets, loading, error }) {
+    const [selectedTargetId, setSelectedTargetId] = useState('');
+    const selectedTarget = targets.find((target) => String(target._id) === selectedTargetId) || targets[0];
+
+    return (
+        <section className="chart-card dashboard-panel dashboard-enter dashboard-target-card" aria-labelledby="dashboard-target-title">
+            <div className="c-head-row">
+                <div className="c-title-box">
+                    <div className="title-icon-line">
+                        <span className="mini-icon orange-icon"><FaBullseye aria-hidden="true" /></span>
+                        <h3 id="dashboard-target-title">Target Progress</h3>
+                    </div>
+                    <span className="c-subtitle">លទ្ធផលប្រៀបធៀបនឹងគោលដៅតាមថ្ងៃ ខែ ឬឆ្នាំ</span>
+                </div>
+                {!loading && !error && targets.length > 0 && (
+                    <span className="dashboard-target-count">{targets.length} Targets</span>
+                )}
+            </div>
+
+            {error ? (
+                <p role="alert" className="dashboard-alert">មិនអាចទាញយក Target បាន៖ {error}</p>
+            ) : loading ? (
+                <p role="status" className="dashboard-target-empty">កំពុងផ្ទុក Target...</p>
+            ) : targets.length === 0 ? (
+                <p className="dashboard-target-empty">មិនទាន់មាន Target សម្រាប់ Brand នេះទេ។</p>
+            ) : (
+                <>
+                    <div className="dashboard-target-tabs" role="tablist" aria-label="Select a Target">
+                        {targets.map((target, index) => {
+                            const targetId = String(target._id);
+                            const isSelected = String(selectedTarget?._id) === targetId;
+                            return (
+                                <button
+                                    key={targetId}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={isSelected}
+                                    aria-controls="dashboard-target-panel"
+                                    onClick={() => setSelectedTargetId(targetId)}
+                                    className={`dashboard-target-tab ${isSelected ? 'is-active' : ''}`}
+                                >
+                                    <span>Target {index + 1}</span>
+                                    <small>{METRIC_LABELS[target.metric] || target.metric} · 1{PERIOD_LABELS[target.period] || target.period}</small>
+                                </button>
+                            );
+                        })}
+                    </div>
+                    {selectedTarget && (
+                        <div id="dashboard-target-panel" role="tabpanel" className="dashboard-target-panel">
+                            <div className="dashboard-target-detail">
+                                <strong>{METRIC_LABELS[selectedTarget.metric] || selectedTarget.metric} · រៀងរាល់ {PERIOD_LABELS[selectedTarget.period] || selectedTarget.period}</strong>
+                                <span>
+                                    ចាប់ពី {formatDate(selectedTarget.startDate)}
+                                    {selectedTarget.expiredDate ? ` · ផុតកំណត់ ${formatDate(selectedTarget.expiredDate)}` : ' · មិនកំណត់ថ្ងៃបញ្ចប់'}
+                                </span>
+                            </div>
+                            <TargetBarChart target={selectedTarget} />
+                        </div>
+                    )}
+                </>
+            )}
+        </section>
+    );
+}

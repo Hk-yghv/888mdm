@@ -56,6 +56,24 @@ test('inherits create-form access and actions from its configured parent page', 
     assert.equal(canReadRoute(createRoute, { [applicantRoute]: { read: true } }), false);
 });
 
+test('inherits Customer Contract edit and view access from the list page permissions', () => {
+    const listRoute = '/customer-contract';
+    const createRoute = '/customer-contract/create';
+    const editRoute = '/customer-contract/123/edit';
+    const viewRoute = '/customer-contract/123/view';
+    const permissions = {
+        [listRoute]: { read: true, create: true, edit: true, delete: true, print: true },
+    };
+
+    assert.equal(canReadRoute(createRoute, permissions), true);
+    assert.equal(canPerformPageAction(createRoute, 'create', permissions), true);
+    assert.equal(canReadRoute(editRoute, permissions), true);
+    assert.equal(canPerformPageAction(listRoute, 'edit', permissions), true);
+    assert.equal(canPerformPageAction(listRoute, 'delete', permissions), true);
+    assert.equal(canReadRoute(viewRoute, permissions), true);
+    assert.equal(canReadRoute(editRoute, { [listRoute]: { read: true } }), false);
+});
+
 test('inherits Payment Schedule route access only from its Activated action', () => {
     const activateRoute = '/contract/activate/activate_list';
     const paymentScheduleRoute = '/contract/activate/payment_schedule/123';
@@ -124,6 +142,8 @@ test('keeps all tabs available to the administrator', () => {
 
 test('exposes only action permissions supported by each page and tab', () => {
     assert.deepEqual(getPagePermissionActions('/customer'), ['portal_qr']);
+    assert.deepEqual(getPagePermissionActions('/customer-contract'), ['create', 'edit', 'delete', 'print']);
+    assert.deepEqual(getPagePermissionActions('/target'), ['create', 'edit', 'delete']);
     assert.deepEqual(getPagePermissionActions('/settings/role/list'), ['create', 'edit', 'delete']);
     assert.deepEqual(getPagePermissionActions('/accounting/transactions'), ['create', 'edit', 'delete']);
     assert.deepEqual(getPagePermissionActions('/contract/applicant/applicant_list'), [

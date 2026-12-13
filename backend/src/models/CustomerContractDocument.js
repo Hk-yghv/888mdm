@@ -1,10 +1,16 @@
 import mongoose from 'mongoose';
 import { appConnection } from '../db/connections.js';
 
+const customerContractContactSchema = new mongoose.Schema({
+  name: { type: String, default: '', trim: true, maxlength: 160 },
+  phoneNumber: { type: String, default: '', trim: true, maxlength: 40 },
+  relationship: { type: String, default: '', trim: true, maxlength: 100 },
+}, { _id: false });
+
 const customerContractDocumentSchema = new mongoose.Schema({
   brandId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
   subBrandId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
-  contractType: { type: String, enum: ['purchase', 'rental'], required: true },
+  contractType: { type: String, enum: ['purchase', 'rental', 'dual'], default: 'dual', required: true },
   customerNameKh: { type: String, required: true, trim: true, maxlength: 160 },
   dateOfBirth: { type: String, required: true },
   idNumber: { type: String, required: true, trim: true, maxlength: 80 },
@@ -15,6 +21,7 @@ const customerContractDocumentSchema = new mongoose.Schema({
   currentCommune: { type: String, required: true, trim: true, maxlength: 120 },
   currentDistrict: { type: String, required: true, trim: true, maxlength: 120 },
   currentProvince: { type: String, required: true, trim: true, maxlength: 120 },
+  contacts: { type: [customerContractContactSchema], default: [] },
   phoneBrand: { type: String, required: true, trim: true, maxlength: 100 },
   deviceModel: { type: String, required: true, trim: true, maxlength: 120 },
   color: { type: String, required: true, trim: true, maxlength: 80 },

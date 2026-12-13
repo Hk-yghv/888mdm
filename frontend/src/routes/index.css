@@ -6,7 +6,7 @@
         padding: 0;
         box-sizing: border-box;
         outline: none;
-        font-family: sans-serif, "khmer";
+        font-family: sans-serif, "simreap", "khmer";
     }
 
     body {
@@ -496,11 +496,11 @@
         }
     }
 
-    tbody.table-data-slide-from-right > tr {
+    tbody.table-data-slide-from-right>tr {
         animation: tableRowsFromRight 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
-    tbody.table-data-slide-from-left > tr {
+    tbody.table-data-slide-from-left>tr {
         animation: tableRowsFromLeft 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
@@ -524,8 +524,8 @@
         .tab-slide-exit-to-right,
         .tab-slide-enter-from-right,
         .tab-slide-enter-from-left,
-        tbody.table-data-slide-from-right > tr,
-        tbody.table-data-slide-from-left > tr,
+        tbody.table-data-slide-from-right>tr,
+        tbody.table-data-slide-from-left>tr,
         [role="dialog"].fixed.inset-0:not(.animate-backdrop):not(.animate-backdrop-out),
         [role="dialog"].fixed.inset-0:not(.animate-backdrop):not(.animate-backdrop-out)> :first-child {
             animation-duration: 1ms !important;
@@ -583,4 +583,18 @@ table td [class*="line-clamp-"] {
 @font-face {
     font-family: 'akaya';
     src: url('../assets/font/font-akayaKanadaka.ttf') format('woff2');
+}
+
+@font-face {
+    font-family: 'tacteing';
+    src: url(../assets/font/Tacteing.ttf);
+}
+
+@font-face {
+    font-family: 'simreap';
+    src: url(../assets/font/KhmerOSSiemreap.ttf);
+}
+
+[font="Symbol"] {
+    font-family: 'tacteing';
 }

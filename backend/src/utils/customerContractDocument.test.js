@@ -29,6 +29,31 @@ test('normalizes purchase agreements and rounds USD amounts to cents', () => {
   assert.equal(result.rentalTerm, '');
 });
 
+test('normalizes four optional contact entries', () => {
+  const result = normalizeCustomerContractDocument({
+    ...validPurchase,
+    contacts: [{
+      name: 'សុខ ដារ៉ា',
+      phoneNumber: '012345678',
+      relationship: 'បងប្អូន',
+    }],
+  });
+
+  assert.deepEqual(result.contacts, [
+    { name: 'សុខ ដារ៉ា', phoneNumber: '012345678', relationship: 'បងប្អូន' },
+    { name: '', phoneNumber: '', relationship: '' },
+    { name: '', phoneNumber: '', relationship: '' },
+    { name: '', phoneNumber: '', relationship: '' },
+  ]);
+  assert.throws(
+    () => normalizeCustomerContractDocument({
+      ...validPurchase,
+      contacts: Array.from({ length: 5 }, () => ({})),
+    }),
+    /Contacts must contain no more than 4 entries/,
+  );
+});
+
 test('requires rental term and daily late penalty for rental agreements', () => {
   assert.throws(
     () => normalizeCustomerContractDocument({ ...validPurchase, contractType: 'rental' }),
@@ -49,6 +74,25 @@ test('requires rental term and daily late penalty for rental agreements', () => 
     rentalTerm: '12 ខែ',
     dailyLatePenalty: '2',
   });
+  assert.equal(result.dailyLatePenalty, 2);
+});
+
+test('defaults to dual contracts and requires rental terms when no contract type is provided', () => {
+  const dualContract = { ...validPurchase };
+  delete dualContract.contractType;
+  assert.throws(
+    () => normalizeCustomerContractDocument(dualContract),
+    /Rental term is required/,
+  );
+
+  const result = normalizeCustomerContractDocument({
+    ...dualContract,
+    rentalTerm: '12 ខែ',
+    dailyLatePenalty: '2',
+  });
+  assert.equal(result.contractType, 'dual');
+  assert.equal(result.amount, 300);
+  assert.equal(result.rentalTerm, '12 ខែ');
   assert.equal(result.dailyLatePenalty, 2);
 });
 

@@ -3,9 +3,12 @@
     "profile": "/profile",
     "dashboard": "/dashboard",
     "customer": "/customer",
+    "target": "/target",
     "customerContract": {
         "list": "/customer-contract",
-        "create": "/customer-contract/create"
+        "create": "/customer-contract/create",
+        "edit": "/customer-contract/:contractId/edit",
+        "view": "/customer-contract/:contractId/view"
     },
     "contract": {
         "applicant": "/contract/applicant/applicant_list",

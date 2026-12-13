@@ -358,6 +358,10 @@ export default function Customer() {
                                         <p className="text-sm leading-6 text-slate-700">{joinAddress(latestData, 'current')}</p>
                                     </article>
                                     <article className="rounded-lg border border-slate-200 bg-white p-4">
+                                        <h3 className="mb-3 font-semibold text-slate-800">Permanent address</h3>
+                                        <p className="text-sm leading-6 text-slate-700">{joinAddress(latestData, 'permanent')}</p>
+                                    </article>
+                                    <article className="rounded-lg border border-slate-200 bg-white p-4">
                                         <h3 className="mb-3 font-semibold text-slate-800">Birth address</h3>
                                         <p className="text-sm leading-6 text-slate-700">{joinAddress(latestData, 'birth')}</p>
                                     </article>

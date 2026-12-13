@@ -28,4 +28,4 @@ The backend allows credentialed CORS only from the configured frontend origins. 
 
 ## API access
 
-The `/api/partner-staff` namespace reuses the existing account login, session, logout, and Telegram 2FA handlers. It exposes only list reads required by the Dashboard and reports, rejects non-read HTTP methods, scopes requests to the signed-in Account's Brand/Subbrands, and checks the requested page's read permission. It does not expose contract, Name, or Accounting write endpoints.
+The `/api/partner-staff` namespace reuses the existing account login, session, logout, and Telegram 2FA handlers. It exposes only list reads required by the Dashboard and reports, including read-only Target progress, rejects non-read HTTP methods, scopes requests to the signed-in Account's Brand/Subbrands, and checks the requested page's read permission. It does not expose contract, Name, Target, or Accounting write endpoints.

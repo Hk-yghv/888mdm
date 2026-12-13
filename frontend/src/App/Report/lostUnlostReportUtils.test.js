@@ -156,14 +156,15 @@ test('filters rows by inclusive event-date range', () => {
 
 test('summarizes Lost and Unlost counts and outstanding amounts independently', () => {
     assert.deepEqual(summarizeLostUnlostRows([
-        { eventType: 'lost', principalAmount: 125.25 },
-        { eventType: 'unlost', principalAmount: 100 },
-        { eventType: 'lost', principalAmount: 0.1 },
+        { eventType: 'lost', principalAmount: 125.25, daysLate: 5 },
+        { eventType: 'unlost', principalAmount: 100, daysLate: 2 },
+        { eventType: 'lost', principalAmount: 0.1, daysLate: 0 },
     ]), {
         lostCount: 2,
         lostAmount: 125.35,
         unlostCount: 1,
         unlostAmount: 100,
+        daysLateTotal: 7,
         totalCount: 3,
     });
 });

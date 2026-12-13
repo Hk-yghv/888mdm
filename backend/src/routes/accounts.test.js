@@ -4,6 +4,7 @@ import {
   getAccountUpdateFilter,
   normalizeDefaultPage,
   normalizeAccountUsername,
+  normalizeAccountUsernameDisplay,
   normalizeSubBrandIds,
   validatePermissions,
 } from './accounts.js';
@@ -37,6 +38,7 @@ test('rejects invalid Subbrands', () => {
 
 test('normalizes Account usernames with a required @ prefix', () => {
   assert.equal(normalizeAccountUsername('@Sample_User'), '@sample_user');
+  assert.equal(normalizeAccountUsernameDisplay('@Sample_User'), '@Sample_User');
 });
 
 test('rejects Account usernames that do not match the allowed username format', () => {

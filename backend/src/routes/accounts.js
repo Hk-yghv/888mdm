@@ -53,6 +53,12 @@ export function normalizeAccountUsername(value) {
   return username;
 }
 
+export function normalizeAccountUsernameDisplay(value) {
+  const username = value.trim();
+  normalizeAccountUsername(username);
+  return username;
+}
+
 function readText(value, label, maxLength, required = false) {
   if (value === undefined || value === null) {
     if (required) throw requestError(`${label} is required`);
@@ -130,7 +136,8 @@ async function buildValues(body, { creating = false } = {}) {
     throw requestError('Account details must be an object');
   }
   const name = readText(body.name, 'Name', 120, true);
-  const username = normalizeAccountUsername(readText(body.username, 'Username', 64, true));
+  const usernameDisplay = normalizeAccountUsernameDisplay(readText(body.username, 'Username', 64, true));
+  const username = normalizeAccountUsername(usernameDisplay);
   if (!mongoose.isValidObjectId(body.brandId)) throw requestError('Select a valid Brand');
   if (!mongoose.isValidObjectId(body.roleId)) throw requestError('Select a valid Role');
   const subBrandIds = normalizeSubBrandIds(body.subBrandIds ?? body.subBrandId);
@@ -173,6 +180,7 @@ async function buildValues(body, { creating = false } = {}) {
   const values = {
     name,
     username,
+    usernameDisplay,
     brandId: body.brandId,
     roleId: body.roleId,
     subBrandId: subBrandIds[0] || null,

@@ -92,6 +92,22 @@ const contracts = [
     },
 ];
 
+function contractBarPoint(date, values = {}) {
+    return {
+        date,
+        total: values.total || 0,
+        new: values.new || 0,
+        renewed: values.renewed || 0,
+        disbursedAmount: values.disbursedAmount || 0,
+        newDisbursedAmount: values.newDisbursedAmount || 0,
+        renewedDisbursedAmount: values.renewedDisbursedAmount || 0,
+        receivedAmount: values.receivedAmount || 0,
+        principalPaidAmount: values.principalPaidAmount || 0,
+        redeemPrincipalAmount: values.redeemPrincipalAmount || 0,
+        nonComplianceAmount: values.nonComplianceAmount || 0,
+    };
+}
+
 test('builds all-time financial, customer, status, device, and loss metrics', () => {
     const metrics = buildDashboardMetrics(contracts, { isAll: true }, '2026-06-01');
 
@@ -119,12 +135,24 @@ test('builds all-time financial, customer, status, device, and loss metrics', ()
         ['Redeem', 1],
         ['Renew', 1],
     ]);
+    assert.deepEqual(metrics.dailyFinancialTotals['2026-03-02'], {
+        receivedAmount: 115,
+        principalPaidAmount: 100,
+        redeemPrincipalAmount: 0,
+        nonComplianceAmount: 0,
+    });
+    assert.deepEqual(metrics.dailyFinancialTotals['2026-03-03'], {
+        receivedAmount: 7,
+        principalPaidAmount: 0,
+        redeemPrincipalAmount: 0,
+        nonComplianceAmount: 7,
+    });
     assert.deepEqual(metrics.deviceGroups.map(({ label, count }) => [label, count]), [
         ['Enroled', 1],
         ['Unenrole', 1],
         ['Pending Unenrole', 1],
     ]);
-    assert.deepEqual(metrics.contractCounts, { total: 4, renewed: 2, new: 2 });
+    assert.deepEqual(metrics.contractCounts, { total: 4, renewed: 1, new: 3 });
 });
 
 test('groups money-flow values by the selected day, month, or year period', () => {
@@ -331,8 +359,15 @@ test('filters all dashboard metrics and charts across the 2000-4000 date range b
     assert.deepEqual(series.points.find(({ date }) => date === '2026'), {
         date: '2026',
         total: 4,
-        new: 2,
-        renewed: 2,
+        new: 3,
+        renewed: 1,
+        disbursedAmount: 375,
+        newDisbursedAmount: 350,
+        renewedDisbursedAmount: 25,
+        receivedAmount: 0,
+        principalPaidAmount: 0,
+        redeemPrincipalAmount: 0,
+        nonComplianceAmount: 0,
     });
 });
 
@@ -382,10 +417,10 @@ test('builds comparative monthly, yearly, and daily contract bar series across f
     assert.equal(monthlyAll.granularity, 'month');
     assert.equal(monthlyAll.points.length, 12);
     assert.deepEqual(monthlyAll.points.slice(0, 4), [
-        { date: '2026-01', total: 1, new: 0, renewed: 1 },
-        { date: '2026-02', total: 1, new: 1, renewed: 0 },
-        { date: '2026-03', total: 2, new: 1, renewed: 1 },
-        { date: '2026-04', total: 0, new: 0, renewed: 0 },
+        contractBarPoint('2026-01', { total: 1, new: 1, disbursedAmount: 100, newDisbursedAmount: 100 }),
+        contractBarPoint('2026-02', { total: 1, new: 1, disbursedAmount: 50, newDisbursedAmount: 50 }),
+        contractBarPoint('2026-03', { total: 2, new: 1, renewed: 1, disbursedAmount: 225, newDisbursedAmount: 200, renewedDisbursedAmount: 25 }),
+        contractBarPoint('2026-04'),
     ]);
     assert.equal(monthlyAll.points[11].date, '2026-12');
 
@@ -397,15 +432,22 @@ test('builds comparative monthly, yearly, and daily contract bar series across f
     );
     assert.equal(customMonthly.granularity, 'month');
     assert.deepEqual(customMonthly.points, [
-        { date: '2026-01', total: 1, new: 0, renewed: 1 },
-        { date: '2026-02', total: 1, new: 1, renewed: 0 },
-        { date: '2026-03', total: 2, new: 1, renewed: 1 },
+        contractBarPoint('2026-01', { total: 1, new: 1, disbursedAmount: 100, newDisbursedAmount: 100 }),
+        contractBarPoint('2026-02', { total: 1, new: 1, disbursedAmount: 50, newDisbursedAmount: 50 }),
+        contractBarPoint('2026-03', { total: 2, new: 1, renewed: 1, disbursedAmount: 225, newDisbursedAmount: 200, renewedDisbursedAmount: 25 }),
     ]);
 
     const yearly = buildContractBarSeries(contracts, { isAll: true }, 'year', '2026-06-01');
     assert.equal(yearly.granularity, 'year');
     assert.deepEqual(yearly.points, [
-        { date: '2026', total: 4, new: 2, renewed: 2 },
+        contractBarPoint('2026', {
+            total: 4,
+            new: 3,
+            renewed: 1,
+            disbursedAmount: 375,
+            newDisbursedAmount: 350,
+            renewedDisbursedAmount: 25,
+        }),
     ]);
 
     const daily = buildContractBarSeries(
@@ -416,10 +458,56 @@ test('builds comparative monthly, yearly, and daily contract bar series across f
     );
     assert.equal(daily.granularity, 'day');
     assert.deepEqual(daily.points, [
-        { date: '2026-03-01', total: 1, new: 1, renewed: 0 },
-        { date: '2026-03-02', total: 0, new: 0, renewed: 0 },
-        { date: '2026-03-03', total: 0, new: 0, renewed: 0 },
+        contractBarPoint('2026-03-01', { total: 1, new: 1, disbursedAmount: 200, newDisbursedAmount: 200 }),
+        contractBarPoint('2026-03-02'),
+        contractBarPoint('2026-03-03'),
     ]);
+});
+
+test('builds payment, redemption, renewal, and non-compliance amounts by chart period', () => {
+    const metrics = buildDashboardMetrics(contracts, { isAll: true }, '2026-06-01');
+    const series = buildContractBarSeries(contracts, { isAll: true }, 'month', '2026-06-01', metrics.dailyFinancialTotals);
+    const february = series.points.find(({ date }) => date === '2026-02');
+    const march = series.points.find(({ date }) => date === '2026-03');
+
+    assert.deepEqual(series.cashTotals, {
+        received: 177,
+        principal: 150,
+        redeem: 50,
+        renewal: 25,
+        nonCompliance: 7,
+    });
+    assert.equal(february.receivedAmount, 55);
+    assert.equal(february.principalPaidAmount, 50);
+    assert.equal(february.redeemPrincipalAmount, 50);
+    assert.equal(march.receivedAmount, 122);
+    assert.equal(march.principalPaidAmount, 100);
+    assert.equal(march.renewedDisbursedAmount, 25);
+    assert.equal(march.nonComplianceAmount, 7);
+    assert.equal(series.points.find(({ date }) => date === '2026-01').renewedDisbursedAmount, 0);
+
+    const dailySeries = buildContractBarSeries(
+        contracts,
+        { isAll: false, start: '2026-03-02', end: '2026-03-03' },
+        'day',
+        '2026-06-01',
+        metrics.dailyFinancialTotals,
+    );
+    assert.equal(dailySeries.points[0].receivedAmount, 115);
+    assert.equal(dailySeries.points[0].principalPaidAmount, 100);
+    assert.equal(dailySeries.points[1].nonComplianceAmount, 7);
+
+    const yearlySeries = buildContractBarSeries(
+        contracts,
+        { isAll: true },
+        'year',
+        '2026-06-01',
+        metrics.dailyFinancialTotals,
+    );
+    assert.equal(yearlySeries.points[0].receivedAmount, 177);
+    assert.equal(yearlySeries.points[0].principalPaidAmount, 150);
+    assert.equal(yearlySeries.points[0].redeemPrincipalAmount, 50);
+    assert.equal(yearlySeries.points[0].nonComplianceAmount, 7);
 });
 
 test('includes disbursed pending_schedule contracts and DD-MM-YYYY disbursement/payment dates', () => {

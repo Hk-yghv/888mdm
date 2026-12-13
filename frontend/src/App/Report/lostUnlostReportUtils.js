@@ -225,6 +225,7 @@ export function summarizeLostUnlostRows(rows) {
             summary.unlostCount += 1;
             summary.unlostAmount += amount;
         }
+        summary.daysLateTotal += Math.max(0, toAmount(row.daysLate));
         summary.totalCount += 1;
         return summary;
     }, {
@@ -232,6 +233,7 @@ export function summarizeLostUnlostRows(rows) {
         lostAmount: 0,
         unlostCount: 0,
         unlostAmount: 0,
+        daysLateTotal: 0,
         totalCount: 0,
     });
 
