@@ -74,6 +74,19 @@ test('inherits Customer Contract edit and view access from the list page permiss
     assert.equal(canReadRoute(editRoute, { [listRoute]: { read: true } }), false);
 });
 
+test('inherits Event Management detail access from the parent page permissions', () => {
+    const eventRoute = '/data_management/event_management';
+    const detailRoute = '/data_management/event_management/123/detail';
+    const permissions = {
+        [eventRoute]: { read: true, create: true, edit: true, delete: true },
+    };
+
+    assert.equal(canReadRoute(detailRoute, permissions), true);
+    assert.equal(canPerformPageAction(detailRoute, 'create', permissions), true);
+    assert.equal(canPerformPageAction(detailRoute, 'edit', permissions), true);
+    assert.equal(canReadRoute(detailRoute, { [eventRoute]: { read: false } }), false);
+});
+
 test('inherits Payment Schedule route access only from its Activated action', () => {
     const activateRoute = '/contract/activate/activate_list';
     const paymentScheduleRoute = '/contract/activate/payment_schedule/123';

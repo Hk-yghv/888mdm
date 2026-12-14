@@ -39,7 +39,7 @@ function ReportRows({ rows, startIndex }) {
     return rows.map((row, index) => (
         <tr key={row.id} className="text-gray-800 hover:bg-amber-50">
             <td className="border border-black px-2 py-2 text-center">{startIndex + index + 1}</td>
-            <td className="border border-black px-2 py-2 text-center">{formatReportDate(row.paymentDate) || '—'}</td>
+            <td className="border border-black px-2 py-2 text-center">{formatReportDate(row.redeemDate || row.paymentDate) || '—'}</td>
             <td className="border border-black px-3 py-2">{row.customerName}</td>
             <td className="border border-black px-3 py-2 text-center">
                 <ContractNumberLink

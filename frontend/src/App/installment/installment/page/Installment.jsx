@@ -33,14 +33,24 @@ const formatMoney = (value) => {
 
 const roundMoney = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
-function InstallmentStatus({ value }) {
+const formatDayCount = (days) => `${days} ${days === 1 ? 'day' : 'days'}`;
+
+function InstallmentStatus({ item }) {
+    const { dueStatus, daysFromDue, lateDays } = item;
+    const value = dueStatus === 'Overdue'
+        ? `Overdue ${formatDayCount(lateDays)}`
+        : dueStatus === 'Due Today'
+            ? 'Due Today'
+            : dueStatus === 'Upcoming' && Number.isFinite(daysFromDue) && daysFromDue > 0
+                ? `Due in ${formatDayCount(daysFromDue)}`
+                : dueStatus;
     const color = value === 'Paid'
         ? 'bg-green-500'
-        : value === 'Overdue'
+        : dueStatus === 'Overdue'
             ? 'bg-red-500'
-            : value === 'Pending Paid'
+            : dueStatus === 'Pending Paid'
                 ? 'bg-amber-500'
-                : value === 'Due Today'
+                : dueStatus === 'Due Today'
                     ? 'bg-amber-500'
                     : 'bg-blue-600';
     return <span className={`mx-auto block w-fit min-w-20 rounded-2xl px-3 py-1.5 text-[10pt] font-bold text-white ${color}`}>{value}</span>;
@@ -528,7 +538,7 @@ export default function Installment() {
                                         <td className="px-2 py-2 text-center">{item.installment} / {contract.paymentSchedule.termMonths || contract.paymentSchedule.rows.length}</td>
                                         <td className="px-2 py-2 text-center">{formatDateTime(row.dueDate)}</td>
                                         <td className="px-2 py-2 text-center">{formatDateTime(paidDate, paidTime)}</td>
-                                        <td className="px-2 py-2 text-center"><InstallmentStatus value={item.dueStatus} /></td>
+                                        <td className="px-2 py-2 text-center"><InstallmentStatus item={item} /></td>
                                         <td className="px-2 py-2 text-right">{formatMoney(item.customerPaid)}</td>
                                         <td className="px-2 py-2 text-right">{formatMoney(item.totalDue)}</td>
                                         <td className="px-2 py-2 text-right">{formatMoney(item.principal)}</td>

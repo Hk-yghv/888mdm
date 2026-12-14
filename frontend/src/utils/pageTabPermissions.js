@@ -100,6 +100,7 @@ export const PAGE_ROUTE_ACTIONS = {
     '/report/stock-pawn/list': ['export'],
     '/report/paid-redeem-renew/list': ['export'],
     '/report/lost-unlost/list': ['export'],
+    '/data_management/event_management': ['create', 'edit', 'delete'],
     '/contract/applicant/applicant_list': ['create', 'edit', 'submit', 'cancel'],
     '/contract/activate/activate_list': [
         'link',
@@ -131,6 +132,13 @@ export const PAGE_ROUTE_ACTIONS = {
 };
 
 export const PAGE_PERMISSION_ALIASES = {
+    '/data_management/event_management/:recordId/detail': [
+        {
+            route: '/data_management/event_management',
+            readActions: ['read'],
+            actions: { create: ['create'], edit: ['edit'], delete: ['delete'] },
+        },
+    ],
     '/customer-contract/create': [
         {
             route: '/customer-contract',
@@ -248,6 +256,14 @@ export function getSubpagePermissionKey(route, tabId) {
     return `${route}::tab:${tabId}`;
 }
 
+function matchesPermissionAlias(pathname, aliasRoute) {
+    const normalizedPath = pathname.replace(/\/+$/, '') || '/';
+    const routePattern = aliasRoute
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        .replace(/:[^/]+/g, '[^/]+');
+    return new RegExp(`^${routePattern}$`).test(normalizedPath);
+}
+
 export function getPagePermissionActions(route, tabId) {
     if (tabId !== undefined) {
         return PAGE_SUBPAGE_PERMISSIONS[route]?.find((tab) => tab.id === tabId)?.actions || [];
@@ -258,7 +274,10 @@ export function getPagePermissionActions(route, tabId) {
 export function canPerformPageAction(route, action, permissions = {}, isSuperAdmin = false, tabId) {
     if (isSuperAdmin || !Object.keys(permissions).length) return true;
     if (!Object.prototype.hasOwnProperty.call(permissions, route)) {
-        return (PAGE_PERMISSION_ALIASES[route] || []).some((alias) => (
+        const aliases = Object.entries(PAGE_PERMISSION_ALIASES)
+            .filter(([aliasRoute]) => matchesPermissionAlias(route, aliasRoute))
+            .flatMap(([, routeAliases]) => routeAliases);
+        return aliases.some((alias) => (
             (alias.actions[action] || []).some((sourceAction) => canPerformPageAction(
                 alias.route,
                 sourceAction,

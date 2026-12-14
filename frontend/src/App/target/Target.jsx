@@ -39,6 +39,7 @@ function todayAsDateInput() {
 
 function emptyTargetForm() {
   return {
+    name: '',
     startDate: todayAsDateInput(),
     metric: 'money',
     goal: '',
@@ -133,6 +134,7 @@ export default function Target() {
     setCreating(false);
     setEditingTarget(target);
     setForm({
+      name: target.name || '',
       startDate: target.startDate,
       metric: target.metric,
       goal: String(target.goal),
@@ -253,7 +255,19 @@ export default function Target() {
       {(creating || editingTarget) && (
         <form onSubmit={editingTarget ? handleUpdate : handleCreate} className="rounded-lg border border-blue-200 bg-white p-4 shadow-sm md:p-5">
           <h2 className="mb-4 text-base font-semibold text-slate-900">{editingTarget ? 'Edit Target' : 'Create Target'}</h2>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
+            <label className="text-sm font-medium text-slate-700">
+              Target name
+              <input
+                type="text"
+                required
+                maxLength={120}
+                value={form.name}
+                onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
+                placeholder="Enter Target name"
+                className={INPUT_CLASS}
+              />
+            </label>
             <label className="text-sm font-medium text-slate-700">
               Start Target
               <CustomDatePicker
@@ -369,6 +383,7 @@ export default function Target() {
             <table className="min-w-[900px] w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
                 <tr>
+                  <th className="px-4 py-3">Target name</th>
                   <th className="px-4 py-3">Start Target</th>
                   <th className="px-4 py-3">Target</th>
                   <th className="px-4 py-3">Goal</th>
@@ -381,9 +396,10 @@ export default function Target() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">Loading Targets…</td></tr>
+                  <tr><td colSpan={9} className="px-4 py-10 text-center text-slate-500">Loading Targets…</td></tr>
                 ) : targetData.targets.length ? targetData.targets.map((target) => (
                   <tr key={target._id}>
+                    <td className="px-4 py-3 font-semibold text-slate-900">{target.name || '—'}</td>
                     <td className="px-4 py-3">{formatDate(target.startDate)}</td>
                     <td className="px-4 py-3">{METRIC_LABELS[target.metric] || target.metric}</td>
                     <td className="px-4 py-3 font-semibold">{formatMetricValue(target.metric, target.goal)}</td>
@@ -432,13 +448,13 @@ export default function Target() {
                     </td>
                   </tr>
                 )) : (
-                  <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">No Targets have been created for this Brand.</td></tr>
+                  <tr><td colSpan={9} className="px-4 py-10 text-center text-slate-500">No Targets have been created for this Brand.</td></tr>
                 )}
               </tbody>
               {!loading && targetData.targets.length > 0 && (
                 <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-700">
                   <tr>
-                    <td colSpan={5} className="px-4 py-3">Total Targets: {targetData.summary.totalTargets}</td>
+                    <td colSpan={6} className="px-4 py-3">Total Targets: {targetData.summary.totalTargets}</td>
                     <td className="px-4 py-3">Periods reached: {targetData.summary.completedPeriods}</td>
                     <td colSpan={2} className="px-4 py-3 text-right">Ended: {targetData.summary.endedTargets}</td>
                   </tr>
@@ -452,6 +468,7 @@ export default function Target() {
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-600">
                 <tr>
                   <th className="px-4 py-3">Completed date / period</th>
+                  <th className="px-4 py-3">Target name</th>
                   <th className="px-4 py-3">Target</th>
                   <th className="px-4 py-3">Goal</th>
                   <th className="px-4 py-3">Achieved</th>
@@ -460,17 +477,18 @@ export default function Target() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
-                  <tr><td colSpan={5} className="px-4 py-10 text-center text-slate-500">Loading completed periods…</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500">Loading completed periods…</td></tr>
                 ) : targetData.completedPeriods.length ? targetData.completedPeriods.map((period) => (
                   <tr key={`${period.targetId}-${period.period}`}>
                     <td className="px-4 py-3">{period.period}</td>
+                    <td className="px-4 py-3 font-semibold text-slate-900">{period.targetName || '—'}</td>
                     <td className="px-4 py-3">{METRIC_LABELS[period.metric] || period.metric}</td>
                     <td className="px-4 py-3">{formatMetricValue(period.metric, period.targetGoal)}</td>
                     <td className="px-4 py-3 font-semibold text-emerald-700">{formatMetricValue(period.metric, period.actual)}</td>
                     <td className="px-4 py-3">{PERIOD_LABELS[period.periodType] || period.periodType}</td>
                   </tr>
                 )) : (
-                  <tr><td colSpan={5} className="px-4 py-10 text-center text-slate-500">No completed Target periods yet.</td></tr>
+                  <tr><td colSpan={6} className="px-4 py-10 text-center text-slate-500">No completed Target periods yet.</td></tr>
                 )}
               </tbody>
             </table>

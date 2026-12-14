@@ -79,7 +79,7 @@ function addReportRows(worksheet, rows, startIndex) {
     rows.forEach((reportRow, index) => {
         const row = worksheet.addRow([
             startIndex + index + 1,
-            toExcelDate(reportRow.paymentDate),
+            toExcelDate(reportRow.redeemDate || reportRow.paymentDate),
             reportRow.customerName || '—',
             formatContractNumber(reportRow.contract?.contractNumber),
             reportRow.assetDescription,

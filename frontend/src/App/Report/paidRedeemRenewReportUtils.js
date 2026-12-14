@@ -37,6 +37,13 @@ function getPaymentDate(contract, payment, isPayoff) {
     );
 }
 
+function getLastScheduleDueDate(contract) {
+    const schedule = contract?.paymentSchedule;
+    const rows = Array.isArray(schedule?.rows) ? schedule.rows : [];
+    const lastRow = rows[rows.length - 1];
+    return getLocalDateKey(schedule?.lastDueDate || lastRow?.dueDate || '');
+}
+
 function getPaymentAmounts(contract, row, payment, dailyPenaltyAmount, isPayoff) {
     const receiptAmounts = getReceiptAmounts({ contract, row, payment });
     const scheduledPrincipal = Number(row.principal) || 0;
@@ -93,6 +100,7 @@ export function getPaidRedeemRenewRows(contracts) {
         const hasFinalizedSchedule = contract.paymentSchedule?.finalizedAt
             && Array.isArray(contract.paymentSchedule?.rows);
         const paymentRows = hasFinalizedSchedule ? getPaymentRows(contract) : [];
+        const lastScheduleDueDate = getLastScheduleDueDate(contract);
         const reportRows = paymentRows
             .map(({ row, payment, installment, isPayoff }) => {
                 const paymentDate = getPaymentDate(contract, payment, isPayoff);
@@ -102,6 +110,7 @@ export function getPaidRedeemRenewRows(contracts) {
                     contract,
                     customerName: String(data.nameEn || data.nameKh || '').trim() || '—',
                     paymentDate,
+                    redeemDate: isPayoff ? paymentDate : (lastScheduleDueDate || paymentDate),
                     assetDescription: 'System Phone',
                     redeemType: isPayoff
                         ? getRedeemType(contract)
@@ -128,6 +137,7 @@ export function getPaidRedeemRenewRows(contracts) {
                     contract,
                     customerName: String(data.nameEn || data.nameKh || '').trim() || '—',
                     paymentDate,
+                    redeemDate: paymentDate,
                     assetDescription: 'System Phone',
                     redeemType: getRedeemType(contract),
                     paymentMethod: '—',

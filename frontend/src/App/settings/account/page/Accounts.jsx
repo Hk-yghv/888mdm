@@ -136,8 +136,16 @@ const PERMISSION_GROUPS = [
     {
         id: 'dataManagement',
         label: 'Data Management',
-        paths: Object.values(Route.dataManagement),
-        defaultPaths: Object.values(Route.dataManagement),
+        paths: [
+            Route.dataManagement.dailyEntry,
+            Route.dataManagement.reportDaily,
+            Route.dataManagement.eventManagement,
+        ],
+        defaultPaths: [
+            Route.dataManagement.dailyEntry,
+            Route.dataManagement.reportDaily,
+            Route.dataManagement.eventManagement,
+        ],
     },
     {
         id: 'accounting',
@@ -220,6 +228,7 @@ const PERMISSION_ROUTE_LABELS = {
     [Route.settings.cambodiaGeographicalList]: 'Cambodia Geographical List',
     [Route.report.reportActivated]: 'Report Activated',
     [Route.report.reportCustomer]: 'Report Customer',
+    [Route.report.reportCustomerComment]: 'Report Customer Comment',
     [Route.report.reportInstallment]: 'Report Installment',
     [Route.report.reportStockPawn]: 'Stock Pawn Report',
     [Route.report.infoCustomer]: 'Info customer',
@@ -227,6 +236,7 @@ const PERMISSION_ROUTE_LABELS = {
     [Route.report.reportLostUnlost]: 'Lost & Unlost Report',
     [Route.dataManagement.dailyEntry]: 'Daily Entry',
     [Route.dataManagement.reportDaily]: 'Report Daily',
+    [Route.dataManagement.eventManagement]: 'Event Management',
     [Route.accounting.transactions]: 'Transactions',
     [Route.accounting.items]: 'Items',
     [Route.accounting.businessExpense]: 'Business Expense',
@@ -237,7 +247,12 @@ const DEFAULT_PAGE_OPTIONS = PERMISSION_GROUPS.flatMap((group) => group.defaultP
     label: `${group.label} / ${PERMISSION_ROUTE_LABELS[path] || path}`,
 })));
 const ROUTE_PAGES = flattenRoutes(Route).filter((route) => (
-    ![Route.start, Route.profile, Route.settings.address].includes(route.path)
+    ![
+        Route.start,
+        Route.profile,
+        Route.settings.address,
+        Route.dataManagement.eventDetail,
+    ].includes(route.path)
 ));
 const ROUTES = [
     ...ROUTE_PAGES.map((route) => ({

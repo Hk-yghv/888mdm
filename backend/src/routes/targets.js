@@ -110,6 +110,10 @@ function readTargetDetails(body, existingExpiredDate = '') {
     throw routeError(400, 'Select a valid Target period');
   }
 
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  if (!name || name.length > 120) {
+    throw routeError(400, 'Target name is required and must be 120 characters or fewer');
+  }
   const startDate = parseDateKey(body.startDate, 'Start date');
   const goal = readGoal(body.goal, body.metric);
   const expiredDate = Object.prototype.hasOwnProperty.call(body, 'expiredDate')
@@ -119,7 +123,7 @@ function readTargetDetails(body, existingExpiredDate = '') {
     throw routeError(400, 'Expired date cannot be before the Target start date');
   }
 
-  return { startDate, metric: body.metric, goal, period: body.period, expiredDate };
+  return { name, startDate, metric: body.metric, goal, period: body.period, expiredDate };
 }
 
 async function loadDailyMetrics(brandId, subBrandIds, startDate, endDate) {
@@ -214,6 +218,7 @@ router.get('/', async (req, res, next) => {
         completedPeriods.push(...achievedPeriods.map((period) => ({
           ...period,
           targetId: String(target._id),
+          targetName: target.name || '',
           metric: target.metric,
           periodType: target.period,
           targetGoal: target.goal,
@@ -282,6 +287,7 @@ router.patch('/:id', async (req, res, next) => {
     const details = readTargetDetails(req.body, target.expiredDate);
     const expirationChanged = details.expiredDate !== target.expiredDate;
     target.startDate = details.startDate;
+    target.name = details.name;
     target.metric = details.metric;
     target.goal = details.goal;
     target.period = details.period;

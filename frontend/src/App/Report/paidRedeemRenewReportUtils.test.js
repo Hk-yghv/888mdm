@@ -248,3 +248,43 @@ test('leaves payoff type unspecified when redemption type is unconfirmed', () =>
     assert.equal(rows.length, 2);
     assert.deepEqual(rows.map(({ redeemType }) => redeemType), ['—', '—']);
 });
+
+test('uses the contract final installment due date as redeemDate for regular បង់ដើម rows while keeping paymentDate for filtering', () => {
+    const rows = getPaidRedeemRenewRows([{
+        _id: 'regular-multi-month',
+        status: 'activated',
+        contractNumber: '2001',
+        data: { nameEn: 'Regular Customer' },
+        paymentSchedule: {
+            finalizedAt: '2026-10-01T00:00:00Z',
+            lastDueDate: '2027-03-01',
+            rows: [
+                {
+                    month: 1,
+                    dueDate: '2026-11-01',
+                    principal: 100,
+                    interest: 10,
+                    payments: [{
+                        paymentId: 'p1',
+                        status: 'Paid',
+                        date: '2026-12-14',
+                        paymentAmount: 110,
+                    }],
+                },
+                {
+                    month: 5,
+                    dueDate: '2027-03-01',
+                    principal: 100,
+                    interest: 10,
+                    payments: [],
+                },
+            ],
+        },
+    }]);
+
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].redeemType, 'បង់ដើម');
+    assert.equal(rows[0].paymentDate, '2026-12-14');
+    assert.equal(rows[0].redeemDate, '2027-03-01');
+    assert.equal(filterPaidRedeemRenewRows(rows, { fromDate: '2026-12-01', toDate: '2026-12-31' }).length, 1);
+});

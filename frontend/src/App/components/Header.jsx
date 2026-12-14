@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { FaBuilding, FaCodeBranch, FaFileExcel, FaSignOutAlt, FaSyncAlt, FaUserCircle } from 'react-icons/fa';
+import { FaBuilding, FaCodeBranch, FaFileExcel, FaFolderOpen, FaSignOutAlt, FaSyncAlt, FaUserCircle } from 'react-icons/fa';
 import { FaAnglesLeft, FaAnglesRight } from 'react-icons/fa6';
 import './Header.css';
 import Route from '../../routes/Routes.json';
@@ -365,6 +365,18 @@ const Header = ({
                         )}
                     </div>
                 )}
+                <button
+                    type="button"
+                    onClick={() => {
+                        const from = `${location.pathname}${location.search}`;
+                        navigate(`${Route.workspace}?from=${encodeURIComponent(from)}`);
+                    }}
+                    aria-label="Open workspace"
+                    title="Workspace"
+                    className="header-action"
+                >
+                    <FaFolderOpen />
+                </button>
                 <div className="relative">
                     <button
                         type="button"

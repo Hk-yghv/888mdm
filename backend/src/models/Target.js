@@ -3,6 +3,7 @@ import { appConnection } from '../db/connections.js';
 
 const targetSchema = new mongoose.Schema({
   brandId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
+  name: { type: String, required: true, trim: true, maxlength: 120 },
   metric: { type: String, enum: ['money', 'device', 'customer'], required: true },
   goal: { type: Number, required: true, min: 0.01 },
   period: { type: String, enum: ['day', 'month', 'year'], required: true },

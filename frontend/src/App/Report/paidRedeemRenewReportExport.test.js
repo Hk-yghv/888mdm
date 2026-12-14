@@ -25,6 +25,7 @@ const rows = [
         id: 'installment',
         customerName: 'MONTHLY CUSTOMER',
         paymentDate: '2026-03-03',
+        redeemDate: '2026-08-03',
         assetDescription: 'System Phone',
         redeemType: 'បង់ដើម',
         paymentMethod: 'Bank',
@@ -61,6 +62,7 @@ test('exports report with date before customer and grouped headers/totals', asyn
     assert.equal(sheet.getCell('G6').value, 300);
     assert.equal(sheet.getCell('A7').value, 'សរុបអតិថិជនបង់ផ្តាច់និងលោះ (1)');
     assert.equal(sheet.getCell('G7').value, 300);
+    assert.equal(sheet.getCell('B8').value.toISOString(), '2026-08-03T00:00:00.000Z');
     assert.equal(sheet.getCell('A9').value, 'សរុបអតិថិជនបង់ដើម (1)');
     assert.equal(sheet.getCell('A10').value, 'សរុបរួម (2)');
     assert.equal(sheet.getCell('G10').value, 350);

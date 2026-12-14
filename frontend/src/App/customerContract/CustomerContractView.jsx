@@ -52,15 +52,15 @@ export default function CustomerContractView() {
     );
   }
 
-const [year, month, day] = (contract.dateOfBirth || '').split('-');
-const [issueYear, issueMonth, issueDay] = (contract.idIssueDate || '').split('-');
-const [signYear, signMonth, signDay] = (contract.signedDate || '').split('-');
-const amount = Number(contract.amount);
-const months = Number.parseInt(contract.rentalTerm, 10);
-const monthlyRent =
-  Number.isFinite(amount) && Number.isFinite(months) && months > 0
-    ? amount / months + amount * 0.115
-    : null;
+  const [year, month, day] = (contract.dateOfBirth || '').split('-');
+  const [issueYear, issueMonth, issueDay] = (contract.idIssueDate || '').split('-');
+  const [signYear, signMonth, signDay] = (contract.signedDate || '').split('-');
+  const amount = Number(contract.amount);
+  const months = Number.parseInt(contract.rentalTerm, 10);
+  const monthlyRent =
+    Number.isFinite(amount) && Number.isFinite(months) && months > 0
+      ? amount / months + amount * 0.115
+      : null;
 
 
   return (
@@ -109,7 +109,7 @@ const monthlyRent =
         <div className='flex gap-2 text-justify'>
           <p style={{ fontFamily: 'moul' }}>ប្រការ១៖</p>
           <p>
-            ភាគី “ក” យល់ព្រមជួលទូរស័ព្ទម៉ាក <span style={{ display: 'inline-block', width: '14mm', textAlign: 'center' }}>{contract.phoneBrand || '..............................'}</span> ម៉ូដែល <span style={{ display: 'inline-block', width: '25mm', textAlign: 'center' }}>{contract.deviceModel || '.............................'}</span> ពណ៌ <span style={{ display: 'inline-block', width: '35mm', textAlign: 'right' }}>{contract.color || '.............................'}</span> <br />លេខIMEI/Serial៖<span style={{ display: 'inline-block', width: '35mm', textAlign: 'center' }}>{contract.imeiSerial || '.............................'}</span> ជូនភាគី “ខ” ក្នុងតម្លៃព្រមព្រៀងគ្នាចំនួន USD <span style={{ display: 'inline-block', width: '10mm', textAlign: 'right' }}>{monthlyRent === null ? '..................' : monthlyRent.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2, })}</span> <br/>( {monthlyRent === null ? '..........................................................................................' : khmerAmountWords(monthlyRent)} ) ក្នុង១ខែ ។
+            ភាគី “ក” យល់ព្រមជួលទូរស័ព្ទម៉ាក <span style={{ display: 'inline-block', width: '14mm', textAlign: 'center' }}>{contract.phoneBrand || '..............................'}</span> ម៉ូដែល <span style={{ display: 'inline-block', width: '25mm', textAlign: 'center' }}>{contract.deviceModel || '.............................'}</span> ពណ៌ <span style={{ display: 'inline-block', width: '35mm', textAlign: 'right' }}>{contract.color || '.............................'}</span> <br />លេខIMEI/Serial៖<span style={{ display: 'inline-block', width: '35mm', textAlign: 'center' }}>{contract.imeiSerial || '.............................'}</span> ជូនភាគី “ខ” ក្នុងតម្លៃព្រមព្រៀងគ្នាចំនួន USD <span style={{ display: 'inline-block', width: '10mm', textAlign: 'right' }}>{monthlyRent === null ? '..................' : monthlyRent.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2, })}</span> <br />( {monthlyRent === null ? '..........................................................................................' : khmerAmountWords(monthlyRent)} ) ក្នុង១ខែ ។
           </p>
         </div>
         <div className='flex gap-2 text-justify'>
@@ -127,7 +127,7 @@ const monthlyRent =
         <div className='flex gap-2 text-justify'>
           <p style={{ fontFamily: 'moul' }}>ប្រការ៤៖</p>
           <p>
-            ក្នុងអំឡុងពេលឬដល់ថ្ងៃកំណត់នៃកិច្ចសន្យាជួល ភាគី “ខ” មានសិទ្ធិទិញទូរស័ព្ទដែលជួលនេះ ពីភាគី “ក” ក្នុងតម្លៃដើមវិញ តាមកិច្ចសន្យាទិញ-លក់ បូករួមជាមួយប្រាក់ពិន័យ និងប្រាក់ឈ្នួលដែលបង់យឺតយ៉ាវ (ប្រសិនបើមាន)។ ករណីដល់ថ្ងៃកំណត់នៃកិច្ចសន្យាជួល បើភាគី “ខ” ពុំមានលទ្ធភាពទិញទូរស័ព្ទវិញទេ ភាគី “ខ” ត្រូវយកទូរស័ព្ទមកប្រគល់ជូនភាគី “ក” ជាកំហិត ហើយក្នុងអំឡុងពេលជួលនេះភាគី “ខ” ត្រូវថែរក្សាទូរស័ព្ទឱ្យដូចស្ថានភាពដើម កុំឱ្យមានការបាត់បង់ទូរស័ព្ទ ឬធ្វើឱ្យខូចខាតទូរស័ព្ទធ្ងន់ធ្ងរ លើកលែងតែការសឹករិចរឹលតាមធម្មជាតិ ។    
+            ក្នុងអំឡុងពេលឬដល់ថ្ងៃកំណត់នៃកិច្ចសន្យាជួល ភាគី “ខ” មានសិទ្ធិទិញទូរស័ព្ទដែលជួលនេះ ពីភាគី “ក” ក្នុងតម្លៃដើមវិញ តាមកិច្ចសន្យាទិញ-លក់ បូករួមជាមួយប្រាក់ពិន័យ និងប្រាក់ឈ្នួលដែលបង់យឺតយ៉ាវ (ប្រសិនបើមាន)។ ករណីដល់ថ្ងៃកំណត់នៃកិច្ចសន្យាជួល បើភាគី “ខ” ពុំមានលទ្ធភាពទិញទូរស័ព្ទវិញទេ ភាគី “ខ” ត្រូវយកទូរស័ព្ទមកប្រគល់ជូនភាគី “ក” ជាកំហិត ហើយក្នុងអំឡុងពេលជួលនេះភាគី “ខ” ត្រូវថែរក្សាទូរស័ព្ទឱ្យដូចស្ថានភាពដើម កុំឱ្យមានការបាត់បង់ទូរស័ព្ទ ឬធ្វើឱ្យខូចខាតទូរស័ព្ទធ្ងន់ធ្ងរ លើកលែងតែការសឹករិចរឹលតាមធម្មជាតិ ។
           </p>
         </div>
         <p className="absolute bottom-10 right-16 m-0 text-right">១</p>
@@ -162,7 +162,7 @@ const monthlyRent =
           <span style={{ fontFamily: 'moul' }}><i style={{ fontFamily: 'moul' }}>ដើម្បីជាសាក្ខីភាព</i> ភាគី “ក” <span>និង</span> ភាគី “ខ”</span> បានផ្តិតមេដៃ/ហត្ថលេខាដោយទទួលស្គាល់ និងយល់ព្រមទៅលើលក្ខខណ្ឌទាំងអស់នៃកិច្ចសន្យា និងចូលជាធរមានចាប់ពីថ្ងៃដែលបានផ្តិតមេដៃនេះតទៅ។
         </p>
         <p className='text-center'>
-          ធ្វើនៅរាជធានីភ្នំពេញ, ថ្ងៃទី<span  style={{ display: 'inline-block', width: '5mm', textAlign: 'left' }}>{signDay || '..'}</span> ខែ<span style={{ display: 'inline-block', width: '5mm', textAlign: 'left' }}>{signMonth || '................'}</span> ឆ្នាំ<span style={{ display: 'inline-block', width: '5mm', textAlign: 'left' }}>{signYear || '....................'}</span>
+          ធ្វើនៅរាជធានីភ្នំពេញ, ថ្ងៃទី<span style={{ display: 'inline-block', width: '5mm', textAlign: 'left' }}>{signDay || '..'}</span> ខែ<span style={{ display: 'inline-block', width: '5mm', textAlign: 'left' }}>{signMonth || '................'}</span> ឆ្នាំ<span style={{ display: 'inline-block', width: '5mm', textAlign: 'left' }}>{signYear || '....................'}</span>
         </p>
         <div className='flex justify-between'>
           <p style={{ fontFamily: 'moul' }}>
@@ -181,7 +181,7 @@ const monthlyRent =
         <h3 className='text-center' style={{ textDecoration: "underline", fontFamily: 'moul', fontSize: '12pt' }}>កិច្ចសន្យាទិញ-លក់</h3>
         <p className='text-center'><i><b>ដោយនិងរវាង</b></i></p>
         <p><span className='pl-10'></span>
-<span style={{ fontFamily: 'moul' }}>លោក<span>/</span>លោកស្រី</span> {contract.customerNameKh || '.............................'} កើតថ្ងៃទី{day || '..........'} ខែ{month || '.........'} ឆ្នាំ{year || '..................'} សញ្ជាតិខ្មែរ កាន់អត្តសញ្ញាណប័ណ្ណលេខៈ {contract.idNumber || '................................'} ចុះថ្ងៃទី{issueDay || '........'} ខែ{issueMonth || '..........'} ឆ្នាំ{issueYear || '....................'} មានអាសយដ្ឋាននៅផ្ទះលេខ{contract.currentHouse || '...........'} ផ្លូវ{contract.currentStreet || '........'} ភូមិ{contract.currentVillage || '................'} ឃុំ/សង្កាត់{contract.currentCommune || '....................'} ស្រុក/ខណ្ឌ{contract.currentDistrict || '....................'} ខេត្ត/រាជធានី{contract.currentProvince || '....................'} ជា<b>ភាគីអ្នកជួល</b> (ចាប់ពីពេលនេះតទៅហៅថា <span style={{ fontFamily: 'moul' }}>ភាគី “ក”</span>) ។        </p>
+          <span style={{ fontFamily: 'moul' }}>លោក<span>/</span>លោកស្រី</span> {contract.customerNameKh || '.............................'} កើតថ្ងៃទី{day || '..........'} ខែ{month || '.........'} ឆ្នាំ{year || '..................'} សញ្ជាតិខ្មែរ កាន់អត្តសញ្ញាណប័ណ្ណលេខៈ {contract.idNumber || '................................'} ចុះថ្ងៃទី{issueDay || '........'} ខែ{issueMonth || '..........'} ឆ្នាំ{issueYear || '....................'} មានអាសយដ្ឋាននៅផ្ទះលេខ{contract.currentHouse || '...........'} ផ្លូវ{contract.currentStreet || '........'} ភូមិ{contract.currentVillage || '................'} ឃុំ/សង្កាត់{contract.currentCommune || '....................'} ស្រុក/ខណ្ឌ{contract.currentDistrict || '....................'} ខេត្ត/រាជធានី{contract.currentProvince || '....................'} ជា<b>ភាគីអ្នកជួល</b> (ចាប់ពីពេលនេះតទៅហៅថា <span style={{ fontFamily: 'moul' }}>ភាគី “ក”</span>) ។        </p>
         <p className='text-center'><i><b>និង</b></i></p>
         <p><span className='pl-10'></span>
           <span style={{ fontFamily: 'moul' }}>កញ្ញា</span> ឃូ គីមហេង ភេទ ស្រី ថ្ងៃខែឆ្នាំកំណើត 05-09-2003 សញ្ជាតិ ខ្មែរ កាន់អត្តសញ្ញាណប័ណ្ណ 140164890 ចុះថ្ងៃទី 27-04-2020 ចេញដោយ ក្រសួងមហាផ្ទៃ ដែលមានអាសយដ្ឋាន បច្ចុប្បន្ន ភូមិប៉ាក់ខ្លង២ ឃុំ ប៉ាក់ខ្លង ស្រុកមណ្ឌលសីមា ខេត្តកោះកុង ជា<b>ភាគីម្ចាស់ទូរស័ព្ទ</b> (ចាប់ពីពេលនេះតទៅហៅថា <span style={{ fontFamily: 'moul' }}>ភាគី “ខ”</span>) ។
@@ -192,7 +192,7 @@ const monthlyRent =
         <div className='flex gap-2 text-justify'>
           <p style={{ fontFamily: 'moul' }}>ប្រការ១៖</p>
           <p>
-            ភាគី “ក” យល់ព្រមលក់ ហើយភាគី “ខ” យល់ព្រមទិញទូរស័ព្ទម៉ាក <span style={{ display: 'inline-block', width: '14mm', textAlign: 'center' }}>{contract.phoneBrand || '..............................'}</span> ម៉ូដែល <span style={{ display: 'inline-block', width: '25mm', textAlign: 'center' }}>{contract.deviceModel || '.............................'}</span> ពណ៌ <span style={{ display: 'inline-block', width: '35mm', textAlign: 'right' }}>{contract.color || '.............................'}</span> លេខIMEI/Serial៖<span style={{ display: 'inline-block', width: '35mm', textAlign: 'center' }}>{contract.imeiSerial || '.............................'}</span> ក្នុងតម្លៃព្រមព្រៀងគ្នាចំនួន  USD <span style={{ display: 'inline-block', width: '10mm', textAlign: 'right' }}>{amount || '..................'}</span> ( {amount === null ? '..........................................................................................' : khmerAmountWords(amount)} ) ។         
+            ភាគី “ក” យល់ព្រមលក់ ហើយភាគី “ខ” យល់ព្រមទិញទូរស័ព្ទម៉ាក <span style={{ display: 'inline-block', width: '14mm', textAlign: 'center' }}>{contract.phoneBrand || '..............................'}</span> ម៉ូដែល <span style={{ display: 'inline-block', width: '25mm', textAlign: 'center' }}>{contract.deviceModel || '.............................'}</span> ពណ៌ <span style={{ display: 'inline-block', width: '30mm', textAlign: 'center' }}>{contract.color || '.............................'}</span> លេខIMEI/Serial៖<span style={{ display: 'inline-block', width: '30mm', textAlign: 'center' }}>{contract.imeiSerial || '.............................'}</span> ក្នុងតម្លៃព្រមព្រៀងគ្នាចំនួន USD <span style={{ display: 'inline-block', width: '10mm', textAlign: 'right' }}>{amount || '..................'}</span> ( {amount === null ? '..........................................................................................' : khmerAmountWords(amount)} ) ។
           </p>
         </div>
         <div className='flex gap-2 text-justify'>
@@ -255,7 +255,7 @@ const monthlyRent =
           </p>
         </div>
         <p className='text-center'>
-          ធ្វើនៅរាជធានីភ្នំពេញ, ថ្ងៃទី<span  style={{ display: 'inline-block', width: '5mm', textAlign: 'left' }}>{signDay || '..'}</span> ខែ<span style={{ display: 'inline-block', width: '5mm', textAlign: 'left' }}>{signMonth || '................'}</span> ឆ្នាំ<span style={{ display: 'inline-block', width: '5mm', textAlign: 'left' }}>{signYear || '....................'}</span>
+          ធ្វើនៅរាជធានីភ្នំពេញ, ថ្ងៃទី<span style={{ display: 'inline-block', width: '5mm', textAlign: 'left' }}>{signDay || '..'}</span> ខែ<span style={{ display: 'inline-block', width: '5mm', textAlign: 'left' }}>{signMonth || '................'}</span> ឆ្នាំ<span style={{ display: 'inline-block', width: '5mm', textAlign: 'left' }}>{signYear || '....................'}</span>
         </p>
         <div className='flex justify-between'>
           <p style={{ fontFamily: 'moul' }}>
@@ -268,7 +268,23 @@ const monthlyRent =
         <p className="absolute bottom-10 right-16 m-0 text-right">១</p>
       </article>
       <br />
-      <article className="customer-contract-paper mx-auto p-10 text-justify" style={{ fontFamily: 'simreap' }} aria-label="Blank A4 contract sheet">
+      <article className="customer-contract-paper mx-auto p-15 text-justify" style={{ fontFamily: 'simreap' }} aria-label="Blank A4 contract sheet">
+        <h4 className='text-center' style={{ fontFamily: 'moul', fontSize: '12pt' }}>សេចក្តីជូនដំណឹង <br /> អំពីការគ្រប់គ្រងឥណទានក្រោយពេលខ្ចី </h4>
+        <div className='border-2 border-red-500 w-full my-1'></div>
+
+        <p>
+          1. &nbsp; ការរំលឹកអំពីហានិភ័យ <br />
+          • ប្រព័ន្ធអាំចនឹងធ្វើការចាក់សោរទូរស័ព្ទ(គ្រប់គ្រងឧបករណ៍)ពីចម្ងាយ ដែលធ្វើឱ្យទូរស័ព្ទមិនអាចប្រើប្រាស់បាន។ <br />
+          • ការព្រមានអំពីការឈូសម៉ាស៊ីនទូរស័ព្ទ(Erased all content/Reset)តាមហាងខាងក្រៅ <br />
+          &emsp;- ការដោះសោរឡើងវិញ(នៅពេលក្រោយ)អតិថិជននឹងត្រូវបង់ប្រាក់ចន្លោះពី $20 ដល់ $50។ <br />
+          &emsp;- គ្រឿងទូរស័ព្ទគឺត្រូវបានចាក់សោរជាផ្លូវការ ទោះបីជាទូរសស័ព្ទនឡយកទៅឈូសម៉ាស៊ីនក៏ដោយ(ឈូសម៉ាស៊ីនក៏មិនអាចដោះសោរបានដែរ)។ <br />
+          2. &nbsp; និតិវិធីដោះស្រាយក្រោយពេលយឺតយ៉ាវ <br />
+          &emsp;- យន្តការសម្របសម្រួល ប្រសិនបើមានការលំបាកផ្នែគហិរញ្ញវត្ថុ គួរតែម្ចាស់ទាក់តងមកពិភាក្សារ។ <br />
+          &emsp;- ការដោះដូរទ្រព្យសម្បត្តិ(ទូរស័ព្ទ)សងបំណុល យើងអាចទទួលទូរស័ព្ទដើម្បីទូទាត់បំណុល។ ប្រសិនបើតម្លៃទ្រពញយលើសពីបំណុល ទឹកប្រាក់ដែលនៅសល់នឹងត្រូវ​ប្រគល់ជូនវិញ។
+        </p>
+        <div className='bg-red-500 w-ful p-3 flex items-center justify-center text-white mt-20'>
+          លេខទូរស័ព្ទទំនាក់ទំនងតែមួយគត់៖ 012 568 854
+        </div>
 
       </article>
       <br />

@@ -56,14 +56,17 @@ import ReportInstallMent from "../App/Report/ReportInstallMent.jsx";
 import StockPawnReport from "../App/Report/StockPawnReport.jsx";
 import InfoCustomerReport from "../App/Report/InfoCustomerReport.jsx";
 import PaidRedeemRenewReport from "../App/Report/PaidRedeemRenewReport.jsx";
+import CustomerCommentReport from "../App/Report/CustomerCommentReport.jsx";
 import LostUnlostReport from "../App/Report/LostUnlostReport.jsx";
 import KhmerCalender from "../App/calender/KhmerCalendarPage.jsx";
 import Customer from "../App/customer/Customer.jsx";
 import CustomerContract from "../App/customerContract/CustomerContract.jsx";
 import CreateCustomerContract from "../App/customerContract/CreateCustomerContract.jsx";
 import CustomerContractView from "../App/customerContract/CustomerContractView.jsx";
+import Workspace from "../App/workspace/Workspace.jsx";
 import DailyEntry from "../App/dataManagement/DailyEntry.jsx";
 import ReportDaily from "../App/dataManagement/ReportDaily.jsx";
+import EventManagement from "../App/dataManagement/EventManagement.jsx";
 import Transactions from "../App/accounting/Transactions.jsx";
 import Items from "../App/accounting/Items.jsx";
 import BusinessEntries from "../App/accounting/BusinessEntries.jsx";
@@ -93,6 +96,7 @@ const sidebarRouteOrder = [
   json.deviceCustomer.lostMode,
   json.report.reportActivated,
   json.report.reportCustomer,
+  json.report.reportCustomerComment,
   json.report.reportInstallment,
   json.report.reportStockPawn,
   json.report.infoCustomer,
@@ -100,6 +104,7 @@ const sidebarRouteOrder = [
   json.report.reportLostUnlost,
   json.dataManagement.dailyEntry,
   json.dataManagement.reportDaily,
+  json.dataManagement.eventManagement,
   json.accounting.transactions,
   json.accounting.items,
   json.accounting.businessExpense,
@@ -212,6 +217,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
   const routeDenied = isRestricted
     && location.pathname !== json.profile
     && location.pathname !== json.start
+    && location.pathname !== json.workspace
     && !canReadRoute(location.pathname, permissions);
 
   useEffect(() => {
@@ -290,6 +296,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.customerContract.create} element={<Container><CreateCustomerContract /></Container>} />
       <Route path={json.customerContract.edit} element={<Container><CreateCustomerContract /></Container>} />
       <Route path={json.customerContract.view} element={<Container><CustomerContractView /></Container>} />
+      <Route path={json.workspace} element={<Container><Workspace /></Container>} />
       <Route path={json.contract.applicant} element={<Container><Applicant /></Container>} />
       <Route path={json.contract.applicant_create} element={<Container><CreateContract /></Container>} />
       <Route path={json.contract.approval} element={<Container><Approval /></Container>} />
@@ -328,6 +335,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.settings.account} element={<Container><Account /></Container>} />
       <Route path={json.report.reportActivated} element={<Container><ReportActivated accountSubBrands={accountSubBrands} /></Container>} />
       <Route path={json.report.reportCustomer} element={<Container><ReportCustomer /></Container>} />
+      <Route path={json.report.reportCustomerComment} element={<Container><CustomerCommentReport /></Container>} />
       <Route path={json.report.reportInstallment} element={<Container><ReportInstallMent accountSubBrands={accountSubBrands} /></Container>} />
       <Route path={json.report.reportStockPawn} element={<Container><StockPawnReport /></Container>} />
       <Route path={json.report.infoCustomer} element={<Container><InfoCustomerReport /></Container>} />
@@ -335,6 +343,8 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.report.reportLostUnlost} element={<Container><LostUnlostReport /></Container>} />
       <Route path={json.dataManagement.dailyEntry} element={<Container><DailyEntry /></Container>} />
       <Route path={json.dataManagement.reportDaily} element={<Container><ReportDaily /></Container>} />
+      <Route path={json.dataManagement.eventManagement} element={<Container><EventManagement /></Container>} />
+      <Route path={json.dataManagement.eventDetail} element={<Container><EventManagement /></Container>} />
       <Route path={json.accounting.transactions} element={<Container><Transactions /></Container>} />
       <Route path={json.accounting.items} element={<Container><Items /></Container>} />
       <Route path={json.accounting.businessExpense} element={<Container><BusinessEntries type="expense" /></Container>} />
@@ -371,6 +381,11 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
 
 function AppShell() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const embeddedParams = new URLSearchParams(location.search);
+  const isEmbedded = embeddedParams.get("embedded") === "true";
+  const isWorkspaceRoute = location.pathname === json.workspace;
+  const isWorkspaceFullTab = isWorkspaceRoute && embeddedParams.has("fullTab");
   const [session, setSession] = useState(null);
   const [selectedBrandId, setSelectedBrandId] = useState("");
   const [selectedSubBrandId, setSelectedSubBrandId] = useState("");
@@ -383,6 +398,21 @@ function AppShell() {
   const [loadingSession, setLoadingSession] = useState(true);
   const [sessionError, setSessionError] = useState("");
   const sessionRequestId = useRef(0);
+
+  useEffect(() => {
+    if (!isEmbedded || window.parent === window) return undefined;
+    const params = new URLSearchParams(location.search);
+    const tabId = params.get("tabId") || "";
+    params.delete("embedded");
+    params.delete("tabId");
+    const query = params.toString();
+    window.parent.postMessage({
+      type: "mdm-workspace-route",
+      tabId,
+      route: `${location.pathname}${query ? `?${query}` : ""}`,
+    }, window.location.origin);
+    return undefined;
+  }, [isEmbedded, location.pathname, location.search]);
 
   const acceptSession = useCallback((sessionData) => {
     sessionRequestId.current += 1;
@@ -540,7 +570,7 @@ function AppShell() {
 
   return (
     <>
-      <div
+      {!isWorkspaceFullTab && <div
         aria-hidden={!isHeaderVisible}
         inert={!isHeaderVisible}
         className={`relative z-50 transition-[max-height,opacity,transform] duration-300 ease-in-out motion-reduce:transition-none ${
@@ -560,14 +590,14 @@ function AppShell() {
           onSubBrandChange={selectSubBrand}
           onLogout={signOut}
         />
-      </div>
+      </div>}
       {sessionError && <p className="bg-rose-50 px-4 py-2 text-sm text-rose-800" role="alert">{sessionError}</p>}
-      <div className="flex min-w-0" data-header-hidden={!isHeaderVisible}>
-        <Left
+      <div className="flex min-w-0" data-header-hidden={!isHeaderVisible || isWorkspaceFullTab}>
+        {!isWorkspaceFullTab && <Left
           permissions={session.account.permissions}
           isSuperAdmin={session.account.isSuperAdmin}
           isOpen={isSidebarOpen}
-        />
+        />}
         <PagePermissionsContext.Provider value={{
           permissions: session.account.permissions || {},
           isSuperAdmin: session.account.isSuperAdmin,
@@ -583,7 +613,7 @@ function AppShell() {
           </AccountNameContext.Provider>
         </PagePermissionsContext.Provider>
       </div>
-      <SystemAssistiveButton
+      {!isWorkspaceFullTab && <SystemAssistiveButton
         headerVisible={isHeaderVisible}
         sidebarVisible={isSidebarOpen}
         autoCopyEnabled={isAutoCopyEnabled}
@@ -600,7 +630,13 @@ function AppShell() {
         onSignOut={signOut}
         onReloadData={() => setDataReloadVersion((version) => version + 1)}
         onReloadPage={() => window.location.reload()}
-      />
+        onExitTab={isEmbedded ? () => {
+          window.parent.postMessage(
+            { type: "mdm-workspace-exit" },
+            window.location.origin,
+          );
+        } : undefined}
+      />}
       {autoCopyError && (
         <p
           data-assistive-ui

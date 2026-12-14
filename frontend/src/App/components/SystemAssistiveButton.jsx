@@ -73,6 +73,7 @@ export default function SystemAssistiveButton({
     onSignOut,
     onReloadData,
     onReloadPage,
+    onExitTab,
 }) {
     const [position, setPosition] = useState(getInitialPosition);
     const positionRef = useRef(position);
@@ -330,6 +331,20 @@ export default function SystemAssistiveButton({
                             <button type="button" className={menuButtonClass} aria-label="Go to default page" title="Default page" onClick={() => { setMenuOpen(false); onDefaultPage(); }}>
                                 <FaHome />
                             </button>
+                            {onExitTab && (
+                                <button
+                                    type="button"
+                                    className={menuButtonClass}
+                                    aria-label="Exit workspace tab"
+                                    title="Back to Workspace tabs"
+                                    onClick={() => {
+                                        setMenuOpen(false);
+                                        onExitTab();
+                                    }}
+                                >
+                                    <FaArrowLeft />
+                                </button>
+                            )}
                             <button type="button" className={menuButtonClass} aria-label="Open profile" title="Profile" onClick={() => { setMenuOpen(false); onProfile(); }}>
                                 <FaUserCircle />
                             </button>

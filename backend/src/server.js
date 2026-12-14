@@ -11,6 +11,7 @@ import customerPortalRouter from './routes/customerPortal.js';
 import partnerStaffRouter from './routes/partnerStaff.js';
 import dailyEntriesRouter from './routes/dailyEntries.js';
 import dailyReportsRouter from './routes/dailyReports.js';
+import eventRecordsRouter from './routes/eventRecords.js';
 import accountingTransactionsRouter from './routes/accountingTransactions.js';
 import accountingItemsRouter from './routes/accountingItems.js';
 import { createAccountingBusinessEntriesRouter } from './routes/accountingBusinessEntries.js';
@@ -69,6 +70,7 @@ app.use('/api/customer-contracts', requireAccountAuth, requireSubBrandContext, c
 app.use('/api/customer-portal', customerPortalRouter);
 app.use('/api/daily-entries', requireAccountAuth, requireSubBrandContext, dailyEntriesRouter);
 app.use('/api/daily-reports', requireAccountAuth, requireSubBrandContext, dailyReportsRouter);
+app.use('/api/event-records', requireAccountAuth, requireSubBrandContext, eventRecordsRouter);
 app.use('/api/accounting/transactions', requireAccountAuth, requireSubBrandContext, accountingTransactionsRouter);
 app.use('/api/accounting/items', requireAccountAuth, accountingItemsRouter);
 app.use('/api/accounting/business-expense', requireAccountAuth, requireSubBrandContext, createAccountingBusinessEntriesRouter('expense'));

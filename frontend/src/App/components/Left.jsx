@@ -53,6 +53,7 @@ const SIDEBAR_ROUTE_GROUPS = [
     { menuRoute: Route.settings.cambodiaGeographicalList, paths: [Route.settings.cambodiaGeographicalList] },
     { menuRoute: Route.report.reportActivated, paths: [Route.report.reportActivated] },
     { menuRoute: Route.report.reportCustomer, paths: [Route.report.reportCustomer] },
+    { menuRoute: Route.report.reportCustomerComment, paths: [Route.report.reportCustomerComment] },
     { menuRoute: Route.report.reportInstallment, paths: [Route.report.reportInstallment] },
     { menuRoute: Route.report.reportStockPawn, paths: [Route.report.reportStockPawn] },
     { menuRoute: Route.report.infoCustomer, paths: [Route.report.infoCustomer] },
@@ -60,7 +61,12 @@ const SIDEBAR_ROUTE_GROUPS = [
     { menuRoute: Route.report.reportLostUnlost, paths: [Route.report.reportLostUnlost] },
     {
         menuRoute: Route.dataManagement.dailyEntry,
-        paths: [Route.dataManagement.dailyEntry, Route.dataManagement.reportDaily],
+        paths: [
+            Route.dataManagement.dailyEntry,
+            Route.dataManagement.reportDaily,
+            Route.dataManagement.eventManagement,
+            Route.dataManagement.eventDetail,
+        ],
     },
     { menuRoute: Route.accounting.transactions, paths: Object.values(Route.accounting) },
 ];
@@ -94,6 +100,7 @@ const SETTINGS_MENU_ROUTES = [
 const REPORT_MENU_ROUTES = [
     Route.report.reportActivated,
     Route.report.reportCustomer,
+    Route.report.reportCustomerComment,
     Route.report.reportInstallment,
     Route.report.reportStockPawn,
     Route.report.infoCustomer,
@@ -103,6 +110,7 @@ const REPORT_MENU_ROUTES = [
 const DATA_MANAGEMENT_MENU_ROUTES = [
     Route.dataManagement.dailyEntry,
     Route.dataManagement.reportDaily,
+    Route.dataManagement.eventManagement,
 ];
 const ACCOUNTING_MENU_ROUTES = Object.values(Route.accounting);
 
@@ -399,6 +407,12 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                                     </li>
                                 </Link>
 
+                                <Link to={Route.report.reportCustomerComment} className={`${submenuLinkClassName(activeRoute === Route.report.reportCustomerComment)} ${canRead(Route.report.reportCustomerComment) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <span>Report Customer Comment</span>
+                                    </li>
+                                </Link>
+
                                 <Link to={Route.report.reportPaidRedeemRenew} className={`${submenuLinkClassName(activeRoute === Route.report.reportPaidRedeemRenew)} ${canRead(Route.report.reportPaidRedeemRenew) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span title="Paid/Redeem/Renew REPORT">PRR Report</span>
@@ -465,6 +479,18 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                                 >
                                     <li className="flex w-full items-center gap-2 rounded-[5px] border-l-4 border-transparent p-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Report Daily</span>
+                                    </li>
+                                </Link>
+
+                                <Link
+                                    to={Route.dataManagement.eventManagement}
+                                    className={`${submenuLinkClassName(
+                                        matchesRoute(pathname, Route.dataManagement.eventManagement)
+                                        || matchesRoute(pathname, Route.dataManagement.eventDetail),
+                                    )} ${canRead(Route.dataManagement.eventManagement) ? '' : 'hidden'}`}
+                                >
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <span>Event Management</span>
                                     </li>
                                 </Link>
                             </div>

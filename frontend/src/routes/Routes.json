@@ -1,6 +1,7 @@
 {
     "start": "/",
     "profile": "/profile",
+    "workspace": "/workspace",
     "dashboard": "/dashboard",
     "customer": "/customer",
     "target": "/target",
@@ -62,6 +63,7 @@
     "report": {
         "reportActivated": "/report/activated/list",
         "reportCustomer": "/report/customer/list",
+        "reportCustomerComment": "/report/customer-comment/list",
         "reportInstallment": "/report/installment/list",
         "reportStockPawn": "/report/stock-pawn/list",
         "infoCustomer": "/report/info-customer/list",
@@ -70,7 +72,9 @@
     },
     "dataManagement": {
         "dailyEntry": "/data_management/daily_entry",
-        "reportDaily": "/data_management/report_daily"
+        "reportDaily": "/data_management/report_daily",
+        "eventManagement": "/data_management/event_management",
+        "eventDetail": "/data_management/event_management/:recordId/detail"
     },
     "accounting": {
         "transactions": "/accounting/transactions",
