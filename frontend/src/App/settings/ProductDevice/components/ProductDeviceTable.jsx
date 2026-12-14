@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FaEdit, FaImage, FaTag, FaTrash } from 'react-icons/fa';
 import { MdKeyboardArrowDown, MdKeyboardArrowLeft, MdKeyboardArrowRight } from 'react-icons/md';
 import HorizontalTabPanel from '../../../components/HorizontalTabPanel';
-import { COLUMNS, readPath } from './productDeviceConfig';
+import { COLUMNS, getSettingLabel, readPath } from './productDeviceConfig';
 
 const ProductDeviceTable = ({
     activeTab,
@@ -79,7 +79,7 @@ const ProductDeviceTable = ({
                                 }`}
                         >
                             <FaTag className={isActive ? 'text-blue-950' : 'text-gray-400'} />
-                            <span>{type}</span>
+                            <span>{getSettingLabel(type)}</span>
                         </button>
                     );
                 })}
@@ -154,14 +154,14 @@ const ProductDeviceTable = ({
                             </tr>
                         ))}
                         {!loading && !error && !filteredRows.length && (
-                            <tr><td colSpan={columns.length + 1} className="p-6 text-center text-gray-500">No {activeTab} records</td></tr>
+                            <tr><td colSpan={columns.length + 1} className="p-6 text-center text-gray-500">No {getSettingLabel(activeTab)} records</td></tr>
                         )}
                     </tbody>
                 </table>
             </HorizontalTabPanel>
 
             <footer className="mt-4 flex shrink-0 items-center justify-between border-t border-gray-200 pt-4 text-sm text-gray-500 select-none">
-                <p>Total {activeTab}: <span className="ml-2">{filteredRows.length}</span></p>
+                <p>Total {getSettingLabel(activeTab)}: <span className="ml-2">{filteredRows.length}</span></p>
                 <div className="flex items-center gap-4">
                     <div className="flex items-center gap-2">
                         <p>Items per page:</p>

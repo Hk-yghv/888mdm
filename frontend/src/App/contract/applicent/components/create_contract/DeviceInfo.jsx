@@ -106,6 +106,7 @@ const DeviceInfo = ({ formData, updateFormData }) => {
         ...availableCapacities.map((capacity) => ({ value: capacity._id, label: capacity.name })),
     ];
     const historyServices = settings.filter((setting) => setting.settingType === 'History Service');
+    const historyServiceStatuses = settings.filter((setting) => setting.settingType === 'History Service Status');
     const historyServiceEntries = Array.isArray(formData.historyService) ? formData.historyService : [];
     const hasUnselectedHistoryServices = getAvailableHistoryServiceNameOptions(
         historyServices,
@@ -122,10 +123,11 @@ const DeviceInfo = ({ formData, updateFormData }) => {
             ? currentEntry
             : selectedSetting
                 ? {
-                    settingId: '',
+                    ...currentEntry,
+                    settingId: selectedSetting._id,
                     name: selectedSetting.name,
-                    status: '',
-                    description: '',
+                    status: currentEntry.legacy ? '' : (currentEntry.status || ''),
+                    description: selectedSetting.description || '',
                     legacy: false,
                 }
                 : { settingId: '', name: '', status: '', description: '', legacy: false };
@@ -137,27 +139,45 @@ const DeviceInfo = ({ formData, updateFormData }) => {
     };
     const handleHistoryServiceStatusChange = (rowIndex, status) => {
         const currentEntry = historyServiceEntries[rowIndex];
-        const selectedSetting = historyServices.find((setting) => (
+        const selectedNameSetting = historyServices.find((setting) => (
+            String(setting.name || '').trim().toLocaleLowerCase()
+                === String(currentEntry.name || '').trim().toLocaleLowerCase()
+        ));
+        const selectedStatusSetting = historyServiceStatuses.find((setting) => (
+            String(setting.name || '').trim().toLocaleLowerCase() === status
+        ));
+        const selectedLegacySetting = historyServices.find((setting) => (
             String(setting.name || '').trim().toLocaleLowerCase()
                 === String(currentEntry.name || '').trim().toLocaleLowerCase()
             && String(setting.status || '').trim().toLocaleLowerCase() === status
         ));
-        const nextEntry = selectedSetting
+        const nextEntry = selectedStatusSetting
             ? {
-                settingId: selectedSetting._id,
-                name: selectedSetting.name,
-                status: selectedSetting.status,
-                description: selectedSetting.description || '',
+                ...currentEntry,
+                settingId: (currentEntry.settingId && !currentEntry.legacy)
+                    ? currentEntry.settingId
+                    : (selectedNameSetting?._id || currentEntry.settingId || ''),
+                statusSettingId: selectedStatusSetting._id,
+                status: selectedStatusSetting.name,
+                description: currentEntry.description || selectedStatusSetting.description || '',
                 legacy: false,
             }
-            : status && String(currentEntry.status || '').trim().toLocaleLowerCase() === status
-                ? currentEntry
-                : {
-                    ...currentEntry,
-                    settingId: currentEntry.legacy ? currentEntry.settingId : '',
-                    status: '',
-                    description: '',
-                };
+            : selectedLegacySetting
+                ? {
+                    settingId: selectedLegacySetting._id,
+                    name: selectedLegacySetting.name,
+                    status: selectedLegacySetting.status,
+                    description: selectedLegacySetting.description || '',
+                    legacy: false,
+                }
+                : status && String(currentEntry.status || '').trim().toLocaleLowerCase() === status
+                    ? currentEntry
+                    : {
+                        ...currentEntry,
+                        settingId: currentEntry.legacy ? currentEntry.settingId : (selectedNameSetting?._id || currentEntry.settingId || ''),
+                        statusSettingId: '',
+                        status: '',
+                    };
         updateFormData({
             historyService: historyServiceEntries.map((entry, index) => (
                 index === rowIndex ? nextEntry : entry
@@ -370,6 +390,7 @@ const DeviceInfo = ({ formData, updateFormData }) => {
                             historyServices,
                             historyServiceEntries,
                             index,
+                            historyServiceStatuses,
                         );
                         return (
                             <div
@@ -377,24 +398,24 @@ const DeviceInfo = ({ formData, updateFormData }) => {
                                 className="grid grid-cols-1 items-end gap-3 rounded border border-gray-200 bg-white p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
                             >
                                 <label className={labelClass}>
-                                    Name
+                                    History Service Name
                                     <CustomSelect
                                         value={String(entry.name || '').trim().toLocaleLowerCase()}
                                         onChange={(value) => handleHistoryServiceNameChange(index, value)}
                                         options={nameOptions}
-                                        placeholder="Select Name"
+                                        placeholder="Select History Service Name"
                                         disabled={loadingSettings || Boolean(settingsError) || !nameOptions.length}
                                         clearable
                                         ariaLabel={`History Service Name ${index + 1}`}
                                     />
                                 </label>
                                 <label className={labelClass}>
-                                    Status
+                                    History Service Status
                                     <CustomSelect
                                         value={String(entry.status || '').trim().toLocaleLowerCase()}
                                         onChange={(value) => handleHistoryServiceStatusChange(index, value)}
                                         options={statusOptions}
-                                        placeholder="Select Status"
+                                        placeholder="Select History Service Status"
                                         disabled={loadingSettings || Boolean(settingsError) || !entry.name || !statusOptions.length}
                                         clearable
                                         ariaLabel={`History Service Status ${index + 1}`}

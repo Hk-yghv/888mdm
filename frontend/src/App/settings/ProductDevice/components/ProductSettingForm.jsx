@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { FaPlus } from 'react-icons/fa';
 import CustomSelect from '../../../contract/applicent/components/create_contract/CustomSelect';
-import { FIELDS, labelClass, textInputClass } from './productDeviceConfig';
+import { FIELDS, getSettingLabel, labelClass, textInputClass } from './productDeviceConfig';
 
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -107,7 +107,7 @@ const ProductSettingForm = ({
             <form onSubmit={onSubmit} onPaste={handlePaste} className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-[5px] bg-white shadow-2xl">
             <header className="flex shrink-0 items-center justify-between border-b border-gray-200 p-5">
                 <div>
-                    <h2 id="product-setting-title" className="text-lg font-bold text-gray-800">{editingSetting ? `Edit ${activeTab}` : `Create ${activeTab}`}</h2>
+                    <h2 id="product-setting-title" className="text-lg font-bold text-gray-800">{editingSetting ? `Edit ${getSettingLabel(activeTab)}` : `Create ${getSettingLabel(activeTab)}`}</h2>
                     <p className="mt-1 text-xs text-gray-500">Product / Device Information</p>
                 </div>
             </header>
@@ -116,7 +116,7 @@ const ProductSettingForm = ({
                 {dependencyError && <p className="rounded-[5px] border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">{dependencyError}</p>}
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
-                        <label className={labelClass}>ID {activeTab}</label>
+                        <label className={labelClass}>ID {getSettingLabel(activeTab)}</label>
                         <input
                             value={editingSetting?.settingId || 'បង្កើតដោយស្វ័យប្រវត្តិ'}
                             readOnly

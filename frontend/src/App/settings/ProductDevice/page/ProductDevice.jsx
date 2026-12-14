@@ -18,6 +18,7 @@ import {
     createEmptyForm,
     FIELDS,
     getReferenceId,
+    getSettingLabel,
     SETTING_TYPES,
 } from '../components/productDeviceConfig';
 import { filterCurrentBrandRecords, getCurrentBrandId, isCurrentBrandRecord } from '../../../../utils/currentBrand';
@@ -234,7 +235,7 @@ const ProductDevice = () => {
                 ? await updateProductSetting(editingSetting._id, values)
                 : await createProductSetting(values);
             setFormOpen(false);
-            setMessage(`${editingSetting ? 'បានកែប្រែ' : 'បានបង្កើត'} ${activeTab} ${saved.settingId} ដោយជោគជ័យ។`);
+            setMessage(`${editingSetting ? 'បានកែប្រែ' : 'បានបង្កើត'} ${getSettingLabel(activeTab)} ${saved.settingId} ដោយជោគជ័យ។`);
             await refresh();
         } catch (requestError) {
             setFormError(requestError.message || 'មិនអាចរក្សាទុកទិន្នន័យបានទេ។');
@@ -250,7 +251,7 @@ const ProductDevice = () => {
         setMessage('');
         try {
             await deleteProductSetting(deleteTarget._id);
-            setMessage(`បានលុប ${activeTab} ${deleteTarget.settingId} ដោយជោគជ័យ។`);
+            setMessage(`បានលុប ${getSettingLabel(activeTab)} ${deleteTarget.settingId} ដោយជោគជ័យ។`);
             setDeleteTarget(null);
             await refresh();
         } catch (requestError) {

@@ -13,6 +13,7 @@ export function normalizeHistoryServiceEntries(value) {
         if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
         return [{
             settingId: String(entry.settingId || entry._id || (entry.name ? `saved-${index}` : '')),
+            ...(entry.statusSettingId ? { statusSettingId: String(entry.statusSettingId) } : {}),
             name: String(entry.name || ''),
             status: String(entry.status || ''),
             description: String(entry.description || ''),
@@ -29,6 +30,7 @@ export function getHistoryServiceEntriesForSave(value) {
         .filter((entry) => entry?.settingId && entry.name)
         .map((entry) => ({
             settingId: entry.settingId,
+            ...(entry.statusSettingId ? { statusSettingId: entry.statusSettingId } : {}),
             name: entry.name,
             status: entry.status || '',
             description: entry.description || '',
@@ -60,11 +62,17 @@ export function getAvailableHistoryServiceNameOptions(historyServices, entries, 
     return [...optionsByName.values()];
 }
 
-export function getHistoryServiceStatusOptions(historyServices, entries, rowIndex) {
+export function getHistoryServiceStatusOptions(historyServices, entries, rowIndex, historyServiceStatuses = []) {
     const entry = entries[rowIndex];
     const name = normalizeHistoryServiceValue(entry.name);
     const optionsByStatus = new Map();
-    historyServices
+    (Array.isArray(historyServiceStatuses) ? historyServiceStatuses : []).forEach((setting) => {
+        const status = normalizeHistoryServiceValue(setting.name);
+        if (status && !optionsByStatus.has(status)) {
+            optionsByStatus.set(status, { value: status, label: setting.name });
+        }
+    });
+    (Array.isArray(historyServices) ? historyServices : [])
         .filter((setting) => normalizeHistoryServiceValue(setting.name) === name)
         .forEach((setting) => {
             const status = normalizeHistoryServiceValue(setting.status);

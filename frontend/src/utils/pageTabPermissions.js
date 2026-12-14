@@ -79,7 +79,8 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
         { id: 'frequency', value: 'Frequency', label: 'Frequency', actions: ['create', 'edit', 'delete'] },
         { id: 'term', value: 'Term', label: 'Term', actions: ['create', 'edit', 'delete'] },
         { id: 'interest_principal', value: 'Interest & Principal', label: 'Interest & Principal', actions: ['create', 'edit', 'delete'] },
-        { id: 'history_service', value: 'History Service', label: 'History Service', actions: ['create', 'edit', 'delete'] },
+        { id: 'history_service', value: 'History Service', label: 'History Service Name', actions: ['create', 'edit', 'delete'] },
+        { id: 'history_service_status', value: 'History Service Status', label: 'History Service Status', actions: ['create', 'edit', 'delete'] },
     ],
     '/settings/lost_mode/list': [
         { id: 'lost', label: 'Code Alert/Send', actions: ['create', 'edit', 'delete'] },

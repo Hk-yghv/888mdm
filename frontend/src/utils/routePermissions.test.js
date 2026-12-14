@@ -258,3 +258,18 @@ test('useSubpageTabs resolves display values to permission tab IDs for actions',
     assert.equal(canEdit, true);
     assert.equal(canDelete, true);
 });
+
+test('supports History Service Name and History Service Status subpage permissions', () => {
+    const route = '/settings/product_device/list';
+    const tabs = ['History Service', 'History Service Status'];
+    const permissions = {
+        [route]: { read: true },
+        [getSubpagePermissionKey(route, 'history_service')]: { read: true, create: true },
+        [getSubpagePermissionKey(route, 'history_service_status')]: { read: false },
+    };
+
+    assert.deepEqual(filterSubpageTabs(route, tabs, permissions, false), ['History Service']);
+    assert.equal(canPerformPageAction(route, 'create', permissions, false, 'history_service'), true);
+    assert.equal(canPerformPageAction(route, 'create', permissions, false, 'history_service_status'), false);
+    assert.deepEqual(getPagePermissionActions(route, 'history_service_status'), ['create', 'edit', 'delete']);
+});

@@ -69,17 +69,26 @@ test('shows each History Service name once and excludes selected names from othe
     );
 });
 
-test('lists statuses for the selected History Service name only', () => {
+test('lists statuses from separate History Service Status settings as well as legacy entries', () => {
     const services = [
         { _id: 'service-1', name: 'Screen replacement', status: 'Replaced' },
         { _id: 'service-2', name: 'Screen replacement', status: 'Damaged' },
         { _id: 'service-3', name: 'Battery replacement', status: 'Replaced' },
+    ];
+    const separateStatuses = [
+        { _id: 'status-1', name: 'Original' },
+        { _id: 'status-2', name: 'Repaired' },
     ];
 
     assert.deepEqual(
         getHistoryServiceStatusOptions(services, [{ name: 'Screen replacement', status: '' }], 0)
             .map(({ label }) => label),
         ['Replaced', 'Damaged'],
+    );
+    assert.deepEqual(
+        getHistoryServiceStatusOptions([{ _id: 'name-1', name: 'Screen replacement' }], [{ name: 'Screen replacement', status: '' }], 0, separateStatuses)
+            .map(({ label }) => label),
+        ['Original', 'Repaired'],
     );
 });
 
