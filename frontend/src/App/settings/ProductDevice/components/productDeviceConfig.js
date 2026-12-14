@@ -10,6 +10,7 @@ export const SETTING_TYPES = [
     'Frequency',
     'Term',
     'Interest & Principal',
+    'History Service',
 ];
 
 const FREQUENCY_CODE_OPTIONS = ['Day', 'Week', 'Month', 'Year'].map((code) => ({ value: code, label: code }));
@@ -77,6 +78,11 @@ export const FIELDS = {
         { key: 'principalInstallment', label: 'Principal Installment (%)', type: 'number', min: 0, step: '0.01' },
         { key: 'principalDescription', label: 'Description Principal', type: 'textarea', required: false },
     ],
+    'History Service': [
+        { key: 'name', label: 'Name', type: 'text' },
+        { key: 'status', label: 'Status', type: 'text' },
+        { key: 'description', label: 'Description', type: 'textarea', required: false },
+    ],
 };
 
 export const COLUMNS = {
@@ -91,6 +97,7 @@ export const COLUMNS = {
     Frequency: [['settingId', 'ID Frequency'], ['productId.name', 'Product'], ['paymentMethodId.name', 'Payment Method 1'], ['code', 'Code'], ['name', 'Frequency'], ['description', 'Description']],
     Term: [['settingId', 'ID Term'], ['productId.name', 'Product'], ['brandId.name', 'Brand'], ['paymentMethodId.name', 'Payment Method 1'], ['frequencyId.name', 'Frequency'], ['from', 'From'], ['to', 'To']],
     'Interest & Principal': [['settingId', 'ID Interest & Principal'], ['productId.name', 'Product'], ['brandId.name', 'Brand'], ['paymentMethodId.name', 'Payment Method 1'], ['frequencyId.name', 'Frequency'], ['interestRate', 'Interest Rate (%)'], ['interestDescription', 'Description Interest'], ['principalInstallment', 'Principal Installment (%)'], ['principalDescription', 'Description Principal']],
+    'History Service': [['settingId', 'ID History Service'], ['name', 'Name'], ['status', 'Status'], ['description', 'Description']],
 };
 
 export const textInputClass = 'w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100';

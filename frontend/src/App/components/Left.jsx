@@ -55,6 +55,7 @@ const SIDEBAR_ROUTE_GROUPS = [
     { menuRoute: Route.report.reportCustomer, paths: [Route.report.reportCustomer] },
     { menuRoute: Route.report.reportInstallment, paths: [Route.report.reportInstallment] },
     { menuRoute: Route.report.reportStockPawn, paths: [Route.report.reportStockPawn] },
+    { menuRoute: Route.report.infoCustomer, paths: [Route.report.infoCustomer] },
     { menuRoute: Route.report.reportPaidRedeemRenew, paths: [Route.report.reportPaidRedeemRenew] },
     { menuRoute: Route.report.reportLostUnlost, paths: [Route.report.reportLostUnlost] },
     {
@@ -95,6 +96,7 @@ const REPORT_MENU_ROUTES = [
     Route.report.reportCustomer,
     Route.report.reportInstallment,
     Route.report.reportStockPawn,
+    Route.report.infoCustomer,
     Route.report.reportPaidRedeemRenew,
     Route.report.reportLostUnlost,
 ];
@@ -413,6 +415,12 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                                 <Link to={Route.report.reportStockPawn} className={`${submenuLinkClassName(activeRoute === Route.report.reportStockPawn)} ${canRead(Route.report.reportStockPawn) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Stock Pawn Report</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.report.infoCustomer} className={`${submenuLinkClassName(activeRoute === Route.report.infoCustomer)} ${canRead(Route.report.infoCustomer) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <span>Info customer</span>
                                     </li>
                                 </Link>
 

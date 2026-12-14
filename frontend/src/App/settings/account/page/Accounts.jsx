@@ -222,6 +222,7 @@ const PERMISSION_ROUTE_LABELS = {
     [Route.report.reportCustomer]: 'Report Customer',
     [Route.report.reportInstallment]: 'Report Installment',
     [Route.report.reportStockPawn]: 'Stock Pawn Report',
+    [Route.report.infoCustomer]: 'Info customer',
     [Route.report.reportPaidRedeemRenew]: 'Paid/Redeem/Renew REPORT',
     [Route.report.reportLostUnlost]: 'Lost & Unlost Report',
     [Route.dataManagement.dailyEntry]: 'Daily Entry',

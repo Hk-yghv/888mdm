@@ -386,6 +386,24 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading, read
                                     />
                                 </div>
                             )}
+                            <div>
+                                <label className={labelClass}>Card Valid From</label>
+                                <CustomDatePicker
+                                    value={formData.idCardValidFrom}
+                                    onChange={(dateStr) => updateFormData({ idCardValidFrom: dateStr })}
+                                    placeholder="DD-MM-YYYY"
+                                    ariaLabel="Card valid from date"
+                                />
+                            </div>
+                            <div>
+                                <label className={labelClass}>Card Expired Date</label>
+                                <CustomDatePicker
+                                    value={formData.idCardExpiredDate}
+                                    onChange={(dateStr) => updateFormData({ idCardExpiredDate: dateStr })}
+                                    placeholder="DD-MM-YYYY"
+                                    ariaLabel="Card expired date"
+                                />
+                            </div>
                         </div>
 
                         {/* Dynamic Phone Numbers */}

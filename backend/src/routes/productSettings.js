@@ -19,6 +19,7 @@ const SETTING_PREFIXES = {
   Frequency: 'FRE',
   Term: 'TRM',
   'Interest & Principal': 'IPR',
+  'History Service': 'HSR',
 };
 const FREQUENCY_CODES = new Set(['Day', 'Week', 'Month', 'Year']);
 const REFERENCE_FIELDS = ['modelId', 'colorId', 'modelNumberId', 'productId', 'paymentMethodId', 'frequencyId'];
@@ -112,9 +113,10 @@ async function buildValues(body, excludedId = '', currentBrandId = '') {
   }
 
   const values = { settingType };
-  const nameRequired = ['Model', 'Color', 'Model Number', 'Capacity', 'ID Type', 'Product', 'Payment Method 1', 'Payment Method 2', 'Frequency'].includes(settingType);
+  const nameRequired = ['Model', 'Color', 'Model Number', 'Capacity', 'ID Type', 'Product', 'Payment Method 1', 'Payment Method 2', 'Frequency', 'History Service'].includes(settingType);
   if (nameRequired) values.name = readText(body.name, 'Name', 120, true);
   values.description = readText(body.description, 'Description', 1000);
+  if (settingType === 'History Service') values.status = readText(body.status, 'Status', 120, true);
   if (settingType === 'Payment Method 2') {
     if (body.showAccounts !== undefined && typeof body.showAccounts !== 'boolean') {
       throw requestError('Show Accounts must be true or false');
@@ -197,7 +199,7 @@ async function buildValues(body, excludedId = '', currentBrandId = '') {
     }
   }
 
-  if (['Model', 'Color', 'Model Number', 'Capacity', 'ID Type', 'Product', 'Payment Method 1', 'Payment Method 2'].includes(settingType)) {
+  if (['Model', 'Color', 'Model Number', 'Capacity', 'ID Type', 'Product', 'Payment Method 1', 'Payment Method 2', 'History Service'].includes(settingType)) {
     values.name = readText(body.name, settingType, 120, true);
   }
   return values;

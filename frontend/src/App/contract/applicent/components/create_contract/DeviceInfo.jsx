@@ -100,6 +100,37 @@ const DeviceInfo = ({ formData, updateFormData }) => {
             : []),
         ...availableCapacities.map((capacity) => ({ value: capacity._id, label: capacity.name })),
     ];
+    const historyServices = settings.filter((setting) => setting.settingType === 'History Service');
+    const historyServiceEntries = Array.isArray(formData.historyService) ? formData.historyService : [];
+    const historyServiceOptions = [
+        ...historyServiceEntries
+            .filter((entry) => !historyServices.some((setting) => setting._id === entry.settingId))
+            .map((entry) => ({
+                value: entry.settingId,
+                label: entry.legacy ? `${entry.name} (saved note)` : `${entry.name} (saved)`,
+            })),
+        ...historyServices.map((setting) => ({
+            value: setting._id,
+            label: `${setting.name} — ${setting.status}`,
+        })),
+    ];
+    const selectedHistoryServiceIds = historyServiceEntries.map((entry) => entry.settingId);
+    const handleHistoryServiceChange = (selectedIds) => {
+        const selectedEntries = selectedIds.flatMap((settingId) => {
+            const setting = historyServices.find((item) => item._id === settingId);
+            if (setting) {
+                return [{
+                    settingId: setting._id,
+                    name: setting.name,
+                    status: setting.status,
+                    description: setting.description || '',
+                }];
+            }
+            const savedEntry = historyServiceEntries.find((entry) => entry.settingId === settingId);
+            return savedEntry ? [savedEntry] : [];
+        });
+        updateFormData({ historyService: selectedEntries });
+    };
 
     return (
         <div className="space-y-6 animate-in fade-in duration-150">
@@ -272,13 +303,27 @@ const DeviceInfo = ({ formData, updateFormData }) => {
                         History Service
                     </label>
                 </div>
-                <textarea
-                    rows={4}
-                    value={formData.historyService}
-                    onChange={(e) => updateFormData({ historyService: e.target.value })}
-                    placeholder="បញ្ចូលប្រវត្តិជួសជុល ស្ថានភាពម៉ាស៊ីន ឬចំណាំផ្សេងៗ..."
-                    className="w-full bg-gray-50 border border-gray-200 rounded-[5px] p-3 text-sm text-gray-800 transition focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none font-khmer placeholder:text-gray-400 resize-none"
+                <CustomSelect
+                    value={selectedHistoryServiceIds}
+                    onChange={handleHistoryServiceChange}
+                    options={historyServiceOptions}
+                    placeholder="Select History Service"
+                    disabled={loadingSettings || Boolean(settingsError) || !historyServiceOptions.length}
+                    clearable
+                    multiple
+                    ariaLabel="Select one or more History Service options"
                 />
+                {!!historyServiceEntries.length && (
+                    <ul className="mt-2 max-h-40 space-y-2 overflow-y-auto rounded border border-gray-200 bg-white p-3">
+                        {historyServiceEntries.map((entry) => (
+                            <li key={entry.settingId} className="text-xs text-gray-700">
+                                <span className="font-semibold">{entry.name}</span>
+                                {entry.status && <span className="ml-2 text-blue-700">{entry.status}</span>}
+                                {entry.description && <p className="mt-1 text-gray-500">{entry.description}</p>}
+                            </li>
+                        ))}
+                    </ul>
+                )}
             </div>
         </div>
     );

@@ -19,6 +19,7 @@ import { getCurrentSession } from '../../../../services/accounts';
 import { getCurrentBrandId, getCurrentSubBrandId } from '../../../../utils/currentBrand';
 import { usePageActionPermissions } from '../../../../utils/pageTabPermissions';
 import { createEmptyRelativePhone, normalizeRelativePhones } from '../../../../utils/relativePhones';
+import { hasValidCardDateRange, normalizeHistoryServiceEntries } from './applicantFormUtils';
 
 const CreateContract = () => {
     const navigate = useNavigate();
@@ -76,6 +77,8 @@ const CreateContract = () => {
         idType: isEditMode ? initialData.idType || '' : '',
         idTypeId: initialData.idTypeId || '',
         idNumber: initialData.idNumber || '',
+        idCardValidFrom: initialData.idCardValidFrom || '',
+        idCardExpiredDate: initialData.idCardExpiredDate || '',
         relativePhones: initialRelativePhones.length
             ? initialRelativePhones
             : [createEmptyRelativePhone()],
@@ -135,7 +138,7 @@ const CreateContract = () => {
         capacityId: initialData.capacityId || '',
         serialNumber: initialData.serialNumber || '',
         imei: initialData.imei || '',
-        historyService: initialData.historyService || '',
+        historyService: normalizeHistoryServiceEntries(initialData.historyService),
     });
 
     const updateFormData = (fields) => {
@@ -197,6 +200,10 @@ const CreateContract = () => {
 
     // Action when user confirms Save inside modal
     const handleConfirmSave = async (createBy) => {
+        if (!hasValidCardDateRange(formData.idCardValidFrom, formData.idCardExpiredDate)) {
+            showToast('Card start date must be on or before the expired date.');
+            return false;
+        }
         try {
             if (isEditMode) {
                 await updateContract(contractId, { data: formData, createBy });
@@ -229,6 +236,10 @@ const CreateContract = () => {
 
     // Action when user confirms Submit inside modal
     const handleConfirmSubmit = async ({ createBy, executedBy, registrationsBy, date, time }) => {
+        if (!hasValidCardDateRange(formData.idCardValidFrom, formData.idCardExpiredDate)) {
+            showToast('Card start date must be on or before the expired date.');
+            return false;
+        }
         try {
             if (isEditMode) {
                 await applyContractAction(contractId, {

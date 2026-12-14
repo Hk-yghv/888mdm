@@ -125,6 +125,43 @@ export function groupCustomerContracts(contracts) {
     });
 }
 
+export function getFirstCycleCustomerGroups(contracts) {
+    const groups = new Map();
+    contracts.filter((contract) => contract.status !== 'terminated').forEach((contract) => {
+        const customerId = getCustomerId(contract).toLocaleLowerCase();
+        const customerKey = customerId
+            ? `id:${customerId}`
+            : `contract:${String(contract._id || contract.contractNumber || groups.size)}`;
+        const data = contract.data || {};
+        const brandId = String(data.brandId?._id || data.brandId || '').trim();
+        const brandName = String(data.brand || '').trim().toLocaleLowerCase();
+        const brandKey = brandId
+            ? `id:${brandId.toLocaleLowerCase()}`
+            : brandName
+                ? `name:${brandName}`
+                : 'unassigned';
+        const key = `${customerKey}|brand:${brandKey}`;
+        const group = groups.get(key) || { key, contracts: [] };
+        group.contracts.push(contract);
+        groups.set(key, group);
+    });
+
+    return [...groups.values()].flatMap((group) => {
+        const orderedContracts = [...group.contracts].sort((left, right) => (
+            getContractTimestamp(left) - getContractTimestamp(right)
+            || String(left._id || '').localeCompare(String(right._id || ''))
+        ));
+        const cycle = orderedContracts.filter((contract) => CYCLE_STATUSES.has(contract.status)).length;
+        if (cycle !== 1) return [];
+        return [{
+            ...group,
+            contracts: orderedContracts,
+            cycle,
+            latestContract: getLatestContract(orderedContracts),
+        }];
+    });
+}
+
 export function filterCustomerGroupsBySubBrand(groups, subBrand) {
     if (!subBrand) return groups;
     return groups.flatMap((group) => {

@@ -4,6 +4,7 @@ import {
     filterCustomerGroups,
     filterCustomerGroupsBySubBrand,
     filterCustomerGroupsBySearch,
+    getFirstCycleCustomerGroups,
     getCustomerAge,
     groupCustomerContracts,
     summarizeCustomerGroups,
@@ -67,6 +68,44 @@ test('groups contracts by customer ID, calculates cycle and chooses the latest c
     assert.equal(oldCustomer.cycle, 2);
     assert.equal(oldCustomer.latestContract._id, 'old-redeem');
     assert.equal(oldCustomer.customerDate, '2026-01-05');
+});
+
+test('returns only customers whose contract cycle is one', () => {
+    const groups = getFirstCycleCustomerGroups(contracts);
+
+    assert.deepEqual(groups.map(({ key, cycle }) => [key, cycle]), [
+        ['id:id-2|brand:unassigned', 1],
+    ]);
+});
+
+test('counts Redeem customers separately by brand and excludes later cycles within each brand', () => {
+    const groups = getFirstCycleCustomerGroups([
+        {
+            _id: 'redeemed-brand-a',
+            status: 'redeemed',
+            data: { customerId: 'ID-SAME', brandId: 'brand-a', brand: 'Brand A' },
+        },
+        {
+            _id: 'activated-brand-b',
+            status: 'activated',
+            data: { customerId: 'ID-SAME', brandId: 'brand-b', brand: 'Brand B' },
+        },
+        {
+            _id: 'activated-brand-c',
+            status: 'activated',
+            data: { customerId: 'ID-MULTI', brandId: 'brand-c', brand: 'Brand C' },
+        },
+        {
+            _id: 'redeemed-brand-c',
+            status: 'redeemed',
+            data: { customerId: 'ID-MULTI', brandId: 'brand-c', brand: 'Brand C' },
+        },
+    ]);
+
+    assert.deepEqual(groups.map(({ latestContract }) => latestContract._id), [
+        'redeemed-brand-a',
+        'activated-brand-b',
+    ]);
 });
 
 test('filters by customer type, first registration date, and Subbrand', () => {

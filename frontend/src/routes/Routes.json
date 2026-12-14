@@ -64,6 +64,7 @@
         "reportCustomer": "/report/customer/list",
         "reportInstallment": "/report/installment/list",
         "reportStockPawn": "/report/stock-pawn/list",
+        "infoCustomer": "/report/info-customer/list",
         "reportPaidRedeemRenew": "/report/paid-redeem-renew/list",
         "reportLostUnlost": "/report/lost-unlost/list"
     },
