@@ -1,8 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { FaMobileAlt, FaTools, FaBarcode } from 'react-icons/fa';
+import React, { useEffect, useRef, useState } from 'react';
+import { FaMobileAlt, FaTools, FaBarcode, FaPlus, FaTrash } from 'react-icons/fa';
 import CustomSelect from './CustomSelect';
 import ColorImageSelect from './ColorImageSelect';
 import { listProductSettings } from '../../../../../services/productSettings';
+import {
+    getAvailableHistoryServiceNameOptions,
+    getHistoryServiceStatusOptions,
+} from '../../page/applicantFormUtils';
 
 const inputClass = "w-full bg-gray-50 border border-gray-200 rounded-[5px] px-3.5 py-2 text-sm text-gray-800 transition focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none font-khmer placeholder:text-gray-400";
 const labelClass = "block text-xs font-semibold text-gray-700 mb-1.5";
@@ -16,6 +20,7 @@ const DeviceInfo = ({ formData, updateFormData }) => {
     const [colorDisplayMode, setColorDisplayMode] = useState('text');
     const [loadingSettings, setLoadingSettings] = useState(true);
     const [settingsError, setSettingsError] = useState('');
+    const historyServiceRowCount = useRef(0);
 
     useEffect(() => {
         let current = true;
@@ -102,34 +107,85 @@ const DeviceInfo = ({ formData, updateFormData }) => {
     ];
     const historyServices = settings.filter((setting) => setting.settingType === 'History Service');
     const historyServiceEntries = Array.isArray(formData.historyService) ? formData.historyService : [];
-    const historyServiceOptions = [
-        ...historyServiceEntries
-            .filter((entry) => !historyServices.some((setting) => setting._id === entry.settingId))
-            .map((entry) => ({
-                value: entry.settingId,
-                label: entry.legacy ? `${entry.name} (saved note)` : `${entry.name} (saved)`,
-            })),
-        ...historyServices.map((setting) => ({
-            value: setting._id,
-            label: `${setting.name} — ${setting.status}`,
-        })),
-    ];
-    const selectedHistoryServiceIds = historyServiceEntries.map((entry) => entry.settingId);
-    const handleHistoryServiceChange = (selectedIds) => {
-        const selectedEntries = selectedIds.flatMap((settingId) => {
-            const setting = historyServices.find((item) => item._id === settingId);
-            if (setting) {
-                return [{
-                    settingId: setting._id,
-                    name: setting.name,
-                    status: setting.status,
-                    description: setting.description || '',
-                }];
-            }
-            const savedEntry = historyServiceEntries.find((entry) => entry.settingId === settingId);
-            return savedEntry ? [savedEntry] : [];
+    const hasUnselectedHistoryServices = getAvailableHistoryServiceNameOptions(
+        historyServices,
+        [...historyServiceEntries, { settingId: '', name: '', status: '' }],
+        historyServiceEntries.length,
+    ).length > 0;
+    const handleHistoryServiceNameChange = (rowIndex, name) => {
+        const currentEntry = historyServiceEntries[rowIndex];
+        const selectedSetting = historyServices.find((setting) => (
+            String(setting.name || '').trim().toLocaleLowerCase() === name
+        ));
+        const isCurrentName = String(currentEntry.name || '').trim().toLocaleLowerCase() === name;
+        const nextEntry = isCurrentName
+            ? currentEntry
+            : selectedSetting
+                ? {
+                    settingId: '',
+                    name: selectedSetting.name,
+                    status: '',
+                    description: '',
+                    legacy: false,
+                }
+                : { settingId: '', name: '', status: '', description: '', legacy: false };
+        updateFormData({
+            historyService: historyServiceEntries.map((entry, index) => (
+                index === rowIndex ? nextEntry : entry
+            )),
         });
-        updateFormData({ historyService: selectedEntries });
+    };
+    const handleHistoryServiceStatusChange = (rowIndex, status) => {
+        const currentEntry = historyServiceEntries[rowIndex];
+        const selectedSetting = historyServices.find((setting) => (
+            String(setting.name || '').trim().toLocaleLowerCase()
+                === String(currentEntry.name || '').trim().toLocaleLowerCase()
+            && String(setting.status || '').trim().toLocaleLowerCase() === status
+        ));
+        const nextEntry = selectedSetting
+            ? {
+                settingId: selectedSetting._id,
+                name: selectedSetting.name,
+                status: selectedSetting.status,
+                description: selectedSetting.description || '',
+                legacy: false,
+            }
+            : status && String(currentEntry.status || '').trim().toLocaleLowerCase() === status
+                ? currentEntry
+                : {
+                    ...currentEntry,
+                    settingId: currentEntry.legacy ? currentEntry.settingId : '',
+                    status: '',
+                    description: '',
+                };
+        updateFormData({
+            historyService: historyServiceEntries.map((entry, index) => (
+                index === rowIndex ? nextEntry : entry
+            )),
+        });
+    };
+    const addHistoryServiceRow = () => {
+        updateFormData({
+            historyService: [
+                ...historyServiceEntries,
+                {
+                    settingId: '',
+                    name: '',
+                    status: '',
+                    description: '',
+                    legacy: false,
+                    rowId: `new-${historyServiceRowCount.current++}`,
+                },
+            ],
+        });
+    };
+    const removeHistoryServiceRow = (rowIndex) => {
+        const entries = historyServiceEntries.filter((_, index) => index !== rowIndex);
+        updateFormData({
+            historyService: entries.length
+                ? entries
+                : [{ settingId: '', name: '', status: '', description: '', legacy: false }],
+        });
     };
 
     return (
@@ -303,27 +359,71 @@ const DeviceInfo = ({ formData, updateFormData }) => {
                         History Service
                     </label>
                 </div>
-                <CustomSelect
-                    value={selectedHistoryServiceIds}
-                    onChange={handleHistoryServiceChange}
-                    options={historyServiceOptions}
-                    placeholder="Select History Service"
-                    disabled={loadingSettings || Boolean(settingsError) || !historyServiceOptions.length}
-                    clearable
-                    multiple
-                    ariaLabel="Select one or more History Service options"
-                />
-                {!!historyServiceEntries.length && (
-                    <ul className="mt-2 max-h-40 space-y-2 overflow-y-auto rounded border border-gray-200 bg-white p-3">
-                        {historyServiceEntries.map((entry) => (
-                            <li key={entry.settingId} className="text-xs text-gray-700">
-                                <span className="font-semibold">{entry.name}</span>
-                                {entry.status && <span className="ml-2 text-blue-700">{entry.status}</span>}
-                                {entry.description && <p className="mt-1 text-gray-500">{entry.description}</p>}
-                            </li>
-                        ))}
-                    </ul>
-                )}
+                <div className="space-y-3">
+                    {historyServiceEntries.map((entry, index) => {
+                        const nameOptions = getAvailableHistoryServiceNameOptions(
+                            historyServices,
+                            historyServiceEntries,
+                            index,
+                        );
+                        const statusOptions = getHistoryServiceStatusOptions(
+                            historyServices,
+                            historyServiceEntries,
+                            index,
+                        );
+                        return (
+                            <div
+                                key={`${entry.settingId || entry.rowId || 'empty'}-${index}`}
+                                className="grid grid-cols-1 items-end gap-3 rounded border border-gray-200 bg-white p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+                            >
+                                <label className={labelClass}>
+                                    Name
+                                    <CustomSelect
+                                        value={String(entry.name || '').trim().toLocaleLowerCase()}
+                                        onChange={(value) => handleHistoryServiceNameChange(index, value)}
+                                        options={nameOptions}
+                                        placeholder="Select Name"
+                                        disabled={loadingSettings || Boolean(settingsError) || !nameOptions.length}
+                                        clearable
+                                        ariaLabel={`History Service Name ${index + 1}`}
+                                    />
+                                </label>
+                                <label className={labelClass}>
+                                    Status
+                                    <CustomSelect
+                                        value={String(entry.status || '').trim().toLocaleLowerCase()}
+                                        onChange={(value) => handleHistoryServiceStatusChange(index, value)}
+                                        options={statusOptions}
+                                        placeholder="Select Status"
+                                        disabled={loadingSettings || Boolean(settingsError) || !entry.name || !statusOptions.length}
+                                        clearable
+                                        ariaLabel={`History Service Status ${index + 1}`}
+                                    />
+                                </label>
+                                <button
+                                    type="button"
+                                    onClick={() => removeHistoryServiceRow(index)}
+                                    aria-label={`Remove History Service ${index + 1}`}
+                                    className="mb-1 rounded border border-rose-200 bg-rose-50 p-2 text-rose-700 transition hover:bg-rose-100"
+                                >
+                                    <FaTrash className="text-xs" />
+                                </button>
+                                {entry.description && (
+                                    <p className="text-xs text-gray-500 md:col-span-2">{entry.description}</p>
+                                )}
+                            </div>
+                        );
+                    })}
+                    <button
+                        type="button"
+                        onClick={addHistoryServiceRow}
+                        disabled={loadingSettings || Boolean(settingsError) || !hasUnselectedHistoryServices}
+                        className="inline-flex items-center gap-2 rounded border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-800 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        <FaPlus aria-hidden="true" />
+                        Add
+                    </button>
+                </div>
             </div>
         </div>
     );

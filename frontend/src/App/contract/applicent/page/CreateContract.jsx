@@ -19,7 +19,12 @@ import { getCurrentSession } from '../../../../services/accounts';
 import { getCurrentBrandId, getCurrentSubBrandId } from '../../../../utils/currentBrand';
 import { usePageActionPermissions } from '../../../../utils/pageTabPermissions';
 import { createEmptyRelativePhone, normalizeRelativePhones } from '../../../../utils/relativePhones';
-import { hasValidCardDateRange, normalizeHistoryServiceEntries } from './applicantFormUtils';
+import {
+    getHistoryServiceEntriesForSave,
+    hasIncompleteHistoryServiceEntries,
+    hasValidCardDateRange,
+    normalizeHistoryServiceEntries,
+} from './applicantFormUtils';
 
 const CreateContract = () => {
     const navigate = useNavigate();
@@ -200,15 +205,23 @@ const CreateContract = () => {
 
     // Action when user confirms Save inside modal
     const handleConfirmSave = async (createBy) => {
+        if (hasIncompleteHistoryServiceEntries(formData.historyService)) {
+            showToast('Please select a Status for each History Service Name.');
+            return false;
+        }
         if (!hasValidCardDateRange(formData.idCardValidFrom, formData.idCardExpiredDate)) {
             showToast('Card start date must be on or before the expired date.');
             return false;
         }
+        const contractData = {
+            ...formData,
+            historyService: getHistoryServiceEntriesForSave(formData.historyService),
+        };
         try {
             if (isEditMode) {
-                await updateContract(contractId, { data: formData, createBy });
+                await updateContract(contractId, { data: contractData, createBy });
             } else {
-                await createContract({ action: 'save', data: formData, createBy, generatedCustomerId });
+                await createContract({ action: 'save', data: contractData, createBy, generatedCustomerId });
             }
             setIsSaveModalOpen(false);
             showToast(`រក្សាទុកបានជោគជ័យដោយ ${createBy}! (Saved successfully!)`);
@@ -236,15 +249,23 @@ const CreateContract = () => {
 
     // Action when user confirms Submit inside modal
     const handleConfirmSubmit = async ({ createBy, executedBy, registrationsBy, date, time }) => {
+        if (hasIncompleteHistoryServiceEntries(formData.historyService)) {
+            showToast('Please select a Status for each History Service Name.');
+            return false;
+        }
         if (!hasValidCardDateRange(formData.idCardValidFrom, formData.idCardExpiredDate)) {
             showToast('Card start date must be on or before the expired date.');
             return false;
         }
+        const contractData = {
+            ...formData,
+            historyService: getHistoryServiceEntriesForSave(formData.historyService),
+        };
         try {
             if (isEditMode) {
                 await applyContractAction(contractId, {
                     action: 'submit',
-                    data: formData,
+                    data: contractData,
                     createBy,
                     executedBy,
                     registrationsBy,
@@ -254,7 +275,7 @@ const CreateContract = () => {
             } else {
                 await createContract({
                     action: 'submit',
-                    data: formData,
+                    data: contractData,
                     createBy,
                     executedBy,
                     registrationsBy,

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    getAvailableHistoryServiceNameOptions,
+    getHistoryServiceStatusOptions,
+    getHistoryServiceEntriesForSave,
+    hasIncompleteHistoryServiceEntries,
     hasValidCardDateRange,
     normalizeHistoryServiceEntries,
 } from './applicantFormUtils.js';
@@ -24,6 +28,70 @@ test('normalizes selected History Service snapshots and ignores invalid entries'
         { settingId: 'service-1', name: 'Screen', status: 'Replaced', description: 'Original screen', legacy: false },
         { settingId: 'legacy-2', name: 'Battery', status: '', description: '', legacy: true },
     ]);
+});
+
+test('provides one blank History Service row when no services have been selected', () => {
+    assert.deepEqual(normalizeHistoryServiceEntries([]), [
+        { settingId: '', name: '', status: '', description: '', legacy: false },
+    ]);
+});
+
+test('omits empty History Service rows and UI keys when saving selections', () => {
+    assert.deepEqual(getHistoryServiceEntriesForSave([
+        { settingId: 'service-1', name: 'Screen', status: 'Replaced', description: 'Original', rowId: 'row-1' },
+        { settingId: '', name: '', status: '', description: '', rowId: 'row-2' },
+    ]), [{
+        settingId: 'service-1',
+        name: 'Screen',
+        status: 'Replaced',
+        description: 'Original',
+    }]);
+});
+
+test('shows each History Service name once and excludes selected names from other rows', () => {
+    const services = [
+        { _id: 'service-1', name: 'Screen replacement', status: 'Replaced' },
+        { _id: 'service-2', name: 'Screen replacement', status: 'Damaged' },
+        { _id: 'service-3', name: 'Battery replacement', status: 'Replaced' },
+    ];
+    const entries = [
+        { settingId: 'service-1', name: 'Screen replacement', status: 'Replaced' },
+        { settingId: '', name: '', legacy: false },
+    ];
+
+    assert.deepEqual(
+        getAvailableHistoryServiceNameOptions(services, entries, 1).map(({ label }) => label),
+        ['Battery replacement'],
+    );
+    assert.deepEqual(
+        getAvailableHistoryServiceNameOptions(services, entries, 0).map(({ label }) => label),
+        ['Screen replacement', 'Battery replacement'],
+    );
+});
+
+test('lists statuses for the selected History Service name only', () => {
+    const services = [
+        { _id: 'service-1', name: 'Screen replacement', status: 'Replaced' },
+        { _id: 'service-2', name: 'Screen replacement', status: 'Damaged' },
+        { _id: 'service-3', name: 'Battery replacement', status: 'Replaced' },
+    ];
+
+    assert.deepEqual(
+        getHistoryServiceStatusOptions(services, [{ name: 'Screen replacement', status: '' }], 0)
+            .map(({ label }) => label),
+        ['Replaced', 'Damaged'],
+    );
+});
+
+test('requires a Status selection for new History Service entries', () => {
+    assert.equal(hasIncompleteHistoryServiceEntries([
+        { name: 'Screen replacement', status: '' },
+        { name: '', status: '' },
+    ]), true);
+    assert.equal(hasIncompleteHistoryServiceEntries([
+        { name: 'Legacy note', status: '', legacy: true },
+        { name: 'Screen replacement', status: 'Replaced' },
+    ]), false);
 });
 
 test('validates optional card dates and rejects invalid or reversed ranges', () => {

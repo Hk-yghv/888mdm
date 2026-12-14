@@ -1,6 +1,6 @@
 export function normalizeHistoryServiceEntries(value) {
     const entries = Array.isArray(value) ? value : typeof value === 'string' && value.trim() ? [value.trim()] : [];
-    return entries.flatMap((entry, index) => {
+    const normalized = entries.flatMap((entry, index) => {
         if (typeof entry === 'string') {
             return [{
                 settingId: `legacy-${index}`,
@@ -12,13 +12,77 @@ export function normalizeHistoryServiceEntries(value) {
         }
         if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
         return [{
-            settingId: String(entry.settingId || entry._id || `saved-${index}`),
+            settingId: String(entry.settingId || entry._id || (entry.name ? `saved-${index}` : '')),
             name: String(entry.name || ''),
             status: String(entry.status || ''),
             description: String(entry.description || ''),
             legacy: Boolean(entry.legacy),
         }];
     });
+    return normalized.length
+        ? normalized
+        : [{ settingId: '', name: '', status: '', description: '', legacy: false }];
+}
+
+export function getHistoryServiceEntriesForSave(value) {
+    return (Array.isArray(value) ? value : [])
+        .filter((entry) => entry?.settingId && entry.name)
+        .map((entry) => ({
+            settingId: entry.settingId,
+            name: entry.name,
+            status: entry.status || '',
+            description: entry.description || '',
+            ...(entry.legacy ? { legacy: true } : {}),
+        }));
+}
+
+const normalizeHistoryServiceValue = (value) => String(value || '').trim().toLocaleLowerCase();
+
+export function getAvailableHistoryServiceNameOptions(historyServices, entries, rowIndex) {
+    const entry = entries[rowIndex];
+    const currentName = normalizeHistoryServiceValue(entry.name);
+    const selectedNamesByOtherRows = new Set(entries
+        .filter((_, index) => index !== rowIndex)
+        .map((selected) => normalizeHistoryServiceValue(selected.name))
+        .filter(Boolean));
+    const optionsByName = new Map();
+    historyServices.forEach((setting) => {
+        const name = normalizeHistoryServiceValue(setting.name);
+        if (!name || (name !== currentName && selectedNamesByOtherRows.has(name))) return;
+        if (!optionsByName.has(name)) optionsByName.set(name, { value: name, label: setting.name });
+    });
+    if (currentName && !optionsByName.has(currentName)) {
+        optionsByName.set(currentName, {
+            value: currentName,
+            label: entry.legacy ? `${entry.name} (saved note)` : `${entry.name} (saved)`,
+        });
+    }
+    return [...optionsByName.values()];
+}
+
+export function getHistoryServiceStatusOptions(historyServices, entries, rowIndex) {
+    const entry = entries[rowIndex];
+    const name = normalizeHistoryServiceValue(entry.name);
+    const optionsByStatus = new Map();
+    historyServices
+        .filter((setting) => normalizeHistoryServiceValue(setting.name) === name)
+        .forEach((setting) => {
+            const status = normalizeHistoryServiceValue(setting.status);
+            if (status && !optionsByStatus.has(status)) {
+                optionsByStatus.set(status, { value: status, label: setting.status });
+            }
+        });
+    const selectedStatus = normalizeHistoryServiceValue(entry.status);
+    if (selectedStatus && !optionsByStatus.has(selectedStatus)) {
+        optionsByStatus.set(selectedStatus, { value: selectedStatus, label: `${entry.status} (saved)` });
+    }
+    return [...optionsByStatus.values()];
+}
+
+export function hasIncompleteHistoryServiceEntries(value) {
+    return (Array.isArray(value) ? value : []).some((entry) => (
+        entry.name && !entry.status && !entry.legacy
+    ));
 }
 
 function getCardDateKey(value) {
