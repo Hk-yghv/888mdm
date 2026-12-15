@@ -9,6 +9,7 @@ import {
 } from 'react-router-dom';
 import {
   FaBars,
+  FaCalendarAlt,
   FaChartLine,
   FaChevronDown,
   FaDownload,
@@ -20,10 +21,13 @@ import {
 import Dashboard from '../../frontend/src/App/dashboard/Dashboard.jsx';
 import DashboardDetail from '../../frontend/src/App/dashboard/DashboardDetail.jsx';
 import Login from '../../frontend/src/App/auth/Login.jsx';
+import CustomerCommentReport from '../../frontend/src/App/Report/CustomerCommentReport.jsx';
 import LostUnlostReport from '../../frontend/src/App/Report/LostUnlostReport.jsx';
 import PaidRedeemRenewReport from '../../frontend/src/App/Report/PaidRedeemRenewReport.jsx';
 import StockPawnReport from '../../frontend/src/App/Report/StockPawnReport.jsx';
 import OrganizationalChart from '../../frontend/src/App/teams/page/OrganizationalChart.jsx';
+import EventManagement from '../../frontend/src/App/dataManagement/EventManagement.jsx';
+import ReportDaily from '../../frontend/src/App/dataManagement/ReportDaily.jsx';
 import AccountNameContext from '../../frontend/src/utils/accountNameContext.js';
 import { PagePermissionsContext } from '../../frontend/src/utils/pageTabPermissions.js';
 import { canReadRoute } from '../../frontend/src/utils/routePermissions.js';
@@ -54,6 +58,24 @@ const PAGES = [
     label: 'Lost / Unlost',
     icon: FaFileAlt,
     element: <LostUnlostReport />,
+  },
+  {
+    path: '/report/customer-comment/list',
+    label: 'Customer Comment',
+    icon: FaFileAlt,
+    element: <CustomerCommentReport />,
+  },
+  {
+    path: '/data_management/event_management',
+    label: 'Event Management',
+    icon: FaCalendarAlt,
+    element: <EventManagement />,
+  },
+  {
+    path: '/data_management/report_daily',
+    label: 'Daily Report',
+    icon: FaFileAlt,
+    element: <ReportDaily />,
   },
   {
     path: '/team/organizational-chart/list',
@@ -211,12 +233,9 @@ function AppShell() {
     [permissions],
   );
   const fallbackPath = accessiblePages[0]?.path || '/dashboard';
-  const routeTarget = accessiblePages.some(({ path }) => path === location.pathname)
-    ? location.pathname
-    : location.pathname.startsWith('/dashboard/')
-      && accessiblePages.some(({ path }) => path === '/dashboard')
-      ? '/dashboard'
-      : fallbackPath;
+  const routeTarget = accessiblePages.find(({ path }) => (
+    location.pathname === path || location.pathname.startsWith(`${path}/`)
+  ))?.path || fallbackPath;
 
   const selectBrand = (brandId) => {
     if (!session?.account?.isSuperAdmin
@@ -438,6 +457,12 @@ function AppShell() {
                     path="/dashboard/:metric/detail"
                     element={canReadRoute('/dashboard', permissions)
                       ? <DashboardDetail />
+                      : <Navigate to={fallbackPath} replace />}
+                  />
+                  <Route
+                    path="/data_management/event_management/:recordId/detail"
+                    element={canReadRoute('/data_management/event_management', permissions)
+                      ? <EventManagement />
                       : <Navigate to={fallbackPath} replace />}
                   />
                   <Route path="*" element={<Navigate to={fallbackPath} replace />} />
