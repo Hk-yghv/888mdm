@@ -1446,7 +1446,7 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
                         <div className="dashboard-filters dashboard-no-print">
                             <DateFilterDropdown
                                 key={range.isAll ? 'all' : `${range.start}-${range.end}`}
-                                align="right"
+                                align="left"
                                 initialRange={dateFilterRange}
                                 onFilter={handleDateFilter}
                             />
