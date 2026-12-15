@@ -169,11 +169,14 @@ export default function ContractActionsMenu({ contract, stage, onAction, comment
       ...(contract.status === 'pending_redeem' && contract.redemption?.type !== 'Renew'
         ? [
             ['Confirm Redeem', <MdCheckCircleOutline className="text-sm text-green-600" />, () => action('confirmRedeem'), 'confirm_redeem'],
-            ['Reject Redeem', <MdOutlineCancel className="text-sm text-red-600" />, () => action('rejectRedeem'), 'reject_redeem'],
+            ['Release Redeem', <MdOutlineCancel className="text-sm text-red-600" />, () => action('releaseRedeem'), 'reject_redeem'],
           ]
         : []),
       ...(contract.status === 'pending_redeem' && contract.redemption?.type === 'Renew'
-        ? [['Confirm Renew', <MdCheckCircleOutline className="text-sm text-green-600" />, () => action('confirmRenew'), 'confirm_redeem']]
+        ? [
+            ['Confirm Renew', <MdCheckCircleOutline className="text-sm text-green-600" />, () => action('confirmRenew'), 'confirm_redeem'],
+            ['Release Renew', <MdOutlineCancel className="text-sm text-red-600" />, () => action('releaseRedeem'), 'reject_redeem'],
+          ]
         : []),
     ];
   } else if (stage === 'redeemed_unenroled') {

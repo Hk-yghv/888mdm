@@ -1993,7 +1993,7 @@ router.patch('/:id/actions', async (req, res, next) => {
         },
         { new: true, runValidators: true },
       );
-    } else if (action === 'rejectRedeem') {
+    } else if (action === 'releaseRedeem' || action === 'rejectRedeem') {
       updated = await Contract.findOneAndUpdate(
         { _id: req.params.id, status: 'pending_redeem' },
         {
