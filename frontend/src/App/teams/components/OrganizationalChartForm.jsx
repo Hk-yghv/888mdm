@@ -24,7 +24,7 @@ const OrganizationalChartForm = ({
     const readingImageRef = useRef(false);
     const memberOptions = members.map((member) => ({
         value: member._id,
-        label: `${member.name}${member.position ? ` — ${member.position}` : ''}`,
+        label: member.name || '',
     }));
     const parentOptions = organizations
         .filter((organization) => organization._id !== editing?._id)

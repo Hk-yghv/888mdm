@@ -156,11 +156,6 @@ const OrganizationalChart = () => {
 
     useEffect(() => { refresh(); }, [refresh]);
 
-    const memberById = useMemo(
-        () => new Map(members.map((member) => [String(member._id), member])),
-        [members],
-    );
-
     const stats = useMemo(() => getOrganizationChartStats(organizations), [organizations]);
 
     const openCreate = (parentId = '') => {
@@ -338,11 +333,9 @@ const OrganizationalChart = () => {
                     canSave={canPerform(editing ? 'edit' : 'create')}
                     onClose={() => setFormOpen(false)}
                     onMemberChange={(teamMemberId) => {
-                        const member = memberById.get(String(teamMemberId));
                         setForm((current) => ({
                             ...current,
                             teamMemberId,
-                            position: current.position || member?.position || '',
                         }));
                         setFormError('');
                     }}
