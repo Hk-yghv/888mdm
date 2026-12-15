@@ -3,6 +3,7 @@
     "profile": "/profile",
     "workspace": "/workspace",
     "dashboard": "/dashboard",
+    "dashboardDetail": "/dashboard/:metric/detail",
     "customer": "/customer",
     "target": "/target",
     "customerContract": {

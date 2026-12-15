@@ -17,6 +17,7 @@ import Header from "../App/components/Header.jsx";
 import SystemAssistiveButton from "../App/components/SystemAssistiveButton.jsx";
 
 import Dashboard from "../App/dashboard/Dashboard.jsx";
+import DashboardDetail from "../App/dashboard/DashboardDetail.jsx";
 import Applicant from "../App/contract/applicent/page/Applicant.jsx";
 import CreateContract from "../App/contract/applicent/page/CreateContract.jsx";
 import Approval from "../App/contract/approve/page/Approval_list.jsx";
@@ -216,10 +217,13 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
     isSuperAdmin ? {} : permissions,
     sidebarRouteOrder,
   );
+  const dashboardDetailAllowed = location.pathname.startsWith(`${json.dashboard}/`)
+    && canReadRoute(json.dashboard, permissions);
   const routeDenied = isRestricted
     && location.pathname !== json.profile
     && location.pathname !== json.start
     && location.pathname !== json.workspace
+    && !dashboardDetailAllowed
     && !canReadRoute(location.pathname, permissions);
 
   useEffect(() => {
@@ -292,6 +296,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
         element={isSuperAdmin ? <Navigate to={json.start} replace /> : <Container><Profile /></Container>}
       />
       <Route path={json.dashboard} element={<Container><Dashboard /></Container>} />
+      <Route path={json.dashboardDetail} element={<Container><DashboardDetail /></Container>} />
       <Route path={json.customer} element={<Container><Customer /></Container>} />
       <Route path={json.target} element={<Container><Target /></Container>} />
       <Route path={json.customerContract.list} element={<Container><CustomerContract /></Container>} />

@@ -259,6 +259,8 @@ export function buildDashboardMetrics(
             const penaltyOutstanding = Math.max(0, penaltyDue - paidLatePenalty);
             if (includeOutstandingForRange) {
                 dueRows.push({
+                    contractId: String(contract._id || contract.id || ''),
+                    contract,
                     principalOutstanding: principal * (1 - paidRatio),
                     interestOutstanding: interest * (1 - paidRatio),
                     penaltyOutstanding,
@@ -276,6 +278,8 @@ export function buildDashboardMetrics(
                 const isNonCompliance = payment.kind === 'penalty'
                     || /^non-compliance(?:-|$)/i.test(String(payment.paymentType || ''));
                 paidPayments.push({
+                    contractId: String(contract._id || contract.id || ''),
+                    contract,
                     date: paymentDate,
                     amount: amount(payment.paymentAmount),
                     principal: breakdown.principal,
@@ -292,6 +296,8 @@ export function buildDashboardMetrics(
                 const paymentDate = getDateOnly(row.paidDate || dueDate);
                 if (isDateInRange(paymentDate, range)) {
                     paidPayments.push({
+                        contractId: String(contract._id || contract.id || ''),
+                        contract,
                         date: paymentDate,
                         amount: customerPaid,
                         principal: principal * paidRatio,
@@ -315,6 +321,8 @@ export function buildDashboardMetrics(
         );
         if (unallocatedPrincipal > 0 && includeOutstandingForRange) {
             dueRows.push({
+                contractId: String(contract._id || contract.id || ''),
+                contract,
                 principalOutstanding: unallocatedPrincipal,
                 interestOutstanding: 0,
                 penaltyOutstanding: 0,
@@ -329,6 +337,8 @@ export function buildDashboardMetrics(
         ))
         .forEach((contract) => {
             dueRows.push({
+                contractId: String(contract._id || contract.id || ''),
+                contract,
                 principalOutstanding: getDisbursementAmount(contract),
                 interestOutstanding: 0,
                 penaltyOutstanding: 0,
@@ -502,6 +512,97 @@ export function buildDashboardMetrics(
         if (point) point.collected += payment.amount;
     });
 
+    const getDetailContract = (contract) => ({
+        contract,
+        contractId: String(contract?._id || contract?.id || ''),
+        contractNumber: contract?.contractNumber || '',
+        date: getDisbursementDate(contract),
+        value: 0,
+    });
+    const principalDisbursedDetails = disbursedContracts.map((contract) => ({
+        ...getDetailContract(contract),
+        value: getDisbursementAmount(contract),
+    }));
+
+    const customerDetails = new Map();
+    disbursedContracts.forEach((contract) => {
+        const key = getCustomerKey(contract);
+        const existing = customerDetails.get(key);
+        if (existing) {
+            existing.contractCount += 1;
+            existing.value += getDisbursementAmount(contract);
+        } else {
+            customerDetails.set(key, {
+                ...getDetailContract(contract),
+                contractCount: 1,
+                value: getDisbursementAmount(contract),
+            });
+        }
+    });
+
+    const groupPaymentDetails = (field) => {
+        const details = new Map();
+        paidPayments.forEach((payment) => {
+            const key = payment.contractId;
+            const existing = details.get(key);
+            if (existing) {
+                existing.value += payment[field];
+                existing.date = existing.date && existing.date > payment.date
+                    ? existing.date
+                    : payment.date;
+            } else {
+                details.set(key, {
+                    ...getDetailContract(payment.contract),
+                    date: payment.date,
+                    value: payment[field],
+                });
+            }
+        });
+        return Array.from(details.values()).filter((detail) => detail.value > 0);
+    };
+
+    const groupOutstandingDetails = (field) => {
+        const details = new Map();
+        dueRows.forEach((row) => {
+            const key = row.contractId;
+            const existing = details.get(key);
+            if (existing) {
+                existing.value += row[field];
+            } else {
+                details.set(key, {
+                    ...getDetailContract(row.contract),
+                    value: row[field],
+                });
+            }
+        });
+        return Array.from(details.values()).filter((detail) => detail.value > 0);
+    };
+
+    const details = {
+        principalDisbursed: principalDisbursedDetails,
+        customerCount: Array.from(customerDetails.values()).map((detail) => ({
+            ...detail,
+            value: 1,
+        })),
+        principalCollected: groupPaymentDetails('principal'),
+        interestCollected: groupPaymentDetails('interest'),
+        latePenaltyCollected: groupPaymentDetails('latePenalty'),
+        nonCompliancePenaltyCollected: groupPaymentDetails('nonCompliancePenalty'),
+        principalOutstanding: groupOutstandingDetails('principalOutstanding'),
+        interestOutstanding: groupOutstandingDetails('interestOutstanding'),
+        penaltyOutstanding: groupOutstandingDetails('penaltyOutstanding'),
+        lostModeDeviceCount: allContracts
+            .filter((contract) => {
+                const data = contract.data || {};
+                return Boolean(data.deviceModel || data.serialNumber || data.imei)
+                    && ['LostMode', 'Lost Mode'].includes(data.lostMode);
+            })
+            .map((contract) => ({
+                ...getDetailContract(contract),
+                value: 1,
+            })),
+    };
+
     const summary = {
         principal: principalDisbursed,
         principalDisbursed,
@@ -524,6 +625,7 @@ export function buildDashboardMetrics(
 
     return {
         summary,
+        details,
         chart,
         granularity,
         statusGroups,

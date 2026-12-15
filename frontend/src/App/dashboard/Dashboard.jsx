@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
     FaArrowDown,
     FaArrowUp,
@@ -110,12 +111,26 @@ function AnimatedNumber({ value, numeric = false, duration = 620 }) {
     return <>{numeric ? formatCount(displayValue) : money(displayValue)}</>;
 }
 
-function MetricCard({ card, value, index, loading }) {
+function MetricCard({ card, value, index, loading, onOpen }) {
     const Icon = card.icon;
+    const openCard = () => {
+        if (!loading) onOpen(card);
+    };
+    const handleKeyDown = (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            openCard();
+        }
+    };
     return (
         <article
-            className={`exec-card exec-card-static tone-${card.tone} dashboard-enter ${loading ? 'is-loading' : ''}`}
+            className={`exec-card exec-card-static exec-card-clickable tone-${card.tone} dashboard-enter ${loading ? 'is-loading' : ''}`}
             style={{ animationDelay: `${index * 45}ms` }}
+            role="button"
+            tabIndex={loading ? -1 : 0}
+            aria-label={`Open ${card.sublabel} details`}
+            onClick={openCard}
+            onKeyDown={handleKeyDown}
         >
             <span className="card-accent-bar" aria-hidden="true" />
             <span className="card-sheen" aria-hidden="true" />
@@ -1230,6 +1245,7 @@ function CashflowBarChart({ series, onGranularityChange, animationKey }) {
 }
 
 function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
+    const navigate = useNavigate();
     const canPerformTargetAction = usePageActionPermissions(targetProgressPermissionRoute);
     const canReadTargets = canPerformTargetAction('read');
     const [contracts, setContracts] = useState([]);
@@ -1384,6 +1400,12 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
         ? Math.min(100, Math.round((metrics.summary.collected / metrics.summary.principalDisbursed) * 100))
         : 0;
     const animationKey = `${range.isAll ? 'all' : `${range.start}-${range.end}`}-${refreshVersion}`;
+    const openMetricDetail = (card) => {
+        const searchParams = range.isAll
+            ? ''
+            : `?start=${encodeURIComponent(range.start)}&end=${encodeURIComponent(range.end)}`;
+        navigate(`${Route.dashboardDetail.replace(':metric', card.key)}${searchParams}`);
+    };
 
     return (
         <main className="dashboard-root">
@@ -1468,6 +1490,7 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
                             index={index}
                             value={metrics.summary[card.key]}
                             loading={loading && contracts.length === 0}
+                            onOpen={openMetricDetail}
                         />
                     ))}
                 </section>

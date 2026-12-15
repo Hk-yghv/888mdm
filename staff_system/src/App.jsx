@@ -18,6 +18,7 @@ import {
   FaTimes,
 } from 'react-icons/fa';
 import Dashboard from '../../frontend/src/App/dashboard/Dashboard.jsx';
+import DashboardDetail from '../../frontend/src/App/dashboard/DashboardDetail.jsx';
 import Login from '../../frontend/src/App/auth/Login.jsx';
 import LostUnlostReport from '../../frontend/src/App/Report/LostUnlostReport.jsx';
 import PaidRedeemRenewReport from '../../frontend/src/App/Report/PaidRedeemRenewReport.jsx';
@@ -212,7 +213,10 @@ function AppShell() {
   const fallbackPath = accessiblePages[0]?.path || '/dashboard';
   const routeTarget = accessiblePages.some(({ path }) => path === location.pathname)
     ? location.pathname
-    : fallbackPath;
+    : location.pathname.startsWith('/dashboard/')
+      && accessiblePages.some(({ path }) => path === '/dashboard')
+      ? '/dashboard'
+      : fallbackPath;
 
   const selectBrand = (brandId) => {
     if (!session?.account?.isSuperAdmin
@@ -430,6 +434,12 @@ function AppShell() {
                   {accessiblePages.map(({ path, element }) => (
                     <Route key={path} path={path} element={element} />
                   ))}
+                  <Route
+                    path="/dashboard/:metric/detail"
+                    element={canReadRoute('/dashboard', permissions)
+                      ? <DashboardDetail />
+                      : <Navigate to={fallbackPath} replace />}
+                  />
                   <Route path="*" element={<Navigate to={fallbackPath} replace />} />
                 </Routes>
               </div>

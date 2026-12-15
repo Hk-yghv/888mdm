@@ -130,6 +130,14 @@ test('builds all-time financial, customer, status, device, and loss metrics', ()
         contractCount: 4,
         paymentCount: 3,
     });
+    assert.equal(metrics.details.principalDisbursed.length, 4);
+    assert.equal(metrics.details.customerCount.length, 3);
+    assert.equal(metrics.details.principalCollected.length, 2);
+    assert.equal(metrics.details.principalCollected.find(({ contractId }) => (
+        contractId === 'activated-contract'
+    ))?.value, 100);
+    assert.equal(metrics.details.principalOutstanding.length, 3);
+    assert.equal(metrics.details.lostModeDeviceCount.length, 1);
     assert.deepEqual(metrics.statusGroups.map(({ label, count }) => [label, count]), [
         ['New', 2],
         ['Redeem', 1],
