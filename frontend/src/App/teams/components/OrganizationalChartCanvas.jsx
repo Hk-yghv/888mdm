@@ -14,6 +14,7 @@ import {
     FaUser,
     FaUsers,
 } from 'react-icons/fa';
+import OrganizationPhotoViewer from './OrganizationPhotoViewer';
 import {
     buildOrganizationChartGroups,
     findMatchingOrganizationIds,
@@ -40,6 +41,7 @@ const ChartMember = ({
     onEdit,
     onDelete,
     onToggleCollapse,
+    onPreviewPhoto,
 }) => {
     const [menuOpen, setMenuOpen] = useState(false);
     const menuRef = useRef(null);
@@ -134,11 +136,27 @@ const ChartMember = ({
                 <div className="org-chart-avatar-wrap" data-depth={depthTier}>
                     {memberRow.imageData
                         ? (
-                            <img
-                                src={memberRow.imageData}
-                                alt={member.name || position}
-                                className="org-chart-photo"
-                            />
+                            <button
+                                type="button"
+                                onMouseDown={(event) => event.stopPropagation()}
+                                onClick={() => onPreviewPhoto?.({
+                                    name: member.name || 'Employee Photo',
+                                    position,
+                                    imageData: memberRow.imageData,
+                                })}
+                                className="org-chart-photo-trigger"
+                                aria-label={`View photo of ${member.name || position}`}
+                                title="Click to view & zoom photo"
+                            >
+                                <img
+                                    src={memberRow.imageData}
+                                    alt={member.name || position}
+                                    className="org-chart-photo"
+                                />
+                                <span className="org-chart-photo-zoom-badge org-chart-screen-only" aria-hidden="true">
+                                    <FaSearchPlus />
+                                </span>
+                            </button>
                         )
                         : (
                             <div className="org-chart-photo org-chart-photo-placeholder">
@@ -183,6 +201,7 @@ const ChartMember = ({
                                 onEdit={onEdit}
                                 onDelete={onDelete}
                                 onToggleCollapse={onToggleCollapse}
+                                onPreviewPhoto={onPreviewPhoto}
                             />
                         ))}
                     </ul>
@@ -207,6 +226,7 @@ const ChartNode = ({
     onEdit,
     onDelete,
     onToggleCollapse,
+    onPreviewPhoto,
 }) => {
     const hasSingleMember = group.members.length === 1;
     const depthTier = Math.min(depth, 4);
@@ -242,6 +262,7 @@ const ChartNode = ({
                             onEdit={onEdit}
                             onDelete={onDelete}
                             onToggleCollapse={onToggleCollapse}
+                            onPreviewPhoto={onPreviewPhoto}
                         />
                     ))}
                 </ul>
@@ -273,6 +294,7 @@ const OrganizationalChartCanvas = ({
     const [fitScale, setFitScale] = useState(1);
     const [sheetSize, setSheetSize] = useState({ width: 0, height: 0 });
     const [isPanning, setIsPanning] = useState(false);
+    const [photoPreview, setPhotoPreview] = useState(null);
 
     const workspaceRef = useRef(null);
     const viewportRef = useRef(null);
@@ -445,6 +467,7 @@ const OrganizationalChartCanvas = ({
                                                 onEdit={onEdit}
                                                 onDelete={onDelete}
                                                 onToggleCollapse={toggleCollapse}
+                                                onPreviewPhoto={setPhotoPreview}
                                             />
                                         ))}
                                     </ul>
@@ -531,6 +554,11 @@ const OrganizationalChartCanvas = ({
                     </button>
                 </div>
             )}
+
+            <OrganizationPhotoViewer
+                preview={photoPreview}
+                onClose={() => setPhotoPreview(null)}
+            />
         </div>
     );
 };
