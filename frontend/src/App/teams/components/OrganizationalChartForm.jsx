@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { FaSave, FaTimes } from 'react-icons/fa';
 import CustomSelect from '../../contract/applicent/components/create_contract/CustomSelect';
 
-const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 const OrganizationalChartForm = ({
@@ -41,7 +41,7 @@ const OrganizationalChartForm = ({
             return;
         }
         if (file.size > MAX_IMAGE_SIZE_BYTES) {
-            onImageChange('', 'Image must be 5 MB or smaller.');
+            onImageChange('', 'Image must be 10 MB or smaller.');
             return;
         }
 
@@ -114,7 +114,7 @@ const OrganizationalChartForm = ({
                                     : <div className="flex h-20 w-20 items-center justify-center rounded bg-slate-200 text-xs text-slate-500">No Photo</div>}
                                 <div>
                                     <input type="file" accept={IMAGE_TYPES.join(',')} onChange={handleImageChange} disabled={saving || readingImage} className="block text-xs text-gray-600" />
-                                    <p className="mt-1 text-xs text-gray-500">JPEG, PNG, WebP, or GIF; maximum 5 MB.</p>
+                                    <p className="mt-1 text-xs text-gray-500">JPEG, PNG, WebP, or GIF; maximum 10 MB.</p>
                                     {form.imageData && <button type="button" onClick={() => onImageChange('', '')} className="mt-2 text-xs font-semibold text-rose-600 hover:text-rose-800">Remove photo</button>}
                                 </div>
                             </div>

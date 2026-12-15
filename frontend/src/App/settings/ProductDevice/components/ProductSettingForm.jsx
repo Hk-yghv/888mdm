@@ -3,7 +3,7 @@ import { FaPlus } from 'react-icons/fa';
 import CustomSelect from '../../../contract/applicent/components/create_contract/CustomSelect';
 import { FIELDS, getSettingLabel, labelClass, textInputClass } from './productDeviceConfig';
 
-const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 const createThumbnail = (imageData) => new Promise((resolve, reject) => {
@@ -56,7 +56,7 @@ const ProductSettingForm = ({
             return;
         }
         if (file.size > MAX_IMAGE_SIZE_BYTES) {
-            onValidationError('Image must be 5 MB or smaller.');
+            onValidationError('Image must be 10 MB or smaller.');
             return;
         }
 
@@ -169,7 +169,7 @@ const ProductSettingForm = ({
                                             disabled={saving || loading || loadingDependencies || readingImage}
                                             className={textInputClass}
                                         />
-                                        <p className="text-xs text-gray-500">JPEG, PNG, WebP, or GIF; maximum 5 MB. The image is stored in the database as Base64.</p>
+                                        <p className="text-xs text-gray-500">JPEG, PNG, WebP, or GIF; maximum 10 MB. The image is stored in the database as Base64.</p>
                                         {formValues[field.key] && (
                                             <div className="flex items-start gap-3">
                                                 <img
