@@ -76,6 +76,10 @@ const stageFilters = {
   all: {},
 };
 
+export function supportsAllSubBrandListing(stage) {
+  return stage === 'all' || stage === 'comments';
+}
+
 function getContractListFilter(stage, pagination) {
   const filters = [stageFilters[stage], pagination.filter];
   if (stage === 'redeemed') filters.push(buildRedeemListFilter(pagination));
@@ -568,8 +572,8 @@ router.get('/', async (req, res, next) => {
       return res.status(400).json({ message: 'A valid stage query is required' });
     }
     const requestedAllSubBrands = req.query.allSubBrands === 'true';
-    if (requestedAllSubBrands && stage !== 'all') {
-      return res.status(400).json({ message: 'All-Subbrand listing is only available for the all stage' });
+    if (requestedAllSubBrands && !supportsAllSubBrandListing(stage)) {
+      return res.status(400).json({ message: 'All-Subbrand listing is only available for the all or comments stage' });
     }
     const includeAllSubBrands = Boolean(req.allSubBrands || requestedAllSubBrands);
 
