@@ -421,9 +421,7 @@ const OrganizationalChartCanvas = ({
                         style={{ '--org-chart-screen-scale': activeScale }}
                     >
                         <div className="org-chart-page-title">
-                            <span className="org-chart-title-eyebrow">Structure &amp; Reporting Lines</span>
-                            <h2>Organizational Chart</h2>
-                            <p>Team Structure</p>
+                            <h2>888 MDM</h2>
                         </div>
 
                         {roots.length

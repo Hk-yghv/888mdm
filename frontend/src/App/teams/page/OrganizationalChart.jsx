@@ -245,9 +245,6 @@ const OrganizationalChart = () => {
                             </div>
                         )}
                     </div>
-                    <p className="mt-1 text-xs text-slate-500">
-                        Interactive hierarchy tree with A4 landscape print preview · Drag to pan, Ctrl+Scroll to zoom
-                    </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
