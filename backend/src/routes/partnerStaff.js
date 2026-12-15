@@ -4,6 +4,8 @@ import authRouter from './auth.js';
 import contractsRouter from './contracts.js';
 import namesRouter from './names.js';
 import targetsRouter from './targets.js';
+import teamMembersRouter from './teamMembers.js';
+import teamOrganizationsRouter from './teamOrganizations.js';
 import { requireAccountAuth, requireSubBrandContext } from '../middleware/accountAuth.js';
 import {
   requirePartnerStaffCollectionRoot,
@@ -49,6 +51,22 @@ router.use(
   requirePartnerStaffReadOnly,
   requirePartnerStaffCollectionRoot,
   targetsRouter,
+);
+router.use(
+  '/team-members',
+  requireAccountAuth,
+  requirePartnerStaffPageRead,
+  requirePartnerStaffReadOnly,
+  requirePartnerStaffCollectionRoot,
+  teamMembersRouter,
+);
+router.use(
+  '/team-organizations',
+  requireAccountAuth,
+  requirePartnerStaffPageRead,
+  requirePartnerStaffReadOnly,
+  requirePartnerStaffCollectionRoot,
+  teamOrganizationsRouter,
 );
 
 export default router;

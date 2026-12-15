@@ -3,6 +3,7 @@ const STAFF_SYSTEM_PAGES = new Set([
   '/report/paid-redeem-renew/list',
   '/report/stock-pawn/list',
   '/report/lost-unlost/list',
+  '/team/organizational-chart/list',
 ]);
 
 export function requirePartnerStaffPageRead(req, res, next) {

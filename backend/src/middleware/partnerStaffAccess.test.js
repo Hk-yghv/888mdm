@@ -42,6 +42,13 @@ test('allows pages with a matching read permission and unrestricted accounts', (
       account: { permissions: {} },
       get: () => '/report/lost-unlost/list',
     },
+    {
+      isSuperAdmin: false,
+      account: {
+        permissions: { '/team/organizational-chart/list': { read: true } },
+      },
+      get: () => '/team/organizational-chart/list',
+    },
   ]) {
     let passed = false;
     requirePartnerStaffPageRead(req, createResponse(), () => { passed = true; });

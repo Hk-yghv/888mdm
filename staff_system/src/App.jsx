@@ -13,6 +13,7 @@ import {
   FaChevronDown,
   FaDownload,
   FaFileAlt,
+  FaSitemap,
   FaSignOutAlt,
   FaTimes,
 } from 'react-icons/fa';
@@ -21,6 +22,7 @@ import Login from '../../frontend/src/App/auth/Login.jsx';
 import LostUnlostReport from '../../frontend/src/App/Report/LostUnlostReport.jsx';
 import PaidRedeemRenewReport from '../../frontend/src/App/Report/PaidRedeemRenewReport.jsx';
 import StockPawnReport from '../../frontend/src/App/Report/StockPawnReport.jsx';
+import OrganizationalChart from '../../frontend/src/App/teams/page/OrganizationalChart.jsx';
 import AccountNameContext from '../../frontend/src/utils/accountNameContext.js';
 import { PagePermissionsContext } from '../../frontend/src/utils/pageTabPermissions.js';
 import { canReadRoute } from '../../frontend/src/utils/routePermissions.js';
@@ -51,6 +53,12 @@ const PAGES = [
     label: 'Lost / Unlost',
     icon: FaFileAlt,
     element: <LostUnlostReport />,
+  },
+  {
+    path: '/team/organizational-chart/list',
+    label: 'Organizational Chart',
+    icon: FaSitemap,
+    element: <OrganizationalChart />,
   },
 ];
 
