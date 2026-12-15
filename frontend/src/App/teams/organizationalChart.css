@@ -226,14 +226,6 @@
     box-shadow: 0 2px 6px rgba(30, 58, 138, 0.08);
 }
 
-.org-role-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: 0.85;
-}
-
 .org-role-count {
     display: inline-flex;
     align-items: center;

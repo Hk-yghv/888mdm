@@ -215,7 +215,6 @@ const ChartNode = ({
         <li className="org-branch-item">
             <div className="org-role-group" data-depth={depthTier}>
                 <div className="org-role-pill" data-depth={depthTier}>
-                    <span className="org-role-dot" />
                     <span className="org-role-title">{group.position}</span>
                     {group.members.length > 1 && (
                         <span className="org-role-count" title={`${group.members.length} members`}>
