@@ -119,7 +119,7 @@ function PaidRedeemRenewReport() {
                         </button>
                     )}
                     <div className="text-xs font-semibold text-gray-700">
-                        <p>Payment/request date range</p>
+                        <p>Payment/Check/request date range</p>
                         <DateFilterDropdown
                             align="right"
                             initialRange={initialDateRange}

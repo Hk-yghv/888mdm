@@ -77,27 +77,30 @@ const contracts = [
 
 test('builds payoff and regular paid records with allocated amounts and payment labels', () => {
     const rows = getPaidRedeemRenewRows(contracts);
+    const payoffRow = rows.find((row) => row.isPayoff);
+    const regularRow = rows.find((row) => !row.isPayoff);
 
     assert.equal(rows.length, 2);
-    assert.equal(rows[0].redeemType, 'បង់ផ្តាច់');
-    assert.equal(rows[0].assetDescription, 'System Phone');
-    assert.equal(rows[0].principal, 300);
-    assert.equal(rows[0].interest, 30);
-    assert.equal(rows[0].waived, 2);
-    assert.equal(rows[0].paymentMethod, 'Cash');
-    assert.equal(rows[1].redeemType, 'បង់ដើម');
-    assert.equal(rows[1].principal, 50);
-    assert.equal(rows[1].interest, 5);
-    assert.equal(rows[1].penalty, 1);
-    assert.equal(rows[1].waived, 1);
-    assert.equal(rows[1].paymentMethod, 'Bank');
+    assert.equal(payoffRow.redeemType, 'បង់ផ្តាច់');
+    assert.equal(payoffRow.assetDescription, 'System Phone');
+    assert.equal(payoffRow.principal, 300);
+    assert.equal(payoffRow.interest, 30);
+    assert.equal(payoffRow.waived, 2);
+    assert.equal(payoffRow.paymentDate, '2026-03-04');
+    assert.equal(payoffRow.paymentMethod, 'Cash');
+    assert.equal(regularRow.redeemType, 'បង់ដើម');
+    assert.equal(regularRow.principal, 50);
+    assert.equal(regularRow.interest, 5);
+    assert.equal(regularRow.penalty, 1);
+    assert.equal(regularRow.waived, 1);
+    assert.equal(regularRow.paymentMethod, 'Bank');
 });
 
-test('filters by paid date and summarizes payoff, regular, and combined amounts', () => {
+test('filters payoff rows by checked date and regular rows by paid date', () => {
     const rows = getPaidRedeemRenewRows(contracts);
     const filteredRows = filterPaidRedeemRenewRows(rows, {
-        fromDate: '2026-03-02',
-        toDate: '2026-03-02',
+        fromDate: '2026-03-04',
+        toDate: '2026-03-04',
     });
 
     assert.deepEqual(filteredRows.map(({ id }) => id), ['renewed-payoff-1']);

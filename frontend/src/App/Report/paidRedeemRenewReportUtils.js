@@ -29,12 +29,15 @@ function getPaymentRows(contract) {
 }
 
 function getPaymentDate(contract, payment, isPayoff) {
-    return getLocalDateKey(
-        payment.date
-        || payment.checkedDate
-        || payment.recordedAt
-        || (isPayoff ? contract.redemption?.redeemedAt : ''),
-    );
+    const dateValue = isPayoff
+        ? payment.checkedDate
+            || payment.date
+            || payment.recordedAt
+            || contract.redemption?.redeemedAt
+        : payment.date
+            || payment.checkedDate
+            || payment.recordedAt;
+    return getLocalDateKey(dateValue);
 }
 
 function getLastScheduleDueDate(contract) {
