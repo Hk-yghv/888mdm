@@ -2,6 +2,12 @@ import { getCurrentBrandId, getCurrentSubBrandId } from '../utils/currentBrand';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+function getPartnerStaffPage(pathname) {
+    return /^\/dashboard\/[^/]+\/detail\/?$/.test(pathname)
+        ? '/dashboard'
+        : pathname;
+}
+
 export async function apiRequest(path, options = {}) {
     const { tenantContext = true, subBrandContext = tenantContext, ...requestOptions } = options;
     const headers = {
@@ -13,7 +19,7 @@ export async function apiRequest(path, options = {}) {
     if (brandId) headers['X-Brand-ID'] = brandId;
     if (subBrandId) headers['X-Subbrand-ID'] = subBrandId;
     if (API_URL.includes('/api/partner-staff') && typeof window !== 'undefined') {
-        headers['X-Partner-Staff-Page'] = window.location.pathname;
+        headers['X-Partner-Staff-Page'] = getPartnerStaffPage(window.location.pathname);
     }
 
     const response = await fetch(`${API_URL}${path}`, {
