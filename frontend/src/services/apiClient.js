@@ -1,6 +1,7 @@
 import { getCurrentBrandId, getCurrentSubBrandId } from '../utils/currentBrand';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const STAFF_API_PATH = '/api/partner-staff';
 
 function getPartnerStaffPage(pathname) {
     if (/^\/dashboard\/[^/]+\/detail\/?$/.test(pathname)) return '/dashboard';
@@ -24,11 +25,23 @@ export async function apiRequest(path, options = {}) {
         headers['X-Partner-Staff-Page'] = getPartnerStaffPage(window.location.pathname);
     }
 
-    const response = await fetch(`${API_URL}${path}`, {
+    const requestConfig = {
         ...requestOptions,
         credentials: 'include',
         headers,
-    });
+    };
+    let response;
+    try {
+        response = await fetch(`${API_URL}${path}`, requestConfig);
+    } catch (requestError) {
+        if (requestError?.name === 'AbortError'
+            || !API_URL.includes(STAFF_API_PATH)
+            || API_URL.startsWith('/')
+            || typeof window === 'undefined') {
+            throw requestError;
+        }
+        response = await fetch(`${STAFF_API_PATH}${path}`, requestConfig);
+    }
     const payload = await response.json().catch(() => ({}));
     if (response.status === 401 && !path.startsWith('/auth/') && typeof window !== 'undefined') {
         window.dispatchEvent(new Event('account-session-expired'));

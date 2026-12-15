@@ -1,6 +1,10 @@
 {
   "outputDirectory": "dist",
   "rewrites": [
+    {
+      "source": "/api/partner-staff/:path*",
+      "destination": "https://api.sys-888.houv.online/api/partner-staff/:path*"
+    },
     { "source": "/(.*)", "destination": "/" }
   ]
 }
