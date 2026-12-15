@@ -24,12 +24,13 @@
     min-height: 0;
     overflow: auto;
     padding: 24px;
-    cursor: grab;
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23000000' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round' paint-order='stroke' d='M7 19L4.2 14.5C3.5 13.5 4.6 12.2 5.8 12.8L8 14L8 5.8C8 4.9 9.5 4.9 9.5 5.8L9.5 11L10.5 11L10.5 4.3C10.5 3.4 12.2 3.4 12.2 4.3L12.2 11L13.2 11L13.2 5.3C13.2 4.4 14.9 4.4 14.9 5.3L14.9 11.5L15.9 11.5L15.9 7.3C15.9 6.4 17.5 6.4 17.5 7.3L17.5 15.5C17.5 18.8 15.2 21 12 21L9.5 21C8.3 21 7.4 20.1 7 19Z'/%3E%3C/svg%3E") 12 12, grab;
     user-select: none;
 }
 
-.org-chart-viewport.is-panning {
-    cursor: grabbing;
+.org-chart-viewport.is-panning,
+.org-chart-viewport.is-panning * {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23000000' stroke='%23ffffff' stroke-width='1.5' stroke-linejoin='round' paint-order='stroke' d='M7 18.5L5.2 15.2C4.6 14.2 5.6 13.1 6.7 13.6L8.2 14.5L8.2 10.2C8.2 9.3 9.8 9.3 9.8 10.2L9.8 11L10.6 11L10.6 9.5C10.6 8.6 12.3 8.6 12.3 9.5L12.3 11L13.1 11L13.1 9.9C13.1 9 14.8 9 14.8 9.9L14.8 11.4L15.6 11.4L15.6 10.8C15.6 9.9 17.2 9.9 17.2 10.8L17.2 15.5C17.2 18.8 15 21 12 21L9.5 21C8.3 21 7.4 19.9 7 18.5Z'/%3E%3C/svg%3E") 12 12, grabbing !important;
 }
 
 .org-chart-scale-stage {

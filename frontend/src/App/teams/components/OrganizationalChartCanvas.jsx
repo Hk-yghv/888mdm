@@ -22,7 +22,7 @@ import {
 
 const getId = (value) => String(value?._id || value || '');
 
-const clampScale = (value) => Math.min(1.6, Math.max(0.35, Number(value.toFixed(2))));
+const clampScale = (value) => Math.min(2, Math.max(0.35, Number(value.toFixed(2))));
 
 const ChartMember = ({
     memberRow,
@@ -275,9 +275,11 @@ const OrganizationalChartCanvas = ({
     const [sheetSize, setSheetSize] = useState({ width: 0, height: 0 });
     const [isPanning, setIsPanning] = useState(false);
 
+    const workspaceRef = useRef(null);
     const viewportRef = useRef(null);
     const printAreaRef = useRef(null);
     const panOriginRef = useRef({ x: 0, y: 0, scrollLeft: 0, scrollTop: 0 });
+    const activeScaleRef = useRef(1);
 
     const collapsibleIds = useMemo(
         () => rows.map(getId).filter((id) => (childrenByParentRowId.get(id) || []).length > 0),
@@ -294,6 +296,7 @@ const OrganizationalChartCanvas = ({
     }, [collapsedIds, hasActiveSearch, ancestorIds]);
 
     const activeScale = zoomMode === 'fit' ? fitScale : manualScale;
+    activeScaleRef.current = activeScale;
 
     useEffect(() => {
         const viewport = viewportRef.current;
@@ -340,15 +343,30 @@ const OrganizationalChartCanvas = ({
     };
 
     const zoomBy = (delta) => {
+        const nextScale = clampScale(activeScaleRef.current + delta);
+        activeScaleRef.current = nextScale;
         setZoomMode('manual');
-        setManualScale((current) => clampScale((zoomMode === 'fit' ? fitScale : current) + delta));
+        setManualScale(nextScale);
     };
 
-    const handleWheel = (event) => {
-        if (!event.ctrlKey && !event.metaKey) return;
-        event.preventDefault();
-        zoomBy(event.deltaY < 0 ? 0.1 : -0.1);
-    };
+    useEffect(() => {
+        const workspace = workspaceRef.current;
+        if (!workspace) return undefined;
+
+        const handleNativeWheel = (event) => {
+            if (!event.ctrlKey && !event.metaKey) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const delta = event.deltaY < 0 ? 0.1 : -0.1;
+            const nextScale = clampScale(activeScaleRef.current + delta);
+            activeScaleRef.current = nextScale;
+            setZoomMode('manual');
+            setManualScale(nextScale);
+        };
+
+        workspace.addEventListener('wheel', handleNativeWheel, { passive: false });
+        return () => workspace.removeEventListener('wheel', handleNativeWheel);
+    }, []);
 
     const handleMouseDown = (event) => {
         if (event.button !== 0) return;
@@ -391,10 +409,9 @@ const OrganizationalChartCanvas = ({
         : undefined;
 
     return (
-        <div className="org-chart-workspace">
+        <div ref={workspaceRef} className="org-chart-workspace">
             <div
                 ref={viewportRef}
-                onWheel={handleWheel}
                 onMouseDown={handleMouseDown}
                 className={`org-chart-viewport ${isPanning ? 'is-panning' : ''}`}
             >
