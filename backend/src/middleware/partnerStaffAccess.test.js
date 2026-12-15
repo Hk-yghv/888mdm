@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   requirePartnerStaffCollectionRoot,
+  requirePartnerStaffEventRecordRead,
   requirePartnerStaffPageRead,
   requirePartnerStaffReadOnly,
 } from './partnerStaffAccess.js';
@@ -48,6 +49,13 @@ test('allows pages with a matching read permission and unrestricted accounts', (
         permissions: { '/team/organizational-chart/list': { read: true } },
       },
       get: () => '/team/organizational-chart/list',
+    },
+    {
+      isSuperAdmin: false,
+      account: {
+        permissions: { '/data_management/event_management': { read: true } },
+      },
+      get: () => '/data_management/event_management',
     },
   ]) {
     let passed = false;
@@ -102,6 +110,20 @@ test('limits staff collection reads to the list endpoint', () => {
   const res = createResponse();
   requirePartnerStaffCollectionRoot({ path: '/customer/123' }, res, () => {
     assert.fail('Unexpectedly allowed a non-list endpoint');
+  });
+  assert.equal(res.statusCode, 404);
+});
+
+test('allows event record list and detail reads', () => {
+  for (const path of ['/', '/record-123']) {
+    let passed = false;
+    requirePartnerStaffEventRecordRead({ path }, createResponse(), () => { passed = true; });
+    assert.equal(passed, true);
+  }
+
+  const res = createResponse();
+  requirePartnerStaffEventRecordRead({ path: '/record-123/details' }, res, () => {
+    assert.fail('Unexpectedly allowed an event detail subroute');
   });
   assert.equal(res.statusCode, 404);
 });

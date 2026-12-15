@@ -3,9 +3,11 @@ import { getCurrentBrandId, getCurrentSubBrandId } from '../utils/currentBrand';
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 function getPartnerStaffPage(pathname) {
-    return /^\/dashboard\/[^/]+\/detail\/?$/.test(pathname)
-        ? '/dashboard'
-        : pathname;
+    if (/^\/dashboard\/[^/]+\/detail\/?$/.test(pathname)) return '/dashboard';
+    if (/^\/data_management\/event_management(?:\/[^/]+\/detail)?\/?$/.test(pathname)) {
+        return '/data_management/event_management';
+    }
+    return pathname;
 }
 
 export async function apiRequest(path, options = {}) {

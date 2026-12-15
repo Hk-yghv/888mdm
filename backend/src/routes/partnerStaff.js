@@ -2,6 +2,8 @@ import { Router } from 'express';
 import accountingTransactionsRouter from './accountingTransactions.js';
 import authRouter from './auth.js';
 import contractsRouter from './contracts.js';
+import dailyReportsRouter from './dailyReports.js';
+import eventRecordsRouter from './eventRecords.js';
 import namesRouter from './names.js';
 import targetsRouter from './targets.js';
 import teamMembersRouter from './teamMembers.js';
@@ -9,6 +11,7 @@ import teamOrganizationsRouter from './teamOrganizations.js';
 import { requireAccountAuth, requireSubBrandContext } from '../middleware/accountAuth.js';
 import {
   requirePartnerStaffCollectionRoot,
+  requirePartnerStaffEventRecordRead,
   requirePartnerStaffPageRead,
   requirePartnerStaffReadOnly,
 } from '../middleware/partnerStaffAccess.js';
@@ -67,6 +70,26 @@ router.use(
   requirePartnerStaffReadOnly,
   requirePartnerStaffCollectionRoot,
   teamOrganizationsRouter,
+);
+router.use(
+  '/event-records',
+  requireAccountAuth,
+  requireSubBrandContext,
+  requirePartnerStaffPageRead,
+  requirePartnerStaffReadOnly,
+  requirePartnerStaffEventRecordRead,
+  responseCache,
+  eventRecordsRouter,
+);
+router.use(
+  '/daily-reports',
+  requireAccountAuth,
+  requireSubBrandContext,
+  requirePartnerStaffPageRead,
+  requirePartnerStaffReadOnly,
+  requirePartnerStaffCollectionRoot,
+  responseCache,
+  dailyReportsRouter,
 );
 
 export default router;

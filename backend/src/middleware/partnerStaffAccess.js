@@ -3,6 +3,9 @@ const STAFF_SYSTEM_PAGES = new Set([
   '/report/paid-redeem-renew/list',
   '/report/stock-pawn/list',
   '/report/lost-unlost/list',
+  '/report/customer-comment/list',
+  '/data_management/event_management',
+  '/data_management/report_daily',
   '/team/organizational-chart/list',
 ]);
 
@@ -28,5 +31,10 @@ export function requirePartnerStaffReadOnly(req, res, next) {
 
 export function requirePartnerStaffCollectionRoot(req, res, next) {
   if (req.path === '/') return next();
+  return res.status(404).json({ message: 'Not found' });
+}
+
+export function requirePartnerStaffEventRecordRead(req, res, next) {
+  if (req.path === '/' || /^\/[^/]+$/.test(req.path)) return next();
   return res.status(404).json({ message: 'Not found' });
 }
