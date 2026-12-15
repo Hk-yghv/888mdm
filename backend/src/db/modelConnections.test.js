@@ -20,6 +20,7 @@ import Role from '../models/Role.js';
 import SubBrand from '../models/SubBrand.js';
 import TeamDayOff from '../models/TeamDayOff.js';
 import TeamMember from '../models/TeamMember.js';
+import TeamOrganization from '../models/TeamOrganization.js';
 import TelegramBot from '../models/TelegramBot.js';
 
 test('registers settings collections on the Settings connection', () => {
@@ -43,6 +44,7 @@ test('registers Daily Entry records on the dedicated database connection', () =>
   assert.equal(AccountingTransaction.db, dailyEntryConnection);
   assert.equal(AccountingItem.db, dailyEntryConnection);
   assert.equal(AccountingBusinessEntry.db, dailyEntryConnection);
+  assert.equal(TeamOrganization.db, dailyEntryConnection);
   assert.equal(AccountingTransaction.schema.path('fromAccount').instance, 'String');
   assert.equal(AccountingTransaction.schema.path('toAccount').instance, 'String');
   assert.equal(AccountingBusinessEntry.schema.path('fromDate').instance, 'String');

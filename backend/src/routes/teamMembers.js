@@ -3,7 +3,8 @@ import mongoose from 'mongoose';
 import Brand from '../models/Brand.js';
 import TeamMember from '../models/TeamMember.js';
 import TeamDayOff from '../models/TeamDayOff.js';
-import { appConnection } from '../db/connections.js';
+import TeamOrganization from '../models/TeamOrganization.js';
+import { appConnection, dailyEntryConnection } from '../db/connections.js';
 import { nextSequenceValue } from '../utils/sequence.js';
 
 const router = Router();
@@ -97,6 +98,14 @@ router.delete('/:id', async (req, res, next) => {
     }
     if (await TeamDayOff.exists({ teamMemberId: req.params.id })) {
       return res.status(409).json({ message: "Delete this Team Member's Day Off records before deleting the member" });
+    }
+    if (dailyEntryConnection.readyState !== 1) {
+      const error = new Error('Configure MONGODB_URI_DAILY_ENTRY to use Organizational Chart');
+      error.status = 503;
+      throw error;
+    }
+    if (await TeamOrganization.exists({ teamMemberId: req.params.id, brandId: req.brandId })) {
+      return res.status(409).json({ message: 'Delete this Team Member from the Organizational Chart before deleting the member' });
     }
     const member = await TeamMember.findOneAndDelete({ _id: req.params.id, brandId: req.brandId });
     if (!member) return res.status(404).json({ message: 'Team Member was not found' });

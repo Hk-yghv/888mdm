@@ -67,6 +67,7 @@ const REFERENCE_LIST_PATHS = new Set([
   '/api/subbrands',
   '/api/team-dayoffs',
   '/api/team-members',
+  '/api/team-organizations',
 ]);
 
 function getCacheTtl(req) {

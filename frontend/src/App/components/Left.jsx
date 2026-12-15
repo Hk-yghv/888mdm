@@ -32,7 +32,10 @@ const SIDEBAR_ROUTE_GROUPS = [
     { menuRoute: Route.installment.recipt, paths: [Route.installment.recipt] },
     { menuRoute: Route.installment.calender, paths: [Route.installment.calender] },
     { menuRoute: Route.deviceCustomer.lostMode, paths: [Route.deviceCustomer.lostMode] },
-    { menuRoute: Route.team.member, paths: [Route.team.member, Route.team.dayoff, Route.target] },
+    {
+        menuRoute: Route.team.member,
+        paths: [Route.team.member, Route.team.dayoff, Route.team.organizationalChart, Route.target],
+    },
 
     {
         menuRoute: Route.settings.brandSubbrand,
@@ -127,7 +130,12 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
     const showPrintMenu = [Route.print.printID, Route.print.printDocument].some(canRead);
     const showInstallmentMenu = INSTALLMENT_MENU_ROUTES.some(canRead);
     const showDeviceCustomerMenu = canRead(Route.deviceCustomer.lostMode);
-    const showTeamMenu = [Route.team.member, Route.team.dayoff, Route.target].some(canRead);
+    const showTeamMenu = [
+        Route.team.member,
+        Route.team.dayoff,
+        Route.team.organizationalChart,
+        Route.target,
+    ].some(canRead);
     const showSettingsMenu = SETTINGS_MENU_ROUTES.some(canRead);
     const showReportMenu = REPORT_MENU_ROUTES.some(canRead);
     const showDataManagementMenu = DATA_MANAGEMENT_MENU_ROUTES.some(canRead);
@@ -146,7 +154,9 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
         if (CONTRACT_MENU_ROUTES.includes(activeRoute)) setContractOpen(true);
         if (INSTALLMENT_MENU_ROUTES.includes(activeRoute)) setInstallmentOpen(true);
         if (activeRoute === Route.deviceCustomer.lostMode) setDeviceCustomerOpen(true);
-        if (activeRoute === Route.team.member || activeRoute === Route.team.dayoff) setTeamOpen(true);
+        if ([Route.team.member, Route.team.dayoff, Route.team.organizationalChart].includes(activeRoute)) {
+            setTeamOpen(true);
+        }
         if (SETTINGS_MENU_ROUTES.includes(activeRoute)) setSettingsOpen(true);
         if (activeRoute === Route.print.printID || activeRoute === Route.print.printDocument) setPrintOpen(true);
         setReportOpen(REPORT_MENU_ROUTES.includes(activeRoute));
@@ -564,6 +574,12 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                                 <Link to={Route.team.dayoff} className={`${submenuLinkClassName(pathname === Route.team.dayoff)} ${canRead(Route.team.dayoff) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Day Off</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.team.organizationalChart} className={`${submenuLinkClassName(pathname === Route.team.organizationalChart)} ${canRead(Route.team.organizationalChart) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <span>Organizational Chart</span>
                                     </li>
                                 </Link>
 

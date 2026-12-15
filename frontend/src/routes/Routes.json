@@ -37,7 +37,8 @@
     },
     "team": {
         "member": "/team/member/list",
-        "dayoff": "/team/dayoff/list"
+        "dayoff": "/team/dayoff/list",
+        "organizationalChart": "/team/organizational-chart/list"
     },
     "print": {
         "printID": "/print/id",

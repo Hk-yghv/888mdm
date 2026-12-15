@@ -27,6 +27,7 @@ import productSettingsRouter from './routes/productSettings.js';
 import lostModesRouter from './routes/lostModes.js';
 import teamMembersRouter from './routes/teamMembers.js';
 import teamDayOffsRouter from './routes/teamDayOffs.js';
+import teamOrganizationsRouter from './routes/teamOrganizations.js';
 import accountsRouter from './routes/accounts.js';
 import targetsRouter from './routes/targets.js';
 import { requireAccountAuth, requireSubBrandContext } from './middleware/accountAuth.js';
@@ -60,6 +61,7 @@ app.use(cors({
   credentials: true,
 }));
 app.use('/api/product-settings', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, productSettingsRouter);
+app.use('/api/team-organizations', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, teamOrganizationsRouter);
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));

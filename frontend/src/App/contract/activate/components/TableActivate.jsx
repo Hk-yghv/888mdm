@@ -65,7 +65,7 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                         <th className='py-2 px-2'>Loan Date</th>
                         <th className='py-2 px-2 text-center'>Contract</th>
                         <th className='py-2 px-2 text-center'>ID.Customer</th>
-                        <th className='py-2 px-2 text-center'>Cycle</th>
+                        <th className='py-2 px-2 text-center'>Count/Cycle</th>
                         <th className='py-2 px-2'>Customer Name</th>
                         <th className='py-2 px-2'>Id Number</th>
                         <th className='py-2 px-2 text-center'>Monthy / Amount</th>
@@ -122,7 +122,7 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                                 <td className='py-2 px-2 text-center'>{registrationDisplay}</td>
                                 <td className='py-2 px-2 text-center'><ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} /></td>
                                 <td className='py-2 px-2 text-center'><CustomerIdLink customerId={data.customerId} /></td>
-                                <td className='py-2 px-2 text-center'>{item.cycle || 1}</td>
+                                <td className='py-2 px-2 text-center'>{item.customerCount || 1}/{item.cycle || 1}</td>
                                 <td className='py-2 px-2'>{nameEn} - {nameKh}</td>
                                 <td className='py-2 px-2 text-center'>{data.idNumber || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{amount}</td>

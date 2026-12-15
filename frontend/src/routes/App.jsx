@@ -44,6 +44,7 @@ import LostMode from "../App/deviceCustomer/page/LostMode.jsx";
 import LostModeSettings from "../App/settings/LostMode/page/LostMode.jsx";
 import Member from "../App/teams/page/Member.jsx";
 import DayOff from "../App/teams/page/DayOff.jsx";
+import OrganizationalChart from "../App/teams/page/OrganizationalChart.jsx";
 import PrintID from "../App/print/page/PrintID.jsx";
 import PrintDocument from "../App/print/page/PrintDocument.jsx";
 import PrintDocumentPresets from "../App/settings/PrintDocument/PrintDocumentPresets.jsx";
@@ -111,6 +112,7 @@ const sidebarRouteOrder = [
   json.accounting.businessIncome,
   json.team.member,
   json.team.dayoff,
+  json.team.organizationalChart,
   json.settings.brandSubbrand,
   json.settings.role,
   json.settings.account,
@@ -330,6 +332,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.settings.lostMode} element={<Container><LostModeSettings /></Container>} />
       <Route path={json.team.member} element={<Container><Member /></Container>} />
       <Route path={json.team.dayoff} element={<Container><DayOff /></Container>} />
+      <Route path={json.team.organizationalChart} element={<Container><OrganizationalChart /></Container>} />
       <Route path={json.print.printID} element={<Container><PrintID /></Container>} />
       <Route path={json.print.printDocument} element={<Container><PrintDocument /></Container>} />
       <Route path={json.settings.account} element={<Container><Account /></Container>} />

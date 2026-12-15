@@ -212,6 +212,7 @@ const PERMISSION_ROUTE_LABELS = {
     [Route.deviceCustomer.lostMode]: 'LostMode',
     [Route.team.member]: 'Member',
     [Route.team.dayoff]: 'Day Off',
+    [Route.team.organizationalChart]: 'Organizational Chart',
     [Route.settings.brandSubbrand]: 'Brand / Sub Brand',
     [Route.settings.createBrand]: 'Create Brand',
     [Route.settings.editBrand]: 'Edit Brand',

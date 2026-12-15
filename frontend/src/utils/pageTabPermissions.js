@@ -118,6 +118,7 @@ export const PAGE_ROUTE_ACTIONS = {
     '/calculate/re-schedule': ['create', 'edit', 'delete', 'calculate', 'history', 'print'],
     '/team/member/list': ['create', 'edit', 'delete'],
     '/team/dayoff/list': ['create', 'edit', 'delete'],
+    '/team/organizational-chart/list': ['create', 'edit', 'delete', 'print'],
     '/print/id': ['edit', 'print'],
     '/print/document': ['print'],
     '/settings/brand_subbrand/brands/create': ['create'],

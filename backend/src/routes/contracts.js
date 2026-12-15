@@ -17,6 +17,7 @@ import { prepareActivatedScheduleEdit } from '../utils/activatedScheduleEdit.js'
 import { validateContractActionDates } from '../utils/contractActionDates.js';
 import { validatePaymentCheckDateTime } from '../utils/paymentCheckDates.js';
 import { getReceiptYearSuffix } from '../utils/receiptIdentifiers.js';
+import { buildCustomerCountCycle } from '../utils/customerCountCycle.js';
 
 const router = Router();
 
@@ -684,29 +685,19 @@ router.get('/', async (req, res, next) => {
       }, contractQuery)
       : await contractQuery();
     const { contracts } = result;
-    const cycleByContractId = new Map();
+    const customerCountCycleByContractId = new Map();
     if (stage === 'activated_list' && contracts.length) {
-      const customerIds = [...new Set(
-        contracts.map((contract) => String(contract.data?.customerId || '').trim()).filter(Boolean),
-      )];
-      if (customerIds.length) {
-        const historyContracts = await runWithTenantContext({
-          ...getTenantContext(),
-          allSubBrands: true,
-          availableSubBrandIds: subBrands.map(({ _id }) => String(_id)),
-        }, async () => Contract.find({
-          'data.customerId': { $in: customerIds },
-          status: { $in: ['activated', 'pending_redeem', 'pending_unenrole', 'redeemed'] },
-        }).select('_id data.customerId createdAt').sort({ createdAt: 1, _id: 1 }).lean().exec());
+      const historyContracts = await runWithTenantContext({
+        ...getTenantContext(),
+        allSubBrands: true,
+        availableSubBrandIds: subBrands.map(({ _id }) => String(_id)),
+      }, async () => Contract.find({
+        status: { $in: ['activated', 'pending_redeem', 'pending_unenrole', 'redeemed'] },
+      }).select('_id data.brand data.customerId createdAt').sort({ createdAt: 1, _id: 1 }).lean().exec());
 
-        const countsByCustomer = new Map();
-        for (const row of historyContracts) {
-          const cid = String(row.data?.customerId || '').trim().toLowerCase();
-          if (!cid) continue;
-          const nextCycle = (countsByCustomer.get(cid) || 0) + 1;
-          countsByCustomer.set(cid, nextCycle);
-          cycleByContractId.set(String(row._id), nextCycle);
-        }
+      const metadataByContractId = buildCustomerCountCycle(historyContracts);
+      for (const [contractId, metadata] of metadataByContractId) {
+        customerCountCycleByContractId.set(contractId, metadata);
       }
     }
     const brandById = new Map(brands.map((brand) => [String(brand._id), brand]));
@@ -718,7 +709,9 @@ router.get('/', async (req, res, next) => {
       return {
         ...contract,
         dailyPenaltyAmount: brand ? getDailyPenaltyAmount(brand) : 1,
-        ...(stage === 'activated_list' ? { cycle: cycleByContractId.get(String(contract._id)) || 1 } : {}),
+        ...(stage === 'activated_list'
+          ? customerCountCycleByContractId.get(String(contract._id)) || { customerCount: 1, cycle: 1 }
+          : {}),
       };
     });
     if (pagination) {
