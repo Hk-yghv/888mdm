@@ -8,7 +8,7 @@ const BORDER = {
     right: { style: 'thin', color: { argb: 'FF000000' } },
 };
 
-const WIDTHS = [6, 15, 30, 20, 17, 18, 18, 20, 16, 16, 22];
+const WIDTHS = [6, 15, 30, 20, 17, 18, 18, 20, 18, 16, 16, 22];
 const HEADERS = [
     'No',
     'ថ្ងៃលោះទ្រព្យ',
@@ -18,6 +18,7 @@ const HEADERS = [
     'Redeem Type',
     'Principle',
     'Interest&Fee',
+    'System Fee',
     'Paid',
     'Waived',
     'Payment Method',
@@ -57,11 +58,11 @@ function addTotalRow(worksheet, label, count, totals, { strong = false } = {}) {
     const row = worksheet.addRow([`${label} (${count})`]);
     const number = row.number;
     worksheet.mergeCells(`A${number}:F${number}`);
-    ['principal', 'interest', 'penalty', 'waived'].forEach((key, index) => {
+    ['principal', 'interest', 'systemFee', 'penalty', 'waived'].forEach((key, index) => {
         worksheet.getCell(number, 7 + index).value = totals[key];
         worksheet.getCell(number, 7 + index).numFmt = '$#,##0.00;[Red]($#,##0.00);-';
     });
-    worksheet.getCell(number, 11).value = '';
+    worksheet.getCell(number, 12).value = '';
     row.height = 30;
     styleRow(row, { total: true });
     worksheet.getCell(number, 1).alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
@@ -86,6 +87,7 @@ function addReportRows(worksheet, rows, startIndex) {
             reportRow.redeemType,
             reportRow.principal,
             reportRow.interest,
+            Number(reportRow.systemFee) ? reportRow.systemFee : '',
             Number(reportRow.penalty) ? reportRow.penalty : '',
             Number(reportRow.waived) ? reportRow.waived : '',
             reportRow.paymentMethod,
@@ -93,7 +95,7 @@ function addReportRows(worksheet, rows, startIndex) {
         row.height = 26.25;
         styleRow(row);
         row.getCell(2).numFmt = 'dd/mm/yyyy';
-        [7, 8, 9, 10].forEach((column) => {
+        [7, 8, 9, 10, 11].forEach((column) => {
             row.getCell(column).numFmt = '$#,##0.00;[Red]($#,##0.00);-';
         });
         row.getCell(3).alignment = { vertical: 'middle', horizontal: 'left', wrapText: false };
@@ -117,7 +119,7 @@ export async function buildPaidRedeemRenewReportWorkbook(rows) {
         worksheet.getColumn(index + 1).width = width;
     });
 
-    worksheet.mergeCells('A1:K1');
+    worksheet.mergeCells('A1:L1');
     const title = worksheet.getCell('A1');
     title.value = 'PAID / REDEEM / RENEW REPORT';
     title.font = { name: 'Arial', size: 18, bold: true, color: { argb: 'FFFF0000' } };
@@ -126,9 +128,9 @@ export async function buildPaidRedeemRenewReportWorkbook(rows) {
     worksheet.getRow(2).height = 8;
 
     const headerRows = [
-        ['No', 'ថ្ងៃលោះទ្រព្យ', 'ឈ្មោះអតិថិជន', 'លេខកិច្ចសន្យា', 'ប្រភេទបញ្ចាំ', 'Redeem Type', 'Redeem', '', '', '', 'Payment Method'],
-        ['', '', '', '', '', '', 'Principle', 'Interest&Fee', 'Penalty', '', ''],
-        ['', '', '', '', '', '', '', '', 'Paid', 'Waived', ''],
+        ['No', 'ថ្ងៃលោះទ្រព្យ', 'ឈ្មោះអតិថិជន', 'លេខកិច្ចសន្យា', 'ប្រភេទបញ្ចាំ', 'Redeem Type', 'Redeem', '', '', '', '', 'Payment Method'],
+        ['', '', '', '', '', '', 'Principle', 'Interest&Fee', 'System Fee', 'Penalty', '', ''],
+        ['', '', '', '', '', '', '', '', '', 'Paid', 'Waived', ''],
     ];
     headerRows.forEach((values) => {
         const row = worksheet.addRow(values);
@@ -141,12 +143,13 @@ export async function buildPaidRedeemRenewReportWorkbook(rows) {
     worksheet.mergeCells('D3:D5');
     worksheet.mergeCells('E3:E5');
     worksheet.mergeCells('F3:F5');
-    worksheet.mergeCells('G3:J3');
+    worksheet.mergeCells('G3:K3');
     worksheet.mergeCells('G4:G5');
     worksheet.mergeCells('H4:H5');
-    worksheet.mergeCells('I4:J4');
-    worksheet.mergeCells('K3:K5');
-    ['G4', 'H4'].forEach((address) => {
+    worksheet.mergeCells('I4:I5');
+    worksheet.mergeCells('J4:K4');
+    worksheet.mergeCells('L3:L5');
+    ['G4', 'H4', 'I4'].forEach((address) => {
         worksheet.getCell(address).alignment = {
             vertical: 'middle',
             horizontal: 'center',
@@ -164,6 +167,7 @@ export async function buildPaidRedeemRenewReportWorkbook(rows) {
     addTotalRow(worksheet, 'សរុបអតិថិជនបង់ផ្តាច់និងលោះ', payoffTotals.payoffCount, {
         principal: payoffTotals.payoffPrincipal,
         interest: payoffTotals.payoffInterest,
+        systemFee: payoffTotals.payoffSystemFee,
         penalty: payoffTotals.payoffPenalty,
         waived: payoffTotals.payoffWaived,
     });
@@ -171,12 +175,14 @@ export async function buildPaidRedeemRenewReportWorkbook(rows) {
     addTotalRow(worksheet, 'សរុបអតិថិជនបង់ដើម', installmentTotals.installmentCount, {
         principal: installmentTotals.installmentPrincipal,
         interest: installmentTotals.installmentInterest,
+        systemFee: installmentTotals.installmentSystemFee,
         penalty: installmentTotals.installmentPenalty,
         waived: installmentTotals.installmentWaived,
     }, { strong: true });
     addTotalRow(worksheet, 'សរុបរួម', totals.totalCount, {
         principal: totals.totalPrincipal,
         interest: totals.totalInterest,
+        systemFee: totals.totalSystemFee,
         penalty: totals.totalPenalty,
         waived: totals.totalWaived,
     }, { strong: true });

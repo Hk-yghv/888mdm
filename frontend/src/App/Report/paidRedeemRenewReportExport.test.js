@@ -17,6 +17,7 @@ const rows = [
         isPayoff: true,
         principal: 300,
         interest: 30,
+        systemFee: 7,
         penalty: 5,
         waived: 2,
         contract: { contractNumber: '1001' },
@@ -32,6 +33,7 @@ const rows = [
         isPayoff: false,
         principal: 50,
         interest: 5,
+        systemFee: 3,
         penalty: 1,
         waived: 1,
         contract: { contractNumber: '1002' },
@@ -59,15 +61,21 @@ test('exports report with date before customer and grouped headers/totals', asyn
     assert.equal(sheet.getRow(6).height, 26.25);
     assert.equal(sheet.getCell('G4').alignment.wrapText, false);
     assert.equal(sheet.getCell('H4').alignment.wrapText, false);
+    assert.equal(sheet.getCell('I4').value, 'System Fee');
     assert.equal(sheet.getCell('G6').value, 300);
+    assert.equal(sheet.getCell('I6').value, 7);
+    assert.equal(sheet.getCell('L6').value, 'Cash');
     assert.equal(sheet.getCell('A7').value, 'សរុបអតិថិជនបង់ផ្តាច់និងលោះ (1)');
     assert.equal(sheet.getCell('G7').value, 300);
+    assert.equal(sheet.getCell('I7').value, 7);
     assert.equal(sheet.getCell('B8').value.toISOString(), '2026-08-03T00:00:00.000Z');
+    assert.equal(sheet.getCell('I8').value, 3);
     assert.equal(sheet.getCell('A9').value, 'សរុបអតិថិជនបង់ដើម (1)');
     assert.equal(sheet.getCell('A10').value, 'សរុបរួម (2)');
     assert.equal(sheet.getCell('G10').value, 350);
-    assert.ok(sheet.model.merges.includes('G3:J3'));
-    assert.ok(sheet.model.merges.includes('I4:J4'));
+    assert.equal(sheet.getCell('I10').value, 10);
+    assert.ok(sheet.model.merges.includes('G3:K3'));
+    assert.ok(sheet.model.merges.includes('J4:K4'));
     assert.equal(sheet.pageSetup.fitToPage, false);
     assert.equal(sheet.pageSetup.scale, 100);
     assert.equal(sheet.pageSetup.printArea, undefined);
@@ -81,10 +89,10 @@ test('leaves zero Paid and Waived amounts blank on detail rows but keeps numeric
     }]);
     const sheet = workbook.getWorksheet('Paid Redeem Renew');
 
-    assert.equal(sheet.getCell('I7').value, '');
     assert.equal(sheet.getCell('J7').value, '');
-    assert.equal(sheet.getCell('I9').value, 0);
+    assert.equal(sheet.getCell('K7').value, '');
     assert.equal(sheet.getCell('J9').value, 0);
+    assert.equal(sheet.getCell('K9').value, 0);
 });
 
 test('downloads an XLSX report using the selected payment date range', async (context) => {

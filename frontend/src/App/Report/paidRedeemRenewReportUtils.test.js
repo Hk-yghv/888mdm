@@ -33,9 +33,10 @@ const contracts = [
                         status: 'Paid',
                         date: '2026-03-02',
                         checkedDate: '2026-03-04',
-                        paymentAmount: 330,
+                        paymentAmount: 337,
                         paymentMethod: 'Cash',
-                        allocations: [{ month: 1, amount: 110 }, { month: 2, amount: 220 }],
+                        allocations: [{ month: 1, amount: 110 }, { month: 2, amount: 227, otherAmount: 7 }],
+                        systemFeeAmount: 7,
                     }],
                 },
                 { month: 2, principal: 200, interest: 20, customerPaid: 220, payments: [] },
@@ -59,8 +60,9 @@ const contracts = [
                         status: 'Paid',
                         date: '2026-03-03',
                         checkedDate: '2026-03-04',
-                        paymentAmount: 56,
+                        paymentAmount: 59,
                         penaltyAmount: 1,
+                        systemFeeAmount: 3,
                         paymentMethod: 'ABA Bank',
                     },
                     {
@@ -85,15 +87,47 @@ test('builds payoff and regular paid records with allocated amounts and payment 
     assert.equal(payoffRow.assetDescription, 'System Phone');
     assert.equal(payoffRow.principal, 300);
     assert.equal(payoffRow.interest, 30);
+    assert.equal(payoffRow.systemFee, 7);
     assert.equal(payoffRow.waived, 2);
     assert.equal(payoffRow.paymentDate, '2026-03-04');
     assert.equal(payoffRow.paymentMethod, 'Cash');
     assert.equal(regularRow.redeemType, 'បង់ដើម');
     assert.equal(regularRow.principal, 50);
     assert.equal(regularRow.interest, 5);
+    assert.equal(regularRow.systemFee, 3);
     assert.equal(regularRow.penalty, 1);
     assert.equal(regularRow.waived, 1);
     assert.equal(regularRow.paymentMethod, 'Bank');
+});
+
+test('reports standalone System Fee payments without counting them as principal, interest, or penalty', () => {
+    const [row] = getPaidRedeemRenewRows([{
+        _id: 'system-fee-only',
+        status: 'activated',
+        contractNumber: '1007',
+        data: { nameEn: 'System Fee Customer' },
+        paymentSchedule: {
+            finalizedAt: '2026-01-01T00:00:00Z',
+            rows: [{
+                month: 1,
+                principal: 100,
+                interest: 10,
+                payments: [{
+                    paymentId: 'system-fee',
+                    kind: 'other',
+                    status: 'Paid',
+                    date: '2026-03-05',
+                    paymentAmount: 4,
+                    systemFeeAmount: 4,
+                }],
+            }],
+        },
+    }]);
+
+    assert.equal(row.principal, 0);
+    assert.equal(row.interest, 0);
+    assert.equal(row.systemFee, 4);
+    assert.equal(row.penalty, 0);
 });
 
 test('filters payoff rows by checked date and regular rows by paid date', () => {
@@ -108,16 +142,19 @@ test('filters payoff rows by checked date and regular rows by paid date', () => 
         payoffCount: 1,
         payoffPrincipal: 300,
         payoffInterest: 30,
+        payoffSystemFee: 7,
         payoffPenalty: 0,
         payoffWaived: 2,
         installmentCount: 1,
         installmentPrincipal: 50,
         installmentInterest: 5,
+        installmentSystemFee: 3,
         installmentPenalty: 1,
         installmentWaived: 1,
         totalCount: 2,
         totalPrincipal: 350,
         totalInterest: 35,
+        totalSystemFee: 10,
         totalPenalty: 1,
         totalWaived: 3,
     });
@@ -169,22 +206,26 @@ test('shows pending Renew as an informational payoff row without affecting total
     assert.equal(row.isInformational, true);
     assert.equal(row.principal, null);
     assert.equal(row.interest, null);
+    assert.equal(row.systemFee, null);
     assert.equal(row.penalty, null);
     assert.equal(row.waived, null);
     assert.deepEqual(summarizePaidRedeemRenewRows([row]), {
         payoffCount: 0,
         payoffPrincipal: 0,
         payoffInterest: 0,
+        payoffSystemFee: 0,
         payoffPenalty: 0,
         payoffWaived: 0,
         installmentCount: 0,
         installmentPrincipal: 0,
         installmentInterest: 0,
+        installmentSystemFee: 0,
         installmentPenalty: 0,
         installmentWaived: 0,
         totalCount: 0,
         totalPrincipal: 0,
         totalInterest: 0,
+        totalSystemFee: 0,
         totalPenalty: 0,
         totalWaived: 0,
     });

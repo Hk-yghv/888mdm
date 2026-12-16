@@ -28,6 +28,7 @@ function TotalRow({ label, count, totals, borderTop = false }) {
             </td>
             <td className="border border-black px-2 py-3 text-right">{formatMoney(totals.principal)}</td>
             <td className="border border-black px-2 py-3 text-right">{formatMoney(totals.interest)}</td>
+            <td className="border border-black px-2 py-3 text-right">{formatMoney(totals.systemFee)}</td>
             <td className="border border-black px-2 py-3 text-right">{formatMoney(totals.penalty)}</td>
             <td className="border border-black px-2 py-3 text-right">{formatMoney(totals.waived)}</td>
             <td className="border border-black px-2 py-3" />
@@ -51,6 +52,7 @@ function ReportRows({ rows, startIndex }) {
             <td className="border border-black px-2 py-2 text-center">{row.redeemType}</td>
             <td className="border border-black px-2 py-2 text-right">{formatReportAmount(row.principal)}</td>
             <td className="border border-black px-2 py-2 text-right">{formatReportAmount(row.interest)}</td>
+            <td className="border border-black px-2 py-2 text-right">{Number(row.systemFee) ? formatMoney(row.systemFee) : ''}</td>
             <td className="border border-black px-2 py-2 text-right">{Number(row.penalty) ? formatMoney(row.penalty) : ''}</td>
             <td className="border border-black px-2 py-2 text-right">{Number(row.waived) ? formatMoney(row.waived) : ''}</td>
             <td className="border border-black px-2 py-2 text-center">{row.paymentMethod}</td>
@@ -139,7 +141,7 @@ function PaidRedeemRenewReport() {
                 </p>
             )}
             <div className="mt-4 w-full max-w-full overflow-x-auto border border-gray-300 bg-white shadow-sm">
-                <table className="min-w-[1500px] w-full table-fixed border-collapse border border-gray-800 text-left text-xs">
+                <table className="min-w-[1600px] w-full table-fixed border-collapse border border-gray-800 text-left text-xs">
                     <thead className="bg-[#f7deb0] text-gray-900">
                         <tr>
                             <th rowSpan={3} className="w-[4%] border border-black px-1 py-3 text-center">No</th>
@@ -148,12 +150,13 @@ function PaidRedeemRenewReport() {
                             <th rowSpan={3} className="w-[11%] border border-black px-2 py-3 text-center">លេខកិច្ចសន្យា</th>
                             <th rowSpan={3} className="w-[23%] border border-black px-2 py-3 text-center">ប្រភេទបញ្ចាំ</th>
                             <th rowSpan={3} className="w-[10%] border border-black px-2 py-3 text-center">Redeem Type</th>
-                            <th colSpan={4} className="border border-black px-2 py-1 text-center">Redeem</th>
+                            <th colSpan={5} className="border border-black px-2 py-1 text-center">Redeem</th>
                             <th rowSpan={3} className="w-[10%] border border-black px-2 py-3 text-center">Payment Method</th>
                         </tr>
                         <tr>
                             <th rowSpan={2} className="w-[8%] border border-black px-2 py-2 text-center">Principle</th>
                             <th rowSpan={2} className="w-[9%] border border-black px-2 py-2 text-center">Interest&amp;Fee</th>
+                            <th rowSpan={2} className="w-[8%] border border-black px-2 py-2 text-center">System Fee</th>
                             <th colSpan={2} className="border border-black px-2 py-1 text-center">Penalty</th>
                         </tr>
                         <tr>
@@ -168,7 +171,7 @@ function PaidRedeemRenewReport() {
                                     <ReportRows rows={payoffRows} startIndex={0} />
                                 ) : (
                                     <tr>
-                                        <td colSpan={11} className="border border-black p-4 text-center text-gray-500">No paid-off or redeem records found.</td>
+                                        <td colSpan={12} className="border border-black p-4 text-center text-gray-500">No paid-off or redeem records found.</td>
                                     </tr>
                                 )}
                                 <TotalRow
@@ -177,6 +180,7 @@ function PaidRedeemRenewReport() {
                                     totals={{
                                         principal: payoffTotals.payoffPrincipal,
                                         interest: payoffTotals.payoffInterest,
+                                        systemFee: payoffTotals.payoffSystemFee,
                                         penalty: payoffTotals.payoffPenalty,
                                         waived: payoffTotals.payoffWaived,
                                     }}
@@ -185,7 +189,7 @@ function PaidRedeemRenewReport() {
                                     <ReportRows rows={installmentRows} startIndex={payoffRows.length} />
                                 ) : (
                                     <tr>
-                                        <td colSpan={11} className="border border-black p-4 text-center text-gray-500">No regular paid installments found.</td>
+                                        <td colSpan={12} className="border border-black p-4 text-center text-gray-500">No regular paid installments found.</td>
                                     </tr>
                                 )}
                                 <TotalRow
@@ -194,6 +198,7 @@ function PaidRedeemRenewReport() {
                                     totals={{
                                         principal: installmentTotals.installmentPrincipal,
                                         interest: installmentTotals.installmentInterest,
+                                        systemFee: installmentTotals.installmentSystemFee,
                                         penalty: installmentTotals.installmentPenalty,
                                         waived: installmentTotals.installmentWaived,
                                     }}
@@ -205,6 +210,7 @@ function PaidRedeemRenewReport() {
                                     totals={{
                                         principal: totals.totalPrincipal,
                                         interest: totals.totalInterest,
+                                        systemFee: totals.totalSystemFee,
                                         penalty: totals.totalPenalty,
                                         waived: totals.totalWaived,
                                     }}
@@ -213,8 +219,8 @@ function PaidRedeemRenewReport() {
                             </tbody>
                         </>
                     )}
-                    {loading && <tbody><tr><td colSpan={11} className="p-6 text-center text-gray-500">Loading Paid/Redeem/Renew report…</td></tr></tbody>}
-                    {!loading && error && <tbody><tr><td colSpan={11} role="alert" className="p-6 text-center text-red-600">{error}</td></tr></tbody>}
+                    {loading && <tbody><tr><td colSpan={12} className="p-6 text-center text-gray-500">Loading Paid/Redeem/Renew report…</td></tr></tbody>}
+                    {!loading && error && <tbody><tr><td colSpan={12} role="alert" className="p-6 text-center text-red-600">{error}</td></tr></tbody>}
                 </table>
             </div>
         </main>

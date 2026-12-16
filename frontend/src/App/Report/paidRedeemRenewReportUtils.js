@@ -54,9 +54,10 @@ function getPaymentAmounts(contract, row, payment, dailyPenaltyAmount, isPayoff)
     const scheduledBase = scheduledPrincipal + scheduledInterest;
     const paymentPenalty = Number(payment.penaltyAmount);
     const paymentAmount = Number(payment.paymentAmount) || 0;
+    const systemFee = Number(receiptAmounts.systemFee) || 0;
     const allocatedBase = Math.min(
         scheduledBase,
-        Math.max(0, paymentAmount - (Number.isFinite(paymentPenalty) ? paymentPenalty : 0)),
+        Math.max(0, paymentAmount - (Number.isFinite(paymentPenalty) ? paymentPenalty : 0) - systemFee),
     );
     const baseRatio = scheduledBase > 0 ? allocatedBase / scheduledBase : 0;
     const principal = isPayoff
@@ -69,11 +70,12 @@ function getPaymentAmounts(contract, row, payment, dailyPenaltyAmount, isPayoff)
         ? Number(receiptAmounts.penalty) || 0
         : Number.isFinite(paymentPenalty)
             ? paymentPenalty
-            : Math.max(0, paymentAmount - allocatedBase);
+            : Math.max(0, paymentAmount - allocatedBase - systemFee);
     const waived = getAutoWaive(payment, dailyPenaltyAmount)?.amount || 0;
     return {
         principal: roundMoney(principal),
         interest: roundMoney(interest),
+        systemFee: roundMoney(systemFee),
         penalty: roundMoney(penalty),
         waived: roundMoney(waived),
     };
@@ -148,6 +150,7 @@ export function getPaidRedeemRenewRows(contracts) {
                     isInformational: true,
                     principal: null,
                     interest: null,
+                    systemFee: null,
                     penalty: null,
                     waived: null,
                 });
@@ -174,7 +177,7 @@ export function summarizePaidRedeemRenewRows(rows) {
         if (row.isInformational) return summary;
         const category = row.isPayoff ? 'payoff' : 'installment';
         summary[`${category}Count`] += 1;
-        ['principal', 'interest', 'penalty', 'waived'].forEach((key) => {
+        ['principal', 'interest', 'systemFee', 'penalty', 'waived'].forEach((key) => {
             summary[`${category}${key[0].toUpperCase()}${key.slice(1)}`] += Number(row[key]) || 0;
             summary[`total${key[0].toUpperCase()}${key.slice(1)}`] += Number(row[key]) || 0;
         });
@@ -184,16 +187,19 @@ export function summarizePaidRedeemRenewRows(rows) {
         payoffCount: 0,
         payoffPrincipal: 0,
         payoffInterest: 0,
+        payoffSystemFee: 0,
         payoffPenalty: 0,
         payoffWaived: 0,
         installmentCount: 0,
         installmentPrincipal: 0,
         installmentInterest: 0,
+        installmentSystemFee: 0,
         installmentPenalty: 0,
         installmentWaived: 0,
         totalCount: 0,
         totalPrincipal: 0,
         totalInterest: 0,
+        totalSystemFee: 0,
         totalPenalty: 0,
         totalWaived: 0,
     });
