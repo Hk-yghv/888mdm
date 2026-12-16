@@ -157,6 +157,7 @@ export default function CambodiaGeographicalList({ pageTitle = 'Find Address' } 
     const [provinceCode, setProvinceCode] = useState('');
     const [districtCode, setDistrictCode] = useState('');
     const [communeCode, setCommuneCode] = useState('');
+    const [villageCode, setVillageCode] = useState('');
     const [query, setQuery] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
     const [activeView, setActiveView] = useState('detail');
@@ -183,13 +184,15 @@ export default function CambodiaGeographicalList({ pageTitle = 'Find Address' } 
     const provinces = geographyIndex?.provinceLocations || [];
     const districts = geographyIndex?.locationsByParentId.get(provinceCode) || [];
     const communes = geographyIndex?.locationsByParentId.get(districtCode) || [];
+    const villages = geographyIndex?.locationsByParentId.get(communeCode) || [];
     const villageRows = geographyIndex?.villageRows || [];
     const filteredRows = useMemo(() => filterCambodiaVillages(villageRows, {
         provinceCode,
         districtCode,
         communeCode,
+        villageCode,
         query,
-    }), [villageRows, provinceCode, districtCode, communeCode, query]);
+    }), [villageRows, provinceCode, districtCode, communeCode, villageCode, query]);
     const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
     const pageRows = filteredRows.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
     const provinceSummaries = useMemo(
@@ -198,17 +201,18 @@ export default function CambodiaGeographicalList({ pageTitle = 'Find Address' } 
     );
     const filteredTree = useMemo(() => filterCambodiaLocationTree(
         geographyIndex?.locationTree || [],
-        { provinceCode, districtCode, communeCode, query },
-    ), [geographyIndex, provinceCode, districtCode, communeCode, query]);
+        { provinceCode, districtCode, communeCode, villageCode, query },
+    ), [geographyIndex, provinceCode, districtCode, communeCode, villageCode, query]);
 
     useEffect(() => {
         setCurrentPage(1);
-    }, [provinceCode, districtCode, communeCode, query]);
+    }, [provinceCode, districtCode, communeCode, villageCode, query]);
 
     const resetFilters = () => {
         setProvinceCode(provinces[0]?.code || '');
         setDistrictCode('');
         setCommuneCode('');
+        setVillageCode('');
         setQuery('');
         setCurrentPage(1);
     };
@@ -250,7 +254,7 @@ export default function CambodiaGeographicalList({ pageTitle = 'Find Address' } 
                     <h1 className="text-2xl font-bold leading-tight text-gray-800">{pageTitle}</h1>
                     <p className="mt-1 text-sm text-gray-500">ស្វែងរកភូមិសាស្ត្រកម្ពុជាតាម រាជធានី/ខេត្ត ស្រុក ឃុំ និងភូមិ</p>
                 </div>
-                <section aria-label="Cambodia geographical filters" className="grid w-full gap-3 rounded-lg border border-gray-200 bg-white p-3 lg:w-auto lg:grid-cols-4">
+                <section aria-label="Cambodia geographical filters" className="grid w-full gap-3 rounded-lg border border-gray-200 bg-white p-3 lg:w-auto lg:grid-cols-5">
                     <label className="text-xs font-semibold text-gray-700">
                         រាជធានី/ខេត្ត
                         <CustomSelect
@@ -259,6 +263,7 @@ export default function CambodiaGeographicalList({ pageTitle = 'Find Address' } 
                                 setProvinceCode(value);
                                 setDistrictCode('');
                                 setCommuneCode('');
+                                setVillageCode('');
                             }}
                             options={getLocationOptions(provinces)}
                             placeholder="ជ្រើសរើស ខេត្ត"
@@ -272,6 +277,7 @@ export default function CambodiaGeographicalList({ pageTitle = 'Find Address' } 
                             onChange={(value) => {
                                 setDistrictCode(value);
                                 setCommuneCode('');
+                                setVillageCode('');
                             }}
                             options={getLocationOptions(districts)}
                             placeholder="ជ្រើសរើស ស្រុក"
@@ -283,10 +289,24 @@ export default function CambodiaGeographicalList({ pageTitle = 'Find Address' } 
                         ឃុំ/សង្កាត់
                         <CustomSelect
                             value={communeCode}
-                            onChange={setCommuneCode}
+                            onChange={(value) => {
+                                setCommuneCode(value);
+                                setVillageCode('');
+                            }}
                             options={getLocationOptions(communes)}
                             placeholder="ជ្រើសរើស ឃុំ"
                             disabled={!districtCode}
+                            clearable
+                        />
+                    </label>
+                    <label className="text-xs font-semibold text-gray-700">
+                        ភូមិ
+                        <CustomSelect
+                            value={villageCode}
+                            onChange={setVillageCode}
+                            options={getLocationOptions(villages)}
+                            placeholder="ជ្រើសរើស ភូមិ"
+                            disabled={!communeCode}
                             clearable
                         />
                     </label>
@@ -304,7 +324,7 @@ export default function CambodiaGeographicalList({ pageTitle = 'Find Address' } 
                             <FaSearch aria-hidden="true" className="pointer-events-none absolute right-3 top-3 text-gray-400" />
                         </span>
                     </label>
-                    <div className="flex items-end lg:col-span-4">
+                    <div className="flex items-end lg:col-span-5">
                         <button
                             type="button"
                             onClick={resetFilters}

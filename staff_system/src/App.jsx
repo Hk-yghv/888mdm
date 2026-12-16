@@ -34,7 +34,7 @@ import ReportDaily from '../../frontend/src/App/dataManagement/ReportDaily.jsx';
 import CambodiaGeographicalList from '../../frontend/src/App/settings/CambodiaGeographicalList.jsx';
 import CalculateSchedule from '../../frontend/src/App/calculate/CalculateSchedule.jsx';
 import AccountNameContext from '../../frontend/src/utils/accountNameContext.js';
-import { filterSubpageTabs, PagePermissionsContext } from '../../frontend/src/utils/pageTabPermissions.js';
+import { PagePermissionsContext } from '../../frontend/src/utils/pageTabPermissions.js';
 import { canReadRoute } from '../../frontend/src/utils/routePermissions.js';
 import { setCurrentBrandContext } from '../../frontend/src/utils/currentBrand.js';
 import { getCurrentSession, logoutAccount } from '../../frontend/src/services/accounts.js';
@@ -43,7 +43,7 @@ import ColorIphone from './ColorIphone.jsx';
 const CALCULATOR_MENU_PATHS = new Set([
   '/calculate/schedule',
   '/settings/cambodia_geographical_list/list',
-  '/settings/product_device/list',
+  '/settings/check_color/list',
 ]);
 
 const PAGES = [
@@ -102,10 +102,9 @@ const PAGES = [
     element: <CambodiaGeographicalList />,
   },
   {
-    path: '/settings/product_device/list',
+    path: '/settings/check_color/list',
     label: 'Check Color',
     icon: FaMobileAlt,
-    tabId: 'color',
     element: <ColorIphone />,
   },
   {
@@ -261,13 +260,9 @@ function AppShell() {
   }, [location.pathname, selectedBrandId, selectedSubBrandId]);
 
   const permissions = session?.account?.permissions || {};
-  const isSuperAdmin = session?.account?.isSuperAdmin === true;
   const accessiblePages = useMemo(
-    () => PAGES.filter(({ path, tabId }) => (
-      canReadRoute(path, permissions)
-      && (!tabId || filterSubpageTabs(path, [{ id: tabId }], permissions, isSuperAdmin).length > 0)
-    )),
-    [isSuperAdmin, permissions],
+    () => PAGES.filter(({ path }) => canReadRoute(path, permissions)),
+    [permissions],
   );
   const calculatorPages = accessiblePages.filter(({ path }) => CALCULATOR_MENU_PATHS.has(path));
   const otherAccessiblePages = accessiblePages.filter(({ path }) => !CALCULATOR_MENU_PATHS.has(path));

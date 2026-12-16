@@ -247,6 +247,15 @@ router.get('/', async (req, res, next) => {
     } else if (includeAllBrandsType) {
       filter.$or.push({ settingType: includeAllBrandsType });
     }
+    if (req.query.modelId !== undefined) {
+      if (req.query.type !== 'Color') {
+        return res.status(400).json({ message: 'A Model can only be used to filter Color settings' });
+      }
+      if (!mongoose.isValidObjectId(req.query.modelId)) {
+        return res.status(400).json({ message: 'Invalid Model ID' });
+      }
+      filter.modelId = req.query.modelId;
+    }
     const settings = await populateReferences(ProductSetting.find(filter).select('-imageData').sort({ createdAt: -1 })).lean();
     return res.json({ settings });
   } catch (error) {

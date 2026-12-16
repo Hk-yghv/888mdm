@@ -9,6 +9,7 @@ const STAFF_SYSTEM_PAGES = new Set([
   '/team/organizational-chart/list',
   '/settings/cambodia_geographical_list/list',
   '/settings/product_device/list',
+  '/settings/check_color/list',
   '/calculate/schedule',
 ]);
 

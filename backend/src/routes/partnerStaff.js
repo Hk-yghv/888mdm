@@ -22,7 +22,8 @@ import { requireSettingsRead } from '../utils/settingsReadAccess.js';
 
 const router = Router();
 
-function requirePartnerStaffColorRead(req, res, next) {
+function requirePartnerStaffCheckColorRead(req, res, next) {
+  if (req.partnerStaffPage === '/settings/check_color/list') return next();
   try {
     requireSettingsRead(req, '/settings/product_device/list', 'color');
     return next();
@@ -40,13 +41,33 @@ router.use(
 );
 router.get(
   '/product-settings',
-  requirePartnerStaffColorRead,
+  requirePartnerStaffCheckColorRead,
   async (req, res, next) => {
     try {
+      if (req.query.type === 'Model') {
+        const models = await ProductSetting.find({
+          settingType: 'Model',
+          $or: [{ name: /iphone/i }, { settingId: /iphone/i }],
+        })
+          .select('settingId name')
+          .sort({ name: 1 })
+          .lean()
+          .exec();
+        return res.json({ settings: models });
+      }
       if (req.query.type !== 'Color') {
         return res.status(400).json({ message: 'Only Color settings are available in Staff System' });
       }
-      const settings = await ProductSetting.find({ settingType: 'Color' })
+      if (!req.query.modelId) {
+        return res.status(400).json({ message: 'Select a Model before loading Color settings' });
+      }
+      if (!mongoose.isValidObjectId(req.query.modelId)) {
+        return res.status(400).json({ message: 'Invalid Model ID' });
+      }
+      const settings = await ProductSetting.find({
+        settingType: 'Color',
+        modelId: req.query.modelId,
+      })
         .select('-imageData')
         .populate('modelId', 'settingId settingType name')
         .sort({ createdAt: -1 })
@@ -60,7 +81,7 @@ router.get(
 );
 router.get(
   '/product-settings/:id',
-  requirePartnerStaffColorRead,
+  requirePartnerStaffCheckColorRead,
   async (req, res, next) => {
     try {
       if (!mongoose.isValidObjectId(req.params.id)) {

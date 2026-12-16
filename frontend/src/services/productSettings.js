@@ -8,6 +8,7 @@ export async function listProductSettings(type = '', options = {}) {
     const params = new URLSearchParams();
     if (type) params.set('type', type);
     if (options.includeAllBrandsType) params.set('includeAllBrandsType', options.includeAllBrandsType);
+    if (options.modelId) params.set('modelId', options.modelId);
     const suffix = params.toString() ? `?${params}` : '';
     const requestOptions = options.brandId
         ? { headers: { 'X-Brand-ID': options.brandId }, subBrandContext: false }

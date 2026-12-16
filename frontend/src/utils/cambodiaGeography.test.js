@@ -57,6 +57,9 @@ test('filters by selected ancestors and searches Khmer names, English names, and
         '01010101',
         '01010102',
     ]);
+    assert.deepEqual(filterCambodiaVillages(villageRows, { communeCode: '010101', villageCode: '01010102' }).map(({ village }) => village.code), [
+        '01010102',
+    ]);
     assert.deepEqual(filterCambodiaVillages(villageRows, { query: 'Village Two' }).map(({ village }) => village.code), [
         '01010102',
     ]);
@@ -65,6 +68,10 @@ test('filters by selected ancestors and searches Khmer names, English names, and
     ]);
     assert.deepEqual(
         filterCambodiaLocationTree(locationTree, { query: 'Village Two' }).map((province) => province.children[0].children[0].children[0].code),
+        ['01010102'],
+    );
+    assert.deepEqual(
+        filterCambodiaLocationTree(locationTree, { villageCode: '01010102' }).map((province) => province.children[0].children[0].children[0].code),
         ['01010102'],
     );
     assert.equal(filterCambodiaLocationTree(locationTree, { query: 'Province One' })[0].children[0].children[0].children.length, 2);

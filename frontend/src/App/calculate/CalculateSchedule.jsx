@@ -1,19 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
     FaCalculator,
-    FaChartPie,
-    FaDollarSign,
-    FaMoneyBillWave,
-    FaPercentage,
+    FaCamera,
+    FaCopy,
+    FaShareAlt,
     FaUndo,
 } from 'react-icons/fa';
 import {
     MdCalculate,
     MdCheckCircle,
-    MdContentCopy,
-    MdOutlinePayments,
     MdOutlineSchedule,
 } from 'react-icons/md';
+import { toPng } from 'html-to-image';
 import CustomDatePicker from '../contract/applicent/components/create_contract/CustomDatePicker';
 import {
     createPaymentScheduleRows,
@@ -41,6 +39,26 @@ const formatMoney = (value) => Number(value).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
 });
+
+const createSummaryText = (result) => [
+    'CALCULATE SCHEDULE',
+    'LOAN DETAILS',
+    `Principal: $${formatMoney(result.principal)}`,
+    `Interest rate: ${result.ratePercent}%`,
+    `Principal installment rate: ${result.principalRatePercent}%`,
+    `Duration: ${result.monthsCount} months`,
+    `Monthly interest: $${formatMoney(result.monthlyInterestUSD)}`,
+    `Monthly payment: $${formatMoney(result.paymentPerMonth)}`,
+    '',
+    'REPAYMENT SCHEDULE',
+    ...result.schedule.flatMap((row) => [
+        `${String(row.monthIndex).padStart(2, '0')}. ${row.dueDate}`,
+        `Principal: $${formatMoney(row.principalDue)} | Interest: $${formatMoney(row.interestDue)}`,
+        `Total: $${formatMoney(row.totalDueMonth)} | Balance: $${formatMoney(row.remainingPrincipal)}`,
+    ]),
+    `Total interest: $${formatMoney(result.totalInterest)}`,
+    `Total repayment: $${formatMoney(result.totalRepayment)}`,
+].join('\n');
 
 const createScheduleResult = ({ principalInput, rateInput, principalRateInput, durationInput, durationUnit, startDate }) => {
     const principal = parseScheduleAmount(principalInput);
@@ -113,15 +131,16 @@ const createScheduleResult = ({ principalInput, rateInput, principalRateInput, d
 
 export default function CalculateSchedule() {
     const canPerform = usePageActionPermissions('/calculate/schedule');
-    const [principalInput, setPrincipalInput] = useState('1000');
+    const [principalInput, setPrincipalInput] = useState('');
     const [rateInput, setRateInput] = useState('1.5%');
-    const [principalRateInput, setPrincipalRateInput] = useState('25%');
-    const [durationInput, setDurationInput] = useState('4');
+    const [principalRateInput, setPrincipalRateInput] = useState('10%');
+    const [durationInput, setDurationInput] = useState('');
     const [durationUnit, setDurationUnit] = useState('months');
     const [startDate, setStartDate] = useState(() => formatDateToYMD(new Date()));
     const [calculationResult, setCalculationResult] = useState(null);
     const [copiedText, setCopiedText] = useState(false);
     const [error, setError] = useState('');
+    const resultsRef = useRef(null);
 
     const handleCalculate = (event) => {
         event?.preventDefault();
@@ -168,32 +187,9 @@ export default function CalculateSchedule() {
 
     const handleCopySummary = async () => {
         if (!calculationResult) return;
-        const text = [
-            '📋 CALCULATE SCHEDULE',
-            '━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-            '💼 LOAN DETAILS',
-            `💰 Principal: $${formatMoney(calculationResult.principal)}`,
-            `📊 Interest rate: ${calculationResult.ratePercent}%`,
-            `📉 Principal installment rate: ${calculationResult.principalRatePercent}%`,
-            `🗓️ Duration: ${calculationResult.monthsCount} months`,
-            `💸 Monthly interest: $${formatMoney(calculationResult.monthlyInterestUSD)}`,
-            `💳 Monthly payment: $${formatMoney(calculationResult.paymentPerMonth)}`,
-            '',
-            '📅 REPAYMENT SCHEDULE',
-            '────────────────────────────',
-            ...calculationResult.schedule.flatMap((row) => [
-                `${String(row.monthIndex).padStart(2, '0')}. ${row.dueDate}`,
-                `   Principal: $${formatMoney(row.principalDue)}  |  Interest: $${formatMoney(row.interestDue)}`,
-                `   Total: $${formatMoney(row.totalDueMonth)}  |  Balance: $${formatMoney(row.remainingPrincipal)}`,
-            ]),
-            '────────────────────────────',
-            `🧾 Total interest: $${formatMoney(calculationResult.totalInterest)}`,
-            `✅ Total repayment: $${formatMoney(calculationResult.totalRepayment)}`,
-        ].join('\n');
-
         try {
             if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is not available');
-            await navigator.clipboard.writeText(text);
+            await navigator.clipboard.writeText(createSummaryText(calculationResult));
             setCopiedText(true);
             window.setTimeout(() => setCopiedText(false), 2500);
         } catch (copyError) {
@@ -201,47 +197,72 @@ export default function CalculateSchedule() {
         }
     };
 
+    const handleShareSummary = async () => {
+        if (!calculationResult) return;
+        if (!navigator.share) {
+            setError('Sharing is not available in this browser.');
+            return;
+        }
+        try {
+            await navigator.share({
+                title: 'Calculate Schedule',
+                text: createSummaryText(calculationResult),
+            });
+        } catch (shareError) {
+            if (shareError.name !== 'AbortError') {
+                setError(shareError.message || 'Could not share the calculation summary');
+            }
+        }
+    };
+
+    const handleCaptureSchedule = async () => {
+        if (!resultsRef.current) {
+            setError('The calculation results are not ready to capture.');
+            return;
+        }
+        setError('');
+        try {
+            if (document.fonts?.ready) await document.fonts.ready;
+            const image = await toPng(resultsRef.current, {
+                backgroundColor: '#f8fafc',
+                cacheBust: true,
+                pixelRatio: 2,
+            });
+            const link = document.createElement('a');
+            link.href = image;
+            link.download = `payment-schedule-${new Date().toISOString().slice(0, 10)}.png`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        } catch (captureError) {
+            setError(captureError.message || 'Could not capture the calculation schedule');
+        }
+    };
+
     return (
-        <main className="calculate-schedule-root flex-1 min-w-0 overflow-auto p-4 sm:p-6 h-[90dvh]">
-            <div data-allow-scroll="true" className="mx-auto max-w-7xl space-y-6 p-2">
-                <header className="flex flex-col justify-between gap-4 rounded-[5px] border border-[var(--app-border,rgba(226,232,240,0.8))] bg-[var(--app-card,rgba(255,255,255,0.7))] p-5 shadow-xs backdrop-blur-md sm:flex-row sm:items-center">
-                    <h1 className="flex items-center gap-2 text-xl font-black text-slate-900 sm:text-2xl">
-                        Calculate Schedule
+        <main className="calculate-schedule-root min-w-0 flex-1 overflow-auto bg-slate-50 p-3 sm:p-5">
+            <div data-allow-scroll="true" className="mx-auto max-w-[650px] space-y-4">
+                <header className="rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 px-5 py-4 text-white shadow-lg shadow-emerald-700/15">
+                    <h1 className="flex items-center gap-2 text-lg font-extrabold sm:text-xl">
+                        <FaCalculator aria-hidden="true" />
+                        MDM Calculate
                     </h1>
-                    {calculationResult && (
-                        <div className="flex flex-wrap items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={handleCopySummary}
-                                className={`flex cursor-pointer items-center gap-1.5 rounded-[5px] px-3.5 py-2 text-xs font-bold shadow-xs transition-all ${
-                                    copiedText
-                                        ? 'border border-emerald-600 bg-emerald-600 text-white shadow-emerald-500/20'
-                                        : 'border border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/60'
-                                }`}
-                            >
-                                <span className={`grid h-7 w-7 place-items-center rounded-[5px] ${
-                                    copiedText ? 'bg-white/15 text-white' : 'bg-emerald-50 text-emerald-700'
-                                }`}>
-                                    {copiedText ? <MdCheckCircle className="text-lg" /> : <MdContentCopy className="text-lg" />}
-                                </span>
-                                <span className={`h-4 w-px ${copiedText ? 'bg-white/40' : 'bg-slate-200'}`} aria-hidden="true" />
-                                <span>{copiedText ? 'Copied successfully!' : 'Copy Info'}</span>
-                            </button>
-                        </div>
-                    )}
+                    <p className="mt-1 text-xs font-medium text-emerald-50 sm:text-sm">
+                        គណនាការប្រាក់ និងកាលវិភាគបង់ប្រាក់
+                    </p>
                 </header>
 
-                <section className="rounded-[5px] border border-[var(--app-border,rgba(226,232,240,0.8))] bg-[var(--app-card,rgba(255,255,255,0.75))] p-5 shadow-sm backdrop-blur-md sm:p-4">
-                    <form onSubmit={handleCalculate} className="space-y-5">
+                <section className="rounded-[18px] border border-slate-200 bg-white p-[18px] shadow-sm">
+                    <form onSubmit={handleCalculate} className="space-y-4">
                         <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
                             <FaCalculator className="text-emerald-600" />
-                            <h2 className="text-base font-bold text-slate-800">Calculation Inputs</h2>
+                            <h2 className="text-sm font-extrabold text-slate-900">បញ្ចូលទិន្នន័យគណនា</h2>
                         </div>
 
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-4">
                             <div className="space-y-1.5">
                                 <label htmlFor="schedule-principal" className="block text-xs font-bold text-slate-700">
-                                    Principal Amount <span className="text-rose-500">*</span>
+                                    ប្រាក់ដើមកម្ចី <span className="text-rose-500">*</span>
                                 </label>
                                 <div className="relative">
                                     <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-sm font-bold text-slate-400">$</span>
@@ -252,9 +273,9 @@ export default function CalculateSchedule() {
                                         min="0"
                                         value={principalInput}
                                         onChange={(event) => setPrincipalInput(event.target.value)}
-                                        placeholder="e.g. 1000"
+                                        placeholder="ឧ. 1000"
                                         required
-                                        className="w-full rounded-[5px] border border-slate-300 bg-white py-2.5 pl-8 pr-3.5 text-sm font-bold text-slate-800 shadow-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                        className="h-[46px] w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-8 pr-3.5 text-sm font-bold text-slate-800 shadow-sm outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
                                     />
                                 </div>
                                 <div className="flex flex-wrap gap-1 pt-1">
@@ -263,7 +284,7 @@ export default function CalculateSchedule() {
                                             key={amount}
                                             type="button"
                                             onClick={() => setPrincipalInput(String(amount))}
-                                            className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                                            className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
                                                 principalInput === String(amount)
                                                     ? 'border-emerald-600 bg-emerald-600 text-white'
                                                     : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
@@ -277,7 +298,7 @@ export default function CalculateSchedule() {
 
                             <div className="space-y-1.5">
                                 <label htmlFor="schedule-interest-rate" className="block text-xs font-bold text-slate-700">
-                                    Interest Rate <span className="text-rose-500">*</span>
+                                    អត្រាការប្រាក់ <span className="text-rose-500">*</span>
                                 </label>
                                 <div className="relative">
                                     <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-sm font-bold text-slate-400">%</span>
@@ -287,9 +308,9 @@ export default function CalculateSchedule() {
                                         list="schedule-interest-rate-options"
                                         value={rateInput}
                                         onChange={(event) => setRateInput(event.target.value)}
-                                        placeholder="e.g. 1.5%"
+                                        placeholder="ឧ. 1.5%"
                                         required
-                                        className="w-full rounded-[5px] border border-slate-300 bg-white py-2.5 pl-8 pr-3.5 text-sm font-bold text-slate-800 shadow-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                        className="h-[46px] w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-8 pr-3.5 text-sm font-bold text-slate-800 shadow-sm outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
                                     />
                                     <datalist id="schedule-interest-rate-options">
                                         {RATE_PRESETS.map((rate) => <option key={rate} value={rate} />)}
@@ -301,7 +322,7 @@ export default function CalculateSchedule() {
                                             key={rate}
                                             type="button"
                                             onClick={() => setRateInput(rate)}
-                                            className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                                            className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
                                                 rateInput === rate
                                                     ? 'border-emerald-600 bg-emerald-600 text-white'
                                                     : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
@@ -315,7 +336,7 @@ export default function CalculateSchedule() {
 
                             <div className="space-y-1.5">
                                 <label htmlFor="schedule-principal-rate" className="block text-xs font-bold text-slate-700">
-                                    Principal Installment Rate <span className="text-rose-500">*</span>
+                                    អត្រាបង់ប្រាក់ដើម <span className="text-rose-500">*</span>
                                 </label>
                                 <div className="relative">
                                     <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-sm font-bold text-slate-400">%</span>
@@ -325,9 +346,9 @@ export default function CalculateSchedule() {
                                         list="schedule-principal-rate-options"
                                         value={principalRateInput}
                                         onChange={(event) => setPrincipalRateInput(event.target.value)}
-                                        placeholder="e.g. 25%"
+                                        placeholder="ឧ. 25%"
                                         required
-                                        className="w-full rounded-[5px] border border-slate-300 bg-white py-2.5 pl-8 pr-3.5 text-sm font-bold text-slate-800 shadow-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                        className="h-[46px] w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-8 pr-3.5 text-sm font-bold text-slate-800 shadow-sm outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
                                     />
                                     <datalist id="schedule-principal-rate-options">
                                         {PRINCIPAL_RATE_PRESETS.map((rate) => <option key={rate} value={rate} />)}
@@ -339,7 +360,7 @@ export default function CalculateSchedule() {
                                             key={rate}
                                             type="button"
                                             onClick={() => setPrincipalRateInput(rate)}
-                                            className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                                            className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
                                                 principalRateInput === rate
                                                     ? 'border-emerald-600 bg-emerald-600 text-white'
                                                     : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
@@ -354,7 +375,7 @@ export default function CalculateSchedule() {
                             <div className="space-y-1.5">
                                 <div className="flex items-center justify-between">
                                     <label htmlFor="schedule-duration" className="block text-xs font-bold text-slate-700">
-                                        Duration <span className="text-rose-500">*</span>
+                                        រយៈពេលកម្ចី <span className="text-rose-500">*</span>
                                     </label>
                                     <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-0.5">
                                         {['months', 'days'].map((unit) => (
@@ -368,7 +389,7 @@ export default function CalculateSchedule() {
                                                         : 'text-slate-500 hover:text-slate-800'
                                                 }`}
                                             >
-                                                {unit === 'months' ? 'Months' : 'Days'}
+                                                {unit === 'months' ? 'ខែ' : 'ថ្ងៃ'}
                                             </button>
                                         ))}
                                     </div>
@@ -382,9 +403,9 @@ export default function CalculateSchedule() {
                                         step="1"
                                         value={durationInput}
                                         onChange={(event) => setDurationInput(event.target.value)}
-                                        placeholder={durationUnit === 'months' ? 'e.g. 4' : 'e.g. 120'}
+                                        placeholder={durationUnit === 'months' ? 'ឧ. 4' : 'ឧ. 120'}
                                         required
-                                        className="w-full rounded-[5px] border border-slate-300 bg-white py-2.5 pl-8 pr-3.5 text-sm font-bold text-slate-800 shadow-xs focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                        className="h-[46px] w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-8 pr-3.5 text-sm font-bold text-slate-800 shadow-sm outline-none transition focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/15"
                                     />
                                 </div>
                                 <div className="flex flex-wrap gap-1 pt-1">
@@ -393,48 +414,48 @@ export default function CalculateSchedule() {
                                             key={months}
                                             type="button"
                                             onClick={() => setDurationInput(String(months))}
-                                            className={`cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                                            className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
                                                 durationInput === String(months)
                                                     ? 'border-emerald-600 bg-emerald-600 text-white'
                                                     : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
                                             }`}
                                         >
-                                            {months} {months === 1 ? 'month' : 'months'}
+                                            {months} ខែ
                                         </button>
                                     ))}
                                 </div>
                             </div>
 
                             <div className="space-y-1.5">
-                                <label className="block text-xs font-bold text-slate-700">Start Date</label>
+                                <label className="block text-xs font-bold text-slate-700">កាលបរិច្ឆេទចាប់ផ្ដើម</label>
                                 <CustomDatePicker
                                     value={startDate}
                                     onChange={setStartDate}
                                     valueFormat="iso"
                                     placeholder="DD-MM-YYYY"
-                                    ariaLabel="Start Date"
+                                    ariaLabel="កាលបរិច្ឆេទចាប់ផ្ដើម"
                                 />
                                 <p className="text-[11px] font-medium text-slate-400">
-                                    Calculate each monthly payment due date. Day durations are converted to 30-day periods.
+                                    កាលបរិច្ឆេទបង់ប្រាក់តាមខែ។ រយៈពេលជាថ្ងៃត្រូវបានបម្លែងជា 30 ថ្ងៃក្នុងមួយខែ។
                                 </p>
                             </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-3 pt-2">
+                        <div className={`grid gap-2.5 pt-1 ${canPerform('calculate') ? 'grid-cols-[2fr_1fr]' : 'grid-cols-1'}`}>
                             {canPerform('calculate') && <button
                                 type="submit"
-                                className="flex cursor-pointer items-center gap-2 rounded-[5px] bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-2.5 text-sm font-black text-white shadow-md shadow-emerald-600/25 transition-all hover:from-emerald-700 hover:to-teal-700 active:scale-95"
+                                className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-[14px] bg-gradient-to-br from-emerald-600 to-emerald-500 text-sm font-extrabold text-white shadow-lg shadow-emerald-600/25 transition active:scale-[0.97]"
                             >
                                 <MdCalculate className="text-lg" />
-                                Calculate
+                                គណនា
                             </button>}
                             <button
                                 type="button"
                                 onClick={handleReset}
-                                className="flex cursor-pointer items-center gap-1.5 rounded-[5px] bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-200"
+                                className="flex h-12 cursor-pointer items-center justify-center gap-1.5 rounded-[14px] border border-slate-200 bg-slate-100 text-xs font-bold text-slate-600 transition active:scale-[0.97]"
                             >
                                 <FaUndo className="text-xs text-slate-500" />
-                                Reset
+                                កំណត់ថ្មី
                             </button>
                         </div>
                         {error && <p role="alert" className="text-sm font-medium text-rose-600">{error}</p>}
@@ -442,119 +463,121 @@ export default function CalculateSchedule() {
                 </section>
 
                 {calculationResult && (
-                    <section className="space-y-6">
-                        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-                            <div className="flex flex-col justify-between rounded-[5px] border border-[var(--app-border,rgba(226,232,240,0.8))] bg-[var(--app-card,rgba(255,255,255,0.8))] p-3 shadow-xs backdrop-blur-md">
-                                <div className="mb-1 flex items-center justify-between text-xs font-bold text-slate-500">
-                                    <span>Principal Amount</span><FaDollarSign className="text-emerald-500" />
-                                </div>
-                                <strong className="text-xl font-black text-slate-900">${formatMoney(calculationResult.principal)}</strong>
-                                <span className="mt-0.5 text-[10px] font-semibold text-slate-400">Loan principal</span>
+                    <>
+                        <section ref={resultsRef} className="space-y-3">
+                            <div className="grid grid-cols-2 gap-2.5">
+                                <article className="flex flex-col justify-between gap-1 rounded-[14px] border border-slate-200 bg-white p-3 shadow-sm">
+                                    <span className="text-[11px] font-bold text-slate-500">ប្រាក់ដើមកម្ចី</span>
+                                    <strong className="text-base font-black text-slate-900">${formatMoney(calculationResult.principal)}</strong>
+                                    <span className="text-[10px] text-slate-400">Principal amount</span>
+                                </article>
+                                <article className="flex flex-col justify-between gap-1 rounded-[14px] border border-slate-200 bg-white p-3 shadow-sm">
+                                    <span className="text-[11px] font-bold text-slate-500">អត្រាការប្រាក់</span>
+                                    <strong className="text-base font-black text-indigo-600">{calculationResult.ratePercent}%</strong>
+                                    <span className="text-[10px] text-slate-400">Rate per month</span>
+                                </article>
+                                <article className="flex flex-col justify-between gap-1 rounded-[14px] border border-slate-200 bg-white p-3 shadow-sm">
+                                    <span className="text-[11px] font-bold text-slate-500">ការប្រាក់ថេរក្នុង ១ ខែ</span>
+                                    <strong className="text-base font-black text-amber-600">${formatMoney(calculationResult.monthlyInterestUSD)}</strong>
+                                    <span className="text-[10px] text-slate-400">
+                                        ${formatMoney(calculationResult.principal)} × ({calculationResult.ratePercent}% + {calculationResult.principalRatePercent}%)
+                                    </span>
+                                </article>
+                                <article className="flex flex-col justify-between gap-1 rounded-[14px] border border-emerald-200 bg-emerald-50 p-3 shadow-sm">
+                                    <span className="text-[11px] font-bold text-emerald-800">ត្រូវបង់ថេរក្នុង ១ ខែ</span>
+                                    <strong className="text-base font-black text-emerald-700">${formatMoney(calculationResult.paymentPerMonth)}</strong>
+                                    <span className="text-[10px] text-emerald-700/80">Principal + Interest</span>
+                                </article>
+                                <article className="flex flex-col justify-between gap-1 rounded-[14px] border border-slate-200 bg-white p-3 shadow-sm">
+                                    <span className="text-[11px] font-bold text-slate-500">សរុបការប្រាក់ទាំងអស់</span>
+                                    <strong className="text-base font-black text-rose-600">${formatMoney(calculationResult.totalInterest)}</strong>
+                                    <span className="text-[10px] text-slate-400">Total interest</span>
+                                </article>
+                                <article className="flex flex-col justify-between gap-1 rounded-[14px] border border-indigo-200 bg-indigo-50 p-3 shadow-sm">
+                                    <span className="text-[11px] font-bold text-indigo-900">សរុបត្រូវបង់មកវិញ</span>
+                                    <strong className="text-base font-black text-indigo-700">${formatMoney(calculationResult.totalRepayment)}</strong>
+                                    <span className="text-[10px] text-indigo-700/80">Total repayment</span>
+                                </article>
                             </div>
-                            <div className="flex flex-col justify-between rounded-[5px] border border-[var(--app-border,rgba(226,232,240,0.8))] bg-[var(--app-card,rgba(255,255,255,0.8))] p-3 shadow-xs backdrop-blur-md">
-                                <div className="mb-1 flex items-center justify-between text-xs font-bold text-slate-500">
-                                    <span>Interest Rate</span><FaPercentage className="text-indigo-500" />
-                                </div>
-                                <strong className="text-xl font-black text-indigo-600">{calculationResult.ratePercent}%</strong>
-                                <span className="mt-0.5 text-[10px] font-semibold text-slate-400">Rate per month</span>
-                            </div>
-                            <div className="flex flex-col justify-between rounded-[5px] border border-[var(--app-border,rgba(226,232,240,0.8))] bg-[var(--app-card,rgba(255,255,255,0.8))] p-3 shadow-xs backdrop-blur-md">
-                                <div className="mb-1 flex items-center justify-between text-xs font-bold text-slate-500">
-                                    <span>Monthly Interest</span><FaMoneyBillWave className="text-amber-500" />
-                                </div>
-                                <strong className="text-xl font-black text-amber-600">${formatMoney(calculationResult.monthlyInterestUSD)}</strong>
-                                <span className="mt-0.5 text-[10px] font-semibold text-slate-400">
-                                    ${formatMoney(calculationResult.principal)} × ({calculationResult.ratePercent}% + {calculationResult.principalRatePercent}%)
-                                </span>
-                            </div>
-                            <div className="flex flex-col justify-between rounded-[5px] border border-emerald-300 bg-emerald-50/40 p-3 shadow-xs backdrop-blur-md">
-                                <div className="mb-1 flex items-center justify-between text-xs font-bold text-emerald-800">
-                                    <span>Monthly Payment</span><MdOutlinePayments className="text-lg text-emerald-600" />
-                                </div>
-                                <strong className="text-xl font-black text-emerald-700">${formatMoney(calculationResult.paymentPerMonth)}</strong>
-                                <span className="mt-0.5 text-[10px] font-semibold text-emerald-600/80">
-                                    Principal (${formatMoney(calculationResult.principalPerMonth)}) + Interest (${formatMoney(calculationResult.monthlyInterestUSD)})
-                                </span>
-                            </div>
-                            <div className="flex flex-col justify-between rounded-[5px] border border-[var(--app-border,rgba(226,232,240,0.8))] bg-[var(--app-card,rgba(255,255,255,0.8))] p-3 shadow-xs backdrop-blur-md">
-                                <div className="mb-1 flex items-center justify-between text-xs font-bold text-slate-500">
-                                    <span>Total Interest</span><FaChartPie className="text-rose-500" />
-                                </div>
-                                <strong className="text-xl font-black text-rose-600">${formatMoney(calculationResult.totalInterest)}</strong>
-                                <span className="mt-0.5 text-[10px] font-semibold text-slate-400">
-                                    Total interest ({calculationResult.monthsCount} months)
-                                </span>
-                            </div>
-                            <div className="flex flex-col justify-between rounded-[5px] border border-indigo-300 bg-indigo-50/40 p-3 shadow-xs backdrop-blur-md">
-                                <div className="mb-1 flex items-center justify-between text-xs font-bold text-indigo-900">
-                                    <span>Total Repayment</span><FaDollarSign className="text-indigo-600" />
-                                </div>
-                                <strong className="text-xl font-black text-indigo-700">${formatMoney(calculationResult.totalRepayment)}</strong>
-                                <span className="mt-0.5 text-[10px] font-semibold text-indigo-600/80">Total repayment return</span>
-                            </div>
-                        </div>
 
-                        <div className="overflow-hidden rounded-[5px] border border-[var(--app-border,rgba(226,232,240,0.8))] bg-[var(--app-card,rgba(255,255,255,0.8))] shadow-sm backdrop-blur-md">
-                            <div className="flex flex-col justify-between gap-2 border-b border-slate-200 p-3 sm:flex-row sm:items-center">
-                                <div className="flex items-center gap-2.5">
-                                    <MdOutlineSchedule className="text-xl text-emerald-600" />
-                                    <div>
-                                        <h3 className="text-base font-black text-slate-900">Repayment Schedule</h3>
-                                        <p className="text-xs font-medium text-slate-500">
-                                            Monthly installment schedule with {calculationResult.monthsCount} periods
-                                        </p>
+                            <div className="overflow-hidden rounded-[18px] border border-slate-200 bg-white shadow-sm">
+                                <header className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+                                    <div className="flex items-center gap-2">
+                                        <MdOutlineSchedule className="text-xl text-emerald-600" />
+                                        <div>
+                                            <h3 className="text-sm font-extrabold text-slate-900">កាលវិភាគបង់ប្រាក់</h3>
+                                            <p className="text-[10px] font-medium text-slate-500">ចំនួន {calculationResult.monthsCount} ខែ</p>
+                                        </div>
                                     </div>
-                                </div>
-                                <span className="w-fit rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
-                                    Duration: {calculationResult.monthsCount} {calculationResult.monthsCount === 1 ? 'month' : 'months'}
-                                </span>
-                            </div>
+                                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
+                                        {calculationResult.monthsCount} ខែ
+                                    </span>
+                                </header>
 
-                            <div className="overflow-x-auto">
-                                <table className="w-full border-collapse text-left text-xs sm:text-sm">
-                                    <thead>
-                                        <tr className="border-b border-slate-200 bg-slate-100/80 text-[11px] font-black uppercase tracking-wider text-slate-700">
-                                            <th className="w-16 px-4 py-3.5 text-center">No</th>
-                                            <th className="px-4 py-3.5">Period / Month</th>
-                                            <th className="px-4 py-3.5 text-center">Due Date</th>
-                                            <th className="px-4 py-3.5 text-right">Principal Due</th>
-                                            <th className="px-4 py-3.5 text-right">Interest Due</th>
-                                            <th className="px-4 py-3.5 text-right font-black text-emerald-800">Total Due Per Month</th>
-                                            <th className="px-4 py-3.5 text-right text-slate-600">Remaining Principal</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-200/70 font-medium text-slate-800">
-                                        {calculationResult.schedule.map((row) => (
-                                            <tr key={row.monthIndex} className="transition-colors hover:bg-emerald-50/30">
-                                                <td className="px-4 py-2 text-center font-bold text-slate-500">{row.monthIndex}</td>
-                                                <td className="px-4 py-2 font-bold text-slate-900">
-                                                    <span className="rounded-lg border border-emerald-300 bg-emerald-100/80 px-2.5 py-1 text-xs font-bold text-emerald-800">
-                                                        {row.label}
-                                                    </span>
-                                                </td>
-                                                <td className="px-4 py-2 text-center font-mono font-bold text-slate-700">{row.dueDate}</td>
-                                                <td className="px-4 py-2 text-right font-mono font-bold text-slate-800">${formatMoney(row.principalDue)}</td>
-                                                <td className="px-4 py-2 text-right font-mono font-bold text-amber-600">${formatMoney(row.interestDue)}</td>
-                                                <td className="bg-emerald-50/20 px-4 py-2 text-right font-mono font-black text-emerald-700">${formatMoney(row.totalDueMonth)}</td>
-                                                <td className="px-4 py-2 text-right font-mono text-slate-500">${formatMoney(row.remainingPrincipal)}</td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                    <tfoot>
-                                        <tr className="border-t-2 border-slate-300 bg-slate-100 font-black text-slate-900">
-                                            <td colSpan={3} className="px-4 py-3.5 text-center text-xs font-bold uppercase tracking-wider text-slate-700">
-                                                Grand Total ({calculationResult.monthsCount} months)
-                                            </td>
-                                            <td className="px-4 py-3.5 text-right font-mono text-sm">${formatMoney(calculationResult.principal)}</td>
-                                            <td className="px-4 py-3.5 text-right font-mono text-sm text-rose-600">${formatMoney(calculationResult.totalInterest)}</td>
-                                            <td className="bg-emerald-100/50 px-4 py-3.5 text-right font-mono text-base text-emerald-800">${formatMoney(calculationResult.totalRepayment)}</td>
-                                            <td className="px-4 py-3.5 text-right font-mono text-xs text-slate-500">$0.00</td>
-                                        </tr>
-                                    </tfoot>
-                                </table>
+                                <div className="flex flex-col gap-2 p-3">
+                                    {calculationResult.schedule.map((row) => (
+                                        <article key={row.monthIndex} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="rounded-md bg-emerald-50 px-2 py-1 text-[11px] font-extrabold text-emerald-700">
+                                                    ខែទី {row.monthIndex}
+                                                </span>
+                                                <span className="text-[10px] font-bold text-slate-500">ថ្ងៃត្រូវបង់៖ {row.dueDate}</span>
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg bg-slate-50 p-2.5">
+                                                <div className="flex flex-col">
+                                                    <span className="text-[9px] text-slate-500">ដើមត្រូវបង់</span>
+                                                    <strong className="text-xs font-bold text-slate-800">${formatMoney(row.principalDue)}</strong>
+                                                </div>
+                                                <div className="flex flex-col">
+                                                    <span className="text-[9px] text-slate-500">ប្រាក់ដើមនៅសល់</span>
+                                                    <strong className="text-xs font-bold text-slate-800">${formatMoney(row.remainingPrincipal)}</strong>
+                                                </div>
+                                                <div className="flex flex-col">
+                                                    <span className="text-[9px] text-slate-500">ការប្រាក់</span>
+                                                    <strong className="text-xs font-bold text-amber-600">${formatMoney(row.interestDue)}</strong>
+                                                </div>
+                                                <div className="flex flex-col">
+                                                    <span className="text-[9px] text-slate-500">សរុបបង់ខែនេះ</span>
+                                                    <strong className="text-xs font-extrabold text-emerald-700">${formatMoney(row.totalDueMonth)}</strong>
+                                                </div>
+                                            </div>
+                                        </article>
+                                    ))}
+                                </div>
                             </div>
-                        </div>
-                    </section>
+                        </section>
+
+                        <section aria-label="Schedule actions" className="grid grid-cols-3 gap-2">
+                            <button
+                                type="button"
+                                onClick={handleCopySummary}
+                                className={`flex h-11 items-center justify-center gap-1.5 rounded-xl border text-[11px] font-extrabold shadow-sm transition active:scale-[0.97] ${
+                                    copiedText
+                                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                                        : 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700'
+                                }`}
+                            >
+                                {copiedText ? <MdCheckCircle aria-hidden="true" /> : <FaCopy aria-hidden="true" />}
+                                {copiedText ? 'បានចម្លង' : 'ចម្លងព័ត៌មាន'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleShareSummary}
+                                className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-extrabold text-slate-700 shadow-sm transition hover:bg-slate-50 active:scale-[0.97]"
+                            >
+                                <FaShareAlt aria-hidden="true" />
+                                ចែករំលែក
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleCaptureSchedule}
+                                className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-extrabold text-slate-700 shadow-sm transition hover:bg-slate-50 active:scale-[0.97]"
+                            >
+                                <FaCamera aria-hidden="true" />
+                                ថតកាលវិភាគ
+                            </button>
+                        </section>
+                    </>
                 )}
             </div>
         </main>

@@ -69,6 +69,11 @@ test('allows pages with a matching read permission and unrestricted accounts', (
     },
     {
       isSuperAdmin: false,
+      account: { permissions: { '/settings/check_color/list': { read: true } } },
+      get: () => '/settings/check_color/list',
+    },
+    {
+      isSuperAdmin: false,
       account: { permissions: { '/calculate/schedule': { read: true } } },
       get: () => '/calculate/schedule',
     },

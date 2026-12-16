@@ -106,13 +106,14 @@ export function loadCambodiaGeographyIndex() {
 
 export function filterCambodiaVillages(
     rows,
-    { provinceCode = '', districtCode = '', communeCode = '', query = '' } = {},
+    { provinceCode = '', districtCode = '', communeCode = '', villageCode = '', query = '' } = {},
 ) {
     const normalizedQuery = String(query).trim().toLocaleLowerCase();
     return (Array.isArray(rows) ? rows : []).filter((row) => {
         if (provinceCode && row.province.code !== provinceCode) return false;
         if (districtCode && row.district.code !== districtCode) return false;
         if (communeCode && row.commune.code !== communeCode) return false;
+        if (villageCode && row.village.code !== villageCode) return false;
         if (!normalizedQuery) return true;
 
         return [row.province, row.district, row.commune, row.village].some((location) => (
@@ -149,7 +150,7 @@ export function summarizeCambodiaProvinces(rows) {
 
 export function filterCambodiaLocationTree(
     locations,
-    { provinceCode = '', districtCode = '', communeCode = '', query = '' } = {},
+    { provinceCode = '', districtCode = '', communeCode = '', villageCode = '', query = '' } = {},
 ) {
     const normalizedQuery = String(query).trim().toLocaleLowerCase();
     const matchesQuery = (location) => (
@@ -162,6 +163,7 @@ export function filterCambodiaLocationTree(
         if (provinceCode && location.level === 'province' && location.code !== provinceCode) return [];
         if (districtCode && location.level === 'district' && location.code !== districtCode) return [];
         if (communeCode && location.level === 'commune' && location.code !== communeCode) return [];
+        if (villageCode && location.level === 'village' && location.code !== villageCode) return [];
 
         const matches = matchedByAncestor || matchesQuery(location);
         const children = filterLocations(location.children, matches);
