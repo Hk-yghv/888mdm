@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FaDollarSign } from 'react-icons/fa';
-import { MdClose } from 'react-icons/md';
+import { MdAdd, MdClose } from 'react-icons/md';
 import { getNextOrReceiptNumber } from '../../../../services/contracts';
 import { listProductSettings } from '../../../../services/productSettings';
 import formatContractNumber from '../../../contract/utils/formatContractNumber';
@@ -11,7 +11,7 @@ import CustomTimePicker from '../../../contract/approve/components/CustomTimePic
 import CustomSelect from '../../../contract/applicent/components/create_contract/CustomSelect';
 import NameSelect from '../../../settings/Name/components/NameSelect';
 import ReceiptLink from '../../Recipt/components/ReceiptLink';
-import { getAutoWaive, getDateDayNumber } from '../repaymentScheduleUtils';
+import { getAutoWaive, getDateDayNumber, getOtherChargesTotal } from '../repaymentScheduleUtils';
 
 const DEFAULT_ACCOUNTS = {
     'ABA Bank': '001 234 567 (MDM HQ)',
@@ -81,6 +81,7 @@ export default function RepaymentSchedule({
     onSubmitPayment,
     onSubmitPayoff,
     onSubmitPenalty,
+    onSubmitMore,
     onWaivePenalty,
     onRequestRedeem,
     onRequestRenew,
@@ -106,6 +107,8 @@ export default function RepaymentSchedule({
     const [submittedBy, setSubmittedBy] = useState('');
     const [penaltyAmount, setPenaltyAmount] = useState('');
     const [penaltyReference, setPenaltyReference] = useState('');
+    const [moreAmount, setMoreAmount] = useState('');
+    const [moreReason, setMoreReason] = useState('');
     const [redeemedBy, setRedeemedBy] = useState('');
     const [redemptionType, setRedemptionType] = useState('Redeem');
     const [waiveDays, setWaiveDays] = useState('1');
@@ -116,6 +119,7 @@ export default function RepaymentSchedule({
     const [isClosing, setIsClosing] = useState(false);
     const [error, setError] = useState('');
     const [openActionMonth, setOpenActionMonth] = useState(null);
+    const [openMoreMonth, setOpenMoreMonth] = useState(null);
     const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
     const dropdownRef = useRef(null);
     const [isRedeemConfirmOpen, setIsRedeemConfirmOpen] = useState(false);
@@ -205,8 +209,9 @@ export default function RepaymentSchedule({
             isPaidOffRemainder,
             lateDays: isConfirmedPayoff ? lateDaysAtPayoff : item.lateDays,
             penalty: isConfirmedPayoff ? payoffPenalty : item.penalty,
+            otherDue: getOtherChargesTotal(item.row),
             totalDue: isConfirmedPayoff
-                ? Math.round((item.principal + item.interest + payoffPenalty + Number.EPSILON) * 100) / 100
+                ? Math.round((item.principal + item.interest + payoffPenalty + getOtherChargesTotal(item.row) + Number.EPSILON) * 100) / 100
                 : item.totalDue,
         };
     }), [installments, paidOffMonth]);
@@ -342,6 +347,35 @@ export default function RepaymentSchedule({
         setWaiveDays('1');
         setConfirming(false);
         setError('');
+    };
+
+    const openMoreForm = (item) => {
+        setActiveForm({ type: 'more', month: item.installment });
+        setMoreAmount('');
+        setMoreReason('');
+        setConfirming(false);
+        setError('');
+        setOpenMoreMonth(null);
+    };
+
+    const submitMoreCharge = async () => {
+        const amount = Number(moreAmount);
+        if (!selectedInstallment || !Number.isFinite(amount) || amount <= 0 || !moreReason.trim()) {
+            setError('សូមបញ្ចូលចំនួនទឹកប្រាក់ និងមូលហេតុ');
+            return;
+        }
+        setSaving(true);
+        setError('');
+        try {
+            await onSubmitMore(selectedInstallment.installment, {
+                amount,
+                reason: moreReason.trim(),
+            });
+        } catch (requestError) {
+            setError(requestError.message || 'Could not add the extra charge');
+        } finally {
+            setSaving(false);
+        }
     };
 
     const submitPayment = async () => {
@@ -519,6 +553,7 @@ export default function RepaymentSchedule({
                                     <th className="px-2 py-2 text-center">Days Late</th>
                                     <th className="px-2 py-2 text-right">Late Penalty</th>
                                     <th className="px-2 py-2 text-right">Waive</th>
+                                    <th className="px-2 py-2 text-right">More</th>
                                     <th className="px-2 py-2 text-right">Total Due</th>
                                     <th className="px-2 py-2 text-right">Customer Paid</th>
                                     <th className="px-2 py-2">Payment Date</th>
@@ -552,6 +587,27 @@ export default function RepaymentSchedule({
                                                 {item.autoWaive?.days > 0
                                                     ? `${item.autoWaive.days} day${item.autoWaive.days === 1 ? '' : 's'} / ${formatMoney(item.autoWaive.amount)}`
                                                     : '—'}
+                                            </td>
+                                            <td className="relative px-2 py-2 text-right">
+                                                {item.otherDue > 0 ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setOpenMoreMonth((month) => month === item.installment ? null : item.installment)}
+                                                        aria-expanded={openMoreMonth === item.installment}
+                                                        className="text-blue-700 underline decoration-dotted underline-offset-2"
+                                                    >
+                                                        {formatMoney(item.otherDue)}
+                                                    </button>
+                                                ) : '—'}
+                                                {openMoreMonth === item.installment && (
+                                                    <div className="absolute right-0 top-full z-30 mt-1 max-w-xs min-w-48 whitespace-normal rounded border border-gray-200 bg-white p-2 text-left shadow-lg">
+                                                        {item.row.otherCharges.map((charge, index) => (
+                                                            <p key={`${charge.recordedAt || charge.reason}-${index}`} className="border-b border-gray-100 py-1 last:border-0">
+                                                                <strong>{formatMoney(charge.amount)}</strong> · {charge.reason}
+                                                            </p>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </td>
                                             <td className="px-2 py-2 text-right">{formatMoney(item.totalDue)}</td>
                                             <td className="px-2 py-2 text-right">{formatMoney(item.customerPaid)}</td>
@@ -589,6 +645,18 @@ export default function RepaymentSchedule({
                                                             <FaDollarSign />
                                                         </button>
                                                     )}
+                                                    {canPay && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openMoreForm(item)}
+                                                            title="Add extra amount"
+                                                            aria-label={`Add extra amount for installment ${item.installment}`}
+                                                            className="flex h-7 cursor-pointer items-center justify-center gap-1 rounded-full bg-blue-100 px-2 text-blue-700 hover:bg-blue-200"
+                                                        >
+                                                            <MdAdd />
+                                                            <span>More</span>
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </td>
                                         </tr>
@@ -608,14 +676,48 @@ export default function RepaymentSchedule({
                                             ? 'Pay off contract balance'
                                             : activeForm.type === 'penalty'
                                                 ? `Penalty for Non-Compliance · Month ${selectedInstallment.installment}`
-                                                : `Wave Penalty for Month ${selectedInstallment.installment}`}
+                                                : activeForm.type === 'more'
+                                                    ? `More for Month ${selectedInstallment.installment}`
+                                                    : `Wave Penalty for Month ${selectedInstallment.installment}`}
                                 </h3>
                                 <button type="button" onClick={() => { setActiveForm(null); setConfirming(false); setError(''); }} className="text-sm text-gray-500 hover:text-gray-800">
                                     Cancel
                                 </button>
                             </div>
 
-                            {activeForm.type === 'penalty' ? (
+                            {activeForm.type === 'more' ? (
+                                <div className="grid items-end gap-3 sm:grid-cols-3">
+                                    <label className="text-xs font-medium text-gray-700">
+                                        Amount
+                                        <input
+                                            type="number"
+                                            min="0.01"
+                                            step="0.01"
+                                            value={moreAmount}
+                                            onChange={(event) => setMoreAmount(event.target.value)}
+                                            disabled={saving}
+                                            className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm"
+                                        />
+                                    </label>
+                                    <label className="text-xs font-medium text-gray-700 sm:col-span-2">
+                                        Reason
+                                        <textarea
+                                            value={moreReason}
+                                            onChange={(event) => setMoreReason(event.target.value)}
+                                            disabled={saving}
+                                            rows={2}
+                                            maxLength={1000}
+                                            className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm"
+                                            placeholder="Enter the reason for this amount"
+                                        />
+                                    </label>
+                                    <div className="flex gap-2 sm:col-span-3">
+                                        <button type="button" disabled={saving} onClick={submitMoreCharge} className="rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
+                                            {saving ? 'Saving…' : 'Add More'}
+                                        </button>
+                                    </div>
+                                </div>
+                            ) : activeForm.type === 'penalty' ? (
                                 <div className="space-y-5">
                                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                                         <label className="text-xs font-medium text-gray-700">

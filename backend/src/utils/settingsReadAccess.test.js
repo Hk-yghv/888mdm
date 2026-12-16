@@ -32,3 +32,17 @@ test('requires Read on a tab when tab permissions are configured', () => {
   assert.doesNotThrow(() => requireSettingsRead(req, route, 'model'));
   assert.throws(() => requireSettingsRead(req, route, 'term'), { status: 403 });
 });
+
+test('requires Color tab Read when Color settings are requested', () => {
+  const req = {
+    account: {
+      permissions: {
+        [route]: { read: true },
+        [`${route}::tab:model`]: { read: true },
+        [`${route}::tab:color`]: { read: false },
+      },
+    },
+  };
+
+  assert.throws(() => requireSettingsRead(req, route, 'color'), { status: 403 });
+});

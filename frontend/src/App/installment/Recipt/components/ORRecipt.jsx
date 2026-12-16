@@ -107,7 +107,7 @@ const ORRecipt = ({ receipts, selectedContractId, selectedReceipt }) => {
                                     <td className='border p-2 w-70'>សរុប(Total)</td>
                                     <td className='p-2 text-red-500 font-bold'>{formatMoney(details.amounts.total)}</td>
                                     <td className='border p-2 font-bold' style={{ textDecoration: 'underline' }} colSpan={2}>
-                                        <i>មូលហេតុពិន័យ(Reason for penatly):</i>
+                                        <i>{details.amounts.other > 0 ? 'មូលហេតុផ្សេងៗ(Reason for Other):' : 'មូលហេតុពិន័យ(Reason for penalty):'}</i>
                                     </td>
                                 </tr>
                                 <tr className='border '>

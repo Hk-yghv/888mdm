@@ -10,8 +10,8 @@ import { SubpageAccessDenied, useSubpageTabs } from '../../../../utils/pageTabPe
 import useContractList from '../../../contract/hooks/useContractList';
 import formatContractNumber from '../../../contract/utils/formatContractNumber';
 import formatDateTime from '../../../contract/utils/formatDateTime';
-import { getDateDayNumber, getPaidLateDetails } from '../repaymentScheduleUtils';
-import { applyContractAction, listContracts, submitInstallmentPayment, submitInstallmentPayoff, submitInstallmentPenalty, waiveInstallmentPenalty } from '../../../../services/contracts';
+import { getDateDayNumber, getOtherChargesTotal, getPaidLateDetails } from '../repaymentScheduleUtils';
+import { addInstallmentMoreCharge, applyContractAction, listContracts, submitInstallmentPayment, submitInstallmentPayoff, submitInstallmentPenalty, waiveInstallmentPenalty } from '../../../../services/contracts';
 import RepaymentSchedule from '../components/RepaymentSchedule';
 
 const TABS = [
@@ -90,12 +90,14 @@ const getInstallmentRows = (contracts) => {
             const principal = Number(row.principal) || 0;
             const interest = Number(row.interest) || 0;
             const customerPaid = Number(row.customerPaid) || 0;
+            const otherPaid = Number(row.otherPaid) || 0;
+            const otherDue = getOtherChargesTotal(row);
             const configuredPenaltyAmount = Number(contract.dailyPenaltyAmount ?? 1);
             const dailyPenaltyAmount = Number.isFinite(configuredPenaltyAmount) && configuredPenaltyAmount >= 0
                 ? configuredPenaltyAmount
                 : 1;
             const baseAmount = principal + interest;
-            const outstandingBeforePenalty = Math.max(0, baseAmount - customerPaid);
+            const outstandingBeforePenalty = Math.max(0, baseAmount - Math.max(0, customerPaid - otherPaid));
             const dueDay = getDateDayNumber(row.dueDate);
             const daysFromDue = dueDay === null ? null : dueDay - today;
             const paidLateDetails = getPaidLateDetails(row, dailyPenaltyAmount);
@@ -109,7 +111,7 @@ const getInstallmentRows = (contracts) => {
             const penalty = outstandingBeforePenalty > 0
                 ? roundMoney(penaltyDays * dailyPenaltyAmount)
                 : paidLateDetails.penalty;
-            const totalDue = roundMoney(baseAmount + penalty);
+            const totalDue = roundMoney(baseAmount + penalty + otherDue);
             const remainingDue = Math.max(0, totalDue - customerPaid);
             const hasPendingPayment = (row.payments || []).some((payment) => payment.status === 'Pending Paid');
             const dueStatus = hasPendingPayment
@@ -135,6 +137,7 @@ const getInstallmentRows = (contracts) => {
                 principal,
                 interest,
                 customerPaid,
+                otherDue,
                 penalty,
                 totalDue,
                 remainingDue,
@@ -636,6 +639,11 @@ export default function Installment() {
                     }}
                     onSubmitPenalty={async (month, details) => {
                         await submitInstallmentPenalty(selectedAction.item.contract._id, month, details);
+                        await refresh();
+                        setSelectedAction(null);
+                    }}
+                    onSubmitMore={async (month, details) => {
+                        await addInstallmentMoreCharge(selectedAction.item.contract._id, month, details);
                         await refresh();
                         setSelectedAction(null);
                     }}

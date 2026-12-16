@@ -172,6 +172,8 @@ const PERMISSION_GROUPS = [
             Route.settings.lostMode,
             Route.settings.name,
             Route.settings.cambodiaGeographicalList,
+            Route.settings.address,
+            Route.settings.checkColor,
         ],
         defaultPaths: [
             Route.settings.brandSubbrand,
@@ -181,7 +183,8 @@ const PERMISSION_GROUPS = [
             Route.settings.printDocument,
             Route.settings.lostMode,
             Route.settings.name,
-            Route.settings.cambodiaGeographicalList,
+            Route.settings.address,
+            Route.settings.checkColor,
         ],
     },
 ];
@@ -226,7 +229,9 @@ const PERMISSION_ROUTE_LABELS = {
     [Route.settings.printDocument]: 'Print Document',
     [Route.settings.lostMode]: 'Code Alert / Send Settings',
     [Route.settings.name]: 'Name',
-    [Route.settings.cambodiaGeographicalList]: 'Cambodia Geographical List',
+    [Route.settings.cambodiaGeographicalList]: 'Find Address',
+    [Route.settings.address]: 'Address',
+    [Route.settings.checkColor]: 'Check Color',
     [Route.report.reportActivated]: 'Report Activated',
     [Route.report.reportCustomer]: 'Report Customer',
     [Route.report.reportCustomerComment]: 'Report Customer Comment',
@@ -251,7 +256,6 @@ const ROUTE_PAGES = flattenRoutes(Route).filter((route) => (
     ![
         Route.start,
         Route.profile,
-        Route.settings.address,
         Route.dataManagement.eventDetail,
     ].includes(route.path)
 ));

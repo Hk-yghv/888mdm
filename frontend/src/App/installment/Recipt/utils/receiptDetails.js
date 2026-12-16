@@ -24,11 +24,17 @@ function getPayoffAmounts(contract, payment) {
         const scheduledBase = principal + interest;
         const customerPaid = Number(row.customerPaid) || 0;
         const allocatedAmount = Number(allocation.amount) || 0;
+        const allocatedOther = Number(allocation.otherAmount) || 0;
+        const otherPaid = Number(row.otherPaid) || 0;
         const customerPaidBeforePayoff = payment.status === 'Paid' || payment.status === 'Paid off'
             ? Math.max(0, customerPaid - allocatedAmount)
             : customerPaid;
-        const outstandingBase = Math.max(0, scheduledBase - customerPaidBeforePayoff);
-        const allocatedBase = Math.min(outstandingBase, allocatedAmount);
+        const otherPaidBeforePayoff = payment.status === 'Paid' || payment.status === 'Paid off'
+            ? Math.max(0, otherPaid - allocatedOther)
+            : otherPaid;
+        const outstandingBase = Math.max(0, scheduledBase - Math.max(0, customerPaidBeforePayoff - otherPaidBeforePayoff));
+        const amountForSchedule = Math.max(0, allocatedAmount - allocatedOther);
+        const allocatedBase = Math.min(outstandingBase, amountForSchedule);
         const baseRatio = scheduledBase > 0 ? allocatedBase / scheduledBase : 0;
         const allocatedPrincipal = principal * baseRatio;
         const allocatedInterest = interest * baseRatio;
@@ -37,19 +43,22 @@ function getPayoffAmounts(contract, payment) {
         totals.interest += allocatedInterest;
         totals.principalByMonth.push(allocatedPrincipal);
         totals.interestByMonth.push(allocatedInterest);
-        totals.penalty += Math.max(0, allocatedAmount - allocatedBase);
+        totals.penalty += Math.max(0, amountForSchedule - allocatedBase);
+        totals.other += allocatedOther;
         return totals;
-    }, { principal: 0, interest: 0, penalty: 0, principalByMonth: [], interestByMonth: [] });
+    }, { principal: 0, interest: 0, penalty: 0, other: 0, principalByMonth: [], interestByMonth: [] });
 }
 
 function getAmountsFromPayoff(receipt, payoffAmounts) {
     const { row = {}, payment = {} } = receipt || {};
     const isPenalty = payment.kind === 'penalty';
-    const principal = isPenalty ? 0 : (payoffAmounts?.principal ?? (Number(row.principal) || 0));
-    const interest = isPenalty ? 0 : (payoffAmounts?.interest ?? (Number(row.interest) || 0));
-    const penalty = Number(payment.penaltyAmount)
+    const isOther = payment.kind === 'other';
+    const principal = isPenalty || isOther ? 0 : (payoffAmounts?.principal ?? (Number(row.principal) || 0));
+    const interest = isPenalty || isOther ? 0 : (payoffAmounts?.interest ?? (Number(row.interest) || 0));
+    const penalty = isOther ? 0 : Number(payment.penaltyAmount)
         || (isPenalty ? Number(payment.paymentAmount) || 0 : payoffAmounts?.penalty || 0);
-    const other = Number(payment.otherAmount ?? payment.other) || 0;
+    const other = Number(payment.otherAmount ?? payment.other ?? payoffAmounts?.other)
+        || (isOther ? Number(payment.paymentAmount) || 0 : 0);
     return { principal, interest, penalty, other, total: Number(payment.paymentAmount) || 0 };
 }
 
@@ -99,8 +108,10 @@ export function getReceiptDetails(receipt) {
             ? 'Non-Compliance'
             : amounts.penalty > 0 ? 'Late payment penalty' : '',
         isErasedPhone,
-        otherReason: comment && !isErasedPhone ? comment : '',
+        otherReason: (typeof payment.otherReason === 'string' && payment.otherReason.trim())
+            || (comment && !isErasedPhone ? comment : ''),
         isPaid: payment.status === 'Paid' && payment.kind !== 'payoff'
+            && payment.kind !== 'other'
             && payment.kind !== 'penalty' && !isNonCompliance,
         isPaidOff,
     };

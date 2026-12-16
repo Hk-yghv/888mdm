@@ -172,6 +172,7 @@ test('exposes only action permissions supported by each page and tab', () => {
     assert.deepEqual(getPagePermissionActions('/installment/installment/installment_list', 'all'), [
         'repayment', 'penalty', 'payment_schedule',
     ]);
+    assert.deepEqual(getPagePermissionActions('/installment/check/check_list', 'more'), ['approve', 'reject']);
     assert.deepEqual(getPagePermissionActions('/settings/account/list', 'accounts'), [
         'create', 'edit', 'delete', 'activate', 'block', 'history', 'permissions',
     ]);

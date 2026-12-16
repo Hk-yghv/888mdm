@@ -14,6 +14,9 @@ import {
   FaChevronDown,
   FaDownload,
   FaFileAlt,
+  FaCalculator,
+  FaMapMarkerAlt,
+  FaMobileAlt,
   FaSitemap,
   FaSignOutAlt,
   FaTimes,
@@ -28,11 +31,20 @@ import StockPawnReport from '../../frontend/src/App/Report/StockPawnReport.jsx';
 import OrganizationalChart from '../../frontend/src/App/teams/page/OrganizationalChart.jsx';
 import EventManagement from '../../frontend/src/App/dataManagement/EventManagement.jsx';
 import ReportDaily from '../../frontend/src/App/dataManagement/ReportDaily.jsx';
+import CambodiaGeographicalList from '../../frontend/src/App/settings/CambodiaGeographicalList.jsx';
+import CalculateSchedule from '../../frontend/src/App/calculate/CalculateSchedule.jsx';
 import AccountNameContext from '../../frontend/src/utils/accountNameContext.js';
-import { PagePermissionsContext } from '../../frontend/src/utils/pageTabPermissions.js';
+import { filterSubpageTabs, PagePermissionsContext } from '../../frontend/src/utils/pageTabPermissions.js';
 import { canReadRoute } from '../../frontend/src/utils/routePermissions.js';
 import { setCurrentBrandContext } from '../../frontend/src/utils/currentBrand.js';
 import { getCurrentSession, logoutAccount } from '../../frontend/src/services/accounts.js';
+import ColorIphone from './ColorIphone.jsx';
+
+const CALCULATOR_MENU_PATHS = new Set([
+  '/calculate/schedule',
+  '/settings/cambodia_geographical_list/list',
+  '/settings/product_device/list',
+]);
 
 const PAGES = [
   {
@@ -83,6 +95,25 @@ const PAGES = [
     icon: FaSitemap,
     element: <OrganizationalChart />,
   },
+  {
+    path: '/settings/cambodia_geographical_list/list',
+    label: 'Address',
+    icon: FaMapMarkerAlt,
+    element: <CambodiaGeographicalList />,
+  },
+  {
+    path: '/settings/product_device/list',
+    label: 'Check Color',
+    icon: FaMobileAlt,
+    tabId: 'color',
+    element: <ColorIphone />,
+  },
+  {
+    path: '/calculate/schedule',
+    label: 'Calculator',
+    icon: FaCalculator,
+    element: <CalculateSchedule />,
+  },
 ];
 
 function getId(value) {
@@ -104,6 +135,7 @@ function AppShell() {
   const [loadingSession, setLoadingSession] = useState(true);
   const [sessionError, setSessionError] = useState('');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installMessage, setInstallMessage] = useState('');
   const [isInstalled, setIsInstalled] = useState(() => (
@@ -185,6 +217,7 @@ function AppShell() {
 
   useEffect(() => {
     setIsMenuOpen(false);
+    if (CALCULATOR_MENU_PATHS.has(location.pathname)) setIsCalculatorOpen(true);
   }, [location.pathname]);
 
   useEffect(() => {
@@ -228,10 +261,16 @@ function AppShell() {
   }, [location.pathname, selectedBrandId, selectedSubBrandId]);
 
   const permissions = session?.account?.permissions || {};
+  const isSuperAdmin = session?.account?.isSuperAdmin === true;
   const accessiblePages = useMemo(
-    () => PAGES.filter(({ path }) => canReadRoute(path, permissions)),
-    [permissions],
+    () => PAGES.filter(({ path, tabId }) => (
+      canReadRoute(path, permissions)
+      && (!tabId || filterSubpageTabs(path, [{ id: tabId }], permissions, isSuperAdmin).length > 0)
+    )),
+    [isSuperAdmin, permissions],
   );
+  const calculatorPages = accessiblePages.filter(({ path }) => CALCULATOR_MENU_PATHS.has(path));
+  const otherAccessiblePages = accessiblePages.filter(({ path }) => !CALCULATOR_MENU_PATHS.has(path));
   const fallbackPath = accessiblePages[0]?.path || '/dashboard';
   const routeTarget = accessiblePages.find(({ path }) => (
     location.pathname === path || location.pathname.startsWith(`${path}/`)
@@ -425,7 +464,7 @@ function AppShell() {
                 </label>
               )}
               <nav aria-label="Staff pages">
-                {accessiblePages.map(({ path, label, icon: Icon }) => (
+                {otherAccessiblePages.map(({ path, label, icon: Icon }) => (
                   <Link
                     key={path}
                     to={path}
@@ -436,6 +475,36 @@ function AppShell() {
                     <span>{label}</span>
                   </Link>
                 ))}
+                {calculatorPages.length > 0 && (
+                  <div className="staff-nav-group">
+                    <button
+                      type="button"
+                      className={`staff-nav-link staff-nav-group-toggle ${CALCULATOR_MENU_PATHS.has(location.pathname) ? 'is-active' : ''}`}
+                      aria-expanded={isCalculatorOpen}
+                      aria-controls="staff-calculator-pages"
+                      onClick={() => setIsCalculatorOpen((open) => !open)}
+                    >
+                      <FaCalculator aria-hidden="true" />
+                      <span>Calculator</span>
+                      <FaChevronDown className={isCalculatorOpen ? 'is-expanded' : ''} aria-hidden="true" />
+                    </button>
+                    {isCalculatorOpen && (
+                      <div id="staff-calculator-pages" className="staff-nav-submenu">
+                        {calculatorPages.map(({ path, label, icon: Icon }) => (
+                          <Link
+                            key={path}
+                            to={path}
+                            className={`staff-nav-link ${routeTarget === path ? 'is-active' : ''}`}
+                            aria-current={routeTarget === path ? 'page' : undefined}
+                          >
+                            <Icon aria-hidden="true" />
+                            <span>{path === '/calculate/schedule' ? 'Calculator' : label}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </nav>
               <div className="staff-sidebar-footer">
                 <span className="staff-status-dot" />

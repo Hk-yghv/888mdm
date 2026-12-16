@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 import accountingTransactionsRouter from './accountingTransactions.js';
 import authRouter from './auth.js';
 import contractsRouter from './contracts.js';
@@ -8,6 +9,7 @@ import namesRouter from './names.js';
 import targetsRouter from './targets.js';
 import teamMembersRouter from './teamMembers.js';
 import teamOrganizationsRouter from './teamOrganizations.js';
+import ProductSetting from '../models/ProductSetting.js';
 import { requireAccountAuth, requireSubBrandContext } from '../middleware/accountAuth.js';
 import {
   requirePartnerStaffCollectionRoot,
@@ -16,10 +18,68 @@ import {
   requirePartnerStaffReadOnly,
 } from '../middleware/partnerStaffAccess.js';
 import { responseCache } from '../middleware/responseCache.js';
+import { requireSettingsRead } from '../utils/settingsReadAccess.js';
 
 const router = Router();
 
+function requirePartnerStaffColorRead(req, res, next) {
+  try {
+    requireSettingsRead(req, '/settings/product_device/list', 'color');
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
 router.use('/auth', authRouter);
+router.use(
+  '/product-settings',
+  requireAccountAuth,
+  requirePartnerStaffPageRead,
+  requirePartnerStaffReadOnly,
+);
+router.get(
+  '/product-settings',
+  requirePartnerStaffColorRead,
+  async (req, res, next) => {
+    try {
+      if (req.query.type !== 'Color') {
+        return res.status(400).json({ message: 'Only Color settings are available in Staff System' });
+      }
+      const settings = await ProductSetting.find({ settingType: 'Color' })
+        .select('-imageData')
+        .populate('modelId', 'settingId settingType name')
+        .sort({ createdAt: -1 })
+        .lean()
+        .exec();
+      return res.json({ settings });
+    } catch (error) {
+      return next(error);
+    }
+  },
+);
+router.get(
+  '/product-settings/:id',
+  requirePartnerStaffColorRead,
+  async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(400).json({ message: 'Invalid product setting ID' });
+      }
+      const setting = await ProductSetting.findOne({
+        _id: req.params.id,
+        settingType: 'Color',
+      })
+        .populate('modelId', 'settingId settingType name')
+        .lean()
+        .exec();
+      if (!setting) return res.status(404).json({ message: 'Color setting was not found' });
+      return res.json({ setting });
+    } catch (error) {
+      return next(error);
+    }
+  },
+);
 router.use(
   '/contracts',
   requireAccountAuth,

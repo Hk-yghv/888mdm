@@ -25,8 +25,7 @@ const Recipt = () => {
 
     const receivedPayments = useMemo(() => contracts.flatMap((contract) => {
         const rows = contract.paymentSchedule?.rows;
-        if (!Array.isArray(rows)) return [];
-        return rows.flatMap((row, index) => (row.payments || [])
+        const installmentPayments = (Array.isArray(rows) ? rows : []).flatMap((row, index) => (row.payments || [])
             .filter((payment) => payment.orReceipt)
             .map((payment) => ({
                 contract,
@@ -34,6 +33,15 @@ const Recipt = () => {
                 payment,
                 installment: row.month || index + 1,
             })));
+        const otherPayments = (Array.isArray(contract.redemption?.otherPayments) ? contract.redemption.otherPayments : [])
+            .filter((payment) => payment.orReceipt)
+            .map((payment) => ({
+                contract,
+                row: {},
+                payment,
+                installment: 'Other',
+            }));
+        return [...installmentPayments, ...otherPayments];
     }).sort((left, right) => (
         new Date(right.payment.recordedAt || right.payment.date || 0).getTime()
         - new Date(left.payment.recordedAt || left.payment.date || 0).getTime()

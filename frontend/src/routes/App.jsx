@@ -41,6 +41,8 @@ import CreateRole from "../App/settings/Role/components/CreateRole.jsx";
 import ProductDevice from "../App/settings/ProductDevice/page/ProductDevice.jsx";
 import Name from "../App/settings/Name/page/Name.jsx";
 import CambodiaGeographicalList from "../App/settings/CambodiaGeographicalList.jsx";
+import Address from "../App/settings/Address/page/Address.jsx";
+import CheckColor from "../App/settings/CheckColor.jsx";
 import LostMode from "../App/deviceCustomer/page/LostMode.jsx";
 import LostModeSettings from "../App/settings/LostMode/page/LostMode.jsx";
 import Member from "../App/teams/page/Member.jsx";
@@ -122,6 +124,8 @@ const sidebarRouteOrder = [
   json.settings.lostMode,
   json.settings.name,
   json.settings.cambodiaGeographicalList,
+  json.settings.address,
+  json.settings.checkColor,
 ];
 const ROUTE_TRANSITION_MS = 360;
 
@@ -333,6 +337,8 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.settings.printDocument} element={<Container><PrintDocumentPresets /></Container>} />
       <Route path={json.settings.name} element={<Container><Name /></Container>} />
       <Route path={json.settings.cambodiaGeographicalList} element={<Container><CambodiaGeographicalList /></Container>} />
+      <Route path={json.settings.address} element={<Container><Address /></Container>} />
+      <Route path={json.settings.checkColor} element={<Container><CheckColor /></Container>} />
       <Route path={json.deviceCustomer.lostMode} element={<Container><LostMode /></Container>} />
       <Route path={json.settings.lostMode} element={<Container><LostModeSettings /></Container>} />
       <Route path={json.team.member} element={<Container><Member /></Container>} />

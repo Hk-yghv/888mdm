@@ -1,12 +1,24 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import useContractList from '../../hooks/useContractList';
 import ContractActionsMenu from '../../components/ContractActionsMenu';
 import StatusBadge from '../../components/StatusBadge';
 import formatContractNumber from '../../utils/formatContractNumber';
 import ContractNumberLink from '../../components/ContractNumberLink';
-import { applyContractAction } from '../../../../services/contracts';
+import { applyContractAction, getNextOrReceiptNumber } from '../../../../services/contracts';
 import NameSelect from '../../../settings/Name/components/NameSelect';
+import { hasPaidScheduleMoreCharges } from '../../../installment/installment/repaymentScheduleUtils';
+
+const getCambodiaDate = () => {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Phnom_Penh',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(new Date());
+    const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+    return `${values.year}-${values.month}-${values.day}`;
+};
 
 export default function TableUnenroleDevice({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) {
     const { contracts, totalCount, loading, error, refresh } = useContractList('redeemed_unenroled', onCountChange, false, query);
@@ -16,6 +28,13 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
     const [redeemedBy, setRedeemedBy] = useState('');
     const [unenroledBy, setUnenroledBy] = useState('');
     const [confirmedUnenroledBy, setConfirmedUnenroledBy] = useState('');
+    const [moreAmount, setMoreAmount] = useState('');
+    const [moreReason, setMoreReason] = useState('');
+    const [moreDate, setMoreDate] = useState('');
+    const [moreReceipt, setMoreReceipt] = useState('');
+    const [showMoreForm, setShowMoreForm] = useState(false);
+    const [receiptLoading, setReceiptLoading] = useState(false);
+    const [receiptError, setReceiptError] = useState('');
     const [saving, setSaving] = useState(false);
     const [actionError, setActionError] = useState('');
 
@@ -25,14 +44,53 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
         setRedeemedBy(contract.redemption?.redeemedBy || '');
         setUnenroledBy(contract.redemption?.unenroledBy || '');
         setConfirmedUnenroledBy(contract.redemption?.confirmedUnenroledBy || '');
+        setMoreAmount('');
+        setMoreReason('');
+        setMoreDate(getCambodiaDate());
+        setMoreReceipt('');
+        setShowMoreForm(!hasPaidScheduleMoreCharges(contract.paymentSchedule));
         setActionError('');
     };
+
+    const hasMoreAmount = Number(moreAmount) > 0;
+    const hasPaidScheduleMore = hasPaidScheduleMoreCharges(selectedContract?.paymentSchedule);
+
+    useEffect(() => {
+        if (!selectedContract || !hasMoreAmount) {
+            setMoreReceipt('');
+            setReceiptError('');
+            setReceiptLoading(false);
+            return undefined;
+        }
+        let isCurrent = true;
+        setReceiptLoading(true);
+        setReceiptError('');
+        getNextOrReceiptNumber(selectedContract._id, moreDate)
+            .then((receipt) => {
+                if (isCurrent) setMoreReceipt(receipt);
+            })
+            .catch((requestError) => {
+                if (isCurrent) setReceiptError(requestError.message || 'Could not generate OR.Receipt');
+            })
+            .finally(() => {
+                if (isCurrent) setReceiptLoading(false);
+            });
+        return () => {
+            isCurrent = false;
+        };
+    }, [selectedContract?._id, hasMoreAmount, moreDate]);
 
     const confirmUnenrole = async (event) => {
         event.preventDefault();
         if (!selectedContract || saving) return;
         if (!redeemedBy.trim() || !unenroledBy.trim() || !confirmedUnenroledBy.trim()) {
             setActionError('Please select Redeem By, Unenrole By, and Confirm Unenrole By');
+            return;
+        }
+        const extraAmount = Number(moreAmount || 0);
+        if (!Number.isFinite(extraAmount) || extraAmount < 0
+            || (extraAmount > 0 && (!moreReason.trim() || !moreReceipt))) {
+            setActionError('Enter a valid More amount and reason, and wait for its OR.Receipt number');
             return;
         }
         setSaving(true);
@@ -43,6 +101,12 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                 redeemedBy: redeemedBy.trim(),
                 unenroledBy: unenroledBy.trim(),
                 confirmedUnenroledBy: confirmedUnenroledBy.trim(),
+                otherAmount: extraAmount,
+                ...(extraAmount > 0 ? {
+                    otherReason: moreReason.trim(),
+                    otherDate: moreDate,
+                    orReceipt: moreReceipt,
+                } : {}),
             });
             setSelectedContract(null);
             await refresh();
@@ -123,6 +187,9 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                         <p className='mt-2 text-sm text-gray-600'>
                             Confirming unenrolment updates all Redeem contracts with the same IMEI. Active contracts are not affected.
                         </p>
+                        <p className='mt-2 text-xs text-blue-800'>
+                            More amounts already paid through the Repayment Schedule should not be entered again. Only add a separate amount if another charge is due during unenrolment.
+                        </p>
                         <form onSubmit={confirmUnenrole} className='mt-4 space-y-3'>
                             {!selectedContract.redemption?.redeemedBy && (
                                 <label className='block text-sm font-medium text-gray-700'>
@@ -158,6 +225,71 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                                     className='mt-1'
                                 />
                             </label>
+                            <div className='rounded-md border border-blue-100 bg-blue-50/60 p-3'>
+                                {hasPaidScheduleMore && !showMoreForm ? (
+                                    <div className='text-sm text-gray-700'>
+                                        <p>Repayment Schedule More has already been paid, so it will not be added again.</p>
+                                        <button
+                                            type='button'
+                                            onClick={() => setShowMoreForm(true)}
+                                            disabled={saving}
+                                            className='mt-2 font-semibold text-blue-700 underline hover:text-blue-900 disabled:opacity-50'
+                                        >
+                                            Add a separate Unenrole More amount
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <>
+                                        {hasPaidScheduleMore && (
+                                            <button
+                                                type='button'
+                                                onClick={() => {
+                                                    setShowMoreForm(false);
+                                                    setMoreAmount('');
+                                                    setMoreReason('');
+                                                    setMoreReceipt('');
+                                                }}
+                                                disabled={saving}
+                                                className='mb-2 font-semibold text-gray-600 underline hover:text-gray-800 disabled:opacity-50'
+                                            >
+                                                Cancel separate amount
+                                            </button>
+                                        )}
+                                        <label className='block text-sm font-medium text-gray-700'>
+                                            {hasPaidScheduleMore ? 'Separate Unenrole More Amount (optional)' : 'More Amount (optional)'}
+                                            <input
+                                                type='number'
+                                                min='0'
+                                                step='0.01'
+                                                value={moreAmount}
+                                                onChange={(event) => setMoreAmount(event.target.value)}
+                                                disabled={saving}
+                                                className='mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm'
+                                            />
+                                        </label>
+                                        {hasMoreAmount && (
+                                            <>
+                                                <label className='mt-3 block text-sm font-medium text-gray-700'>
+                                                    Reason
+                                                    <textarea
+                                                        value={moreReason}
+                                                        onChange={(event) => setMoreReason(event.target.value)}
+                                                        disabled={saving}
+                                                        rows={2}
+                                                        maxLength={1000}
+                                                        className='mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm'
+                                                        placeholder='Enter the reason for this amount'
+                                                    />
+                                                </label>
+                                                <p className='mt-2 text-xs text-gray-600'>
+                                                    OR.Receipt: {receiptLoading ? 'Generating…' : moreReceipt || '—'}
+                                                </p>
+                                                {receiptError && <p role='alert' className='mt-1 text-xs text-red-600'>{receiptError}</p>}
+                                            </>
+                                        )}
+                                    </>
+                                )}
+                            </div>
                             {actionError && <p role='alert' className='text-sm text-red-600'>{actionError}</p>}
                             <div className='flex justify-end gap-2 pt-2'>
                                 <button
@@ -170,7 +302,7 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                                 </button>
                                 <button
                                     type='submit'
-                                    disabled={saving}
+                                    disabled={saving || receiptLoading || Boolean(receiptError)}
                                     className='rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50'
                                 >
                                     {saving ? 'Confirming…' : 'Confirm Unenrole'}

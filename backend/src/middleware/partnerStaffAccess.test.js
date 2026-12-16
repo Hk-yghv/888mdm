@@ -57,6 +57,21 @@ test('allows pages with a matching read permission and unrestricted accounts', (
       },
       get: () => '/data_management/event_management',
     },
+    {
+      isSuperAdmin: false,
+      account: { permissions: { '/settings/cambodia_geographical_list/list': { read: true } } },
+      get: () => '/settings/cambodia_geographical_list/list',
+    },
+    {
+      isSuperAdmin: false,
+      account: { permissions: { '/settings/product_device/list': { read: true } } },
+      get: () => '/settings/product_device/list',
+    },
+    {
+      isSuperAdmin: false,
+      account: { permissions: { '/calculate/schedule': { read: true } } },
+      get: () => '/calculate/schedule',
+    },
   ]) {
     let passed = false;
     requirePartnerStaffPageRead(req, createResponse(), () => { passed = true; });

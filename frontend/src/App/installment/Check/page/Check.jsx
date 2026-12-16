@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FaSearch } from 'react-icons/fa';
 import { MdKeyboardArrowDown, MdKeyboardArrowLeft, MdKeyboardArrowRight } from 'react-icons/md';
-import { checkInstallmentPayment, rejectInstallmentPayment } from '../../../../services/contracts';
+import {
+    checkInstallmentPayment,
+    checkRedeemMorePayment,
+    rejectInstallmentPayment,
+    rejectRedeemMorePayment,
+} from '../../../../services/contracts';
 import HorizontalTabPanel from '../../../components/HorizontalTabPanel';
 import DateFilterDropdown from '../../../components/DateFilterDropdown';
 import { SubpageAccessDenied, useSubpageTabs } from '../../../../utils/pageTabPermissions';
@@ -30,11 +35,14 @@ const TABS = [
     { id: 'checked', label: 'Checked', status: 'Paid', excludeKind: 'penalty' },
     { id: 'non_compliance', label: 'Non-Compliance', status: 'Paid', kind: 'penalty' },
     { id: 'rejected', label: 'Rejected', status: 'Rejected' },
+    { id: 'more', label: 'More' },
 ];
 
-const matchesTab = (payment, tab) => payment.status === tab.status
-    && (!tab.kind || payment.kind === tab.kind)
-    && (!tab.excludeKind || payment.kind !== tab.excludeKind);
+const matchesTab = (payment, tab) => tab.id === 'more'
+    ? payment.kind === 'other'
+    : payment.status === tab.status
+        && (!tab.kind || payment.kind === tab.kind)
+        && (!tab.excludeKind || payment.kind !== tab.excludeKind);
 
 const formatMoney = (value) => {
     const amount = Number(value);
@@ -61,6 +69,7 @@ const toPickerDate = (value) => {
 
 const getPaymentType = (payment, contract) => {
     if (payment.paymentType) return payment.paymentType;
+    if (payment.kind === 'other') return 'More';
     if (payment.kind === 'penalty') {
         const allPenalties = (contract?.paymentSchedule?.rows || []).flatMap((r) => (
             (r.payments || []).filter((p) => p.kind === 'penalty')
@@ -120,7 +129,7 @@ export default function Check() {
         const rows = contract.paymentSchedule?.rows;
         if (!contract.paymentSchedule?.finalizedAt || !Array.isArray(rows)) return [];
 
-        return rows.flatMap((row, index) => (row.payments || [])
+        const installmentPayments = rows.flatMap((row, index) => (row.payments || [])
             .filter((payment) => TABS.some((tab) => matchesTab(payment, tab)))
             .map((payment) => ({
                 id: `${contract._id}-${row.month || index + 1}-${payment.paymentId || payment.orReceipt || payment.reference}`,
@@ -129,6 +138,17 @@ export default function Check() {
                 installment: row.month || index + 1,
                 payment,
             })));
+        const redeemMorePayments = (contract.redemption?.otherPayments || [])
+            .filter((payment) => TABS.some((tab) => matchesTab(payment, tab)))
+            .map((payment) => ({
+                id: `${contract._id}-more-${payment.paymentId || payment.orReceipt}`,
+                contract,
+                row: {},
+                installment: 'More',
+                isRedeemMore: true,
+                payment,
+            }));
+        return [...installmentPayments, ...redeemMorePayments];
     }), [contracts]);
 
     const tabCounts = useMemo(() => Object.fromEntries(
@@ -156,6 +176,7 @@ export default function Check() {
                 payment.orReceipt,
                 payment.reference,
                 payment.comment,
+                payment.otherReason,
                 payment.remark,
                 payment.rejectionComment,
                 payment.rejectedBy,
@@ -212,7 +233,11 @@ export default function Check() {
         setIsRejecting(false);
         setSubmittedBy(item.payment.submittedBy || '');
         setCheckedBy('');
-        setReference(String(item.payment.reference || (item.payment.kind === 'penalty' ? '' : item.payment.comment || '')).toUpperCase());
+        setReference(String(
+            item.payment.reference
+            || (item.payment.kind === 'other' ? item.payment.otherReason : '')
+            || (item.payment.kind === 'penalty' ? '' : item.payment.comment || ''),
+        ).toUpperCase());
         setRemark(item.payment.remark || '');
         const defaultCheckDate = getDefaultPaymentCheckDate(item.payment);
         setCheckedDate(defaultCheckDate);
@@ -231,7 +256,9 @@ export default function Check() {
     const submitCheck = async (event) => {
         event.preventDefault();
         const isPenalty = selectedCheck?.payment?.kind === 'penalty';
-        if (!selectedCheck || !submittedBy.trim() || !checkedBy.trim() || (!isPenalty && !reference.trim()) || !toIsoDate(checkedDate) || !checkedTime) {
+        const isRedeemMore = selectedCheck?.isRedeemMore;
+        if (!selectedCheck || !submittedBy.trim() || !checkedBy.trim()
+            || (!isPenalty && !isRedeemMore && !reference.trim()) || !toIsoDate(checkedDate) || !checkedTime) {
             setActionError('សូមបញ្ចូលឈ្មោះអ្នកដាក់ស្នើ អ្នកពិនិត្យ កាលបរិច្ឆេទ និងម៉ោង');
             return;
         }
@@ -259,8 +286,13 @@ export default function Check() {
                 checkedDate: toIsoDate(checkedDate),
                 checkedTime,
             };
-            await checkInstallmentPayment(selectedCheck.contract._id, selectedCheck.installment, details);
-            setActiveTab(selectedCheck.payment.kind === 'penalty' ? 'non_compliance' : 'checked');
+            if (isRedeemMore) {
+                await checkRedeemMorePayment(selectedCheck.contract._id, selectedCheck.payment.paymentId, details);
+                setActiveTab('more');
+            } else {
+                await checkInstallmentPayment(selectedCheck.contract._id, selectedCheck.installment, details);
+                setActiveTab(selectedCheck.payment.kind === 'penalty' ? 'non_compliance' : 'checked');
+            }
             setSelectedCheck(null);
             await refresh();
         } catch (requestError) {
@@ -280,18 +312,19 @@ export default function Check() {
         setCheckingId(selectedCheck.id);
         setActionError('');
         try {
-            await rejectInstallmentPayment(
-                selectedCheck.contract._id,
-                selectedCheck.installment,
-                {
+            const details = {
                     rejectedBy: checkedBy.trim(),
                     comment: rejectionComment.trim(),
                     paymentId: selectedCheck.payment.paymentId,
                     orReceipt: selectedCheck.payment.orReceipt,
-                },
-            );
+                };
+            if (selectedCheck.isRedeemMore) {
+                await rejectRedeemMorePayment(selectedCheck.contract._id, selectedCheck.payment.paymentId, details);
+            } else {
+                await rejectInstallmentPayment(selectedCheck.contract._id, selectedCheck.installment, details);
+            }
             setSelectedCheck(null);
-            setActiveTab('rejected');
+            setActiveTab(selectedCheck.isRedeemMore ? 'more' : 'rejected');
             await refresh();
         } catch (requestError) {
             setActionError(requestError.message || 'Could not reject payment');
@@ -302,7 +335,14 @@ export default function Check() {
 
     if (!activeTab) return <SubpageAccessDenied />;
     const canReject = canPerform('reject') || canPerform('approve');
-    const tableColumnCount = activeTab === 'pending' ? 16 : activeTab === 'rejected' ? 18 : activeTab === 'checked' ? 20 : 17;
+    const showActionColumn = activeTab === 'pending' || activeTab === 'more';
+    const tableColumnCount = 13
+        + (activeTab === 'more' ? 1 : 0)
+        + (activeTab === 'rejected' ? 3 : activeTab !== 'pending' ? 2 : 0)
+        + (activeTab === 'checked' ? 3 : 0)
+        + 2
+        + (showActionColumn ? 1 : 0);
+    const isRedeemMore = Boolean(selectedCheck?.isRedeemMore);
 
     return (
         <div className="flex h-[calc(100vh-52px)] min-w-0 flex-1 flex-col overflow-hidden bg-gray-50 p-6">
@@ -373,6 +413,7 @@ export default function Check() {
                                 <th className="px-2 py-2 text-center">SubBrand</th>
                                 <th className="px-2 py-2 text-center">Installment</th>
                                 <th className="px-2 py-2 text-center">Payment Type</th>
+                                {activeTab === 'more' && <th className="px-2 py-2 text-center">Reason</th>}
                                 <th className="px-2 py-2 text-center">Paid Date</th>
                                 <th className="px-2 py-2 text-center">OR Receipt</th>
                                 <th className="px-2 py-2 text-center">Reference</th>
@@ -399,7 +440,7 @@ export default function Check() {
                                 )}
                                 <th className="px-2 py-2 text-right">Amount</th>
                                 <th className="px-2 py-2 text-center">Status</th>
-                                {activeTab === 'pending' && <th className="px-2 py-2 text-center">Action</th>}
+                                {showActionColumn && <th className="px-2 py-2 text-center">Action</th>}
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
@@ -420,11 +461,12 @@ export default function Check() {
                                         <td className="px-2 py-2 text-center"><ContractNumberLink contractId={contract._id} contractNumber={contract.contractNumber} /></td>
                                         <td className="px-2 py-2 text-center">{data.brand || '—'}</td>
                                         <td className="px-2 py-2 text-center">{data.subBrand || '—'}</td>
-                                        <td className="px-2 py-2 text-center">{item.installment} / {contract.paymentSchedule.termMonths || contract.paymentSchedule.rows.length}</td>
+                                        <td className="px-2 py-2 text-center">{item.isRedeemMore ? 'More' : `${item.installment} / ${contract.paymentSchedule.termMonths || contract.paymentSchedule.rows.length}`}</td>
                                         <td className="px-2 py-2 text-center font-medium">{getPaymentType(payment, contract)}</td>
+                                        {activeTab === 'more' && <td className="px-2 py-2 text-center">{payment.otherReason || '—'}</td>}
                                         <td className="px-2 py-2 text-center">{formatDateTime(payment.date, payment.time)}</td>
                                         <td className="px-2 py-2 text-center">{activeTab === 'rejected' && !payment.orReceipt ? '' : <ReceiptLink type="or" contractId={contract._id} receipt={payment.orReceipt} />}</td>
-                                        <td className="px-2 py-2 text-center">{payment.reference || payment.comment || '—'}</td>
+                                        <td className="px-2 py-2 text-center">{payment.reference || payment.comment || payment.otherReason || '—'}</td>
                                         <td className="px-2 py-2 text-center">{payment.paymentMethod || '—'}</td>
                                         <td className="px-2 py-2 text-center">{payment.submittedBy || '—'}</td>
                                         {activeTab === 'rejected' ? (
@@ -452,9 +494,9 @@ export default function Check() {
                                                 {payment.status === 'Paid' ? 'Checked' : payment.status === 'Rejected' ? 'Rejected' : 'Pending'}
                                             </span>
                                         </td>
-                                        {activeTab === 'pending' && (
+                                        {showActionColumn && (
                                             <td className="px-2 py-2 text-center">
-                                                <div className="flex justify-center gap-2">
+                                                {payment.status === 'Pending Paid' && <div className="flex justify-center gap-2">
                                                     {canPerform('approve') && (
                                                         <button
                                                             type="button"
@@ -475,7 +517,7 @@ export default function Check() {
                                                             Reject
                                                         </button>
                                                     )}
-                                                </div>
+                                                </div>}
                                             </td>
                                         )}
                                     </tr>
@@ -557,7 +599,7 @@ export default function Check() {
                         </h2>
                         <p className="mt-1 text-sm text-gray-500">
                             <ReceiptLink type="or" contractId={selectedCheck.contract._id} receipt={selectedCheck.payment.orReceipt} />
-                            {' · Month '}{selectedCheck.installment}
+                            {' · '}{isRedeemMore ? 'More Payment' : `Month ${selectedCheck.installment}`}
                         </p>
                         <div className="mt-4 grid w-full gap-4 sm:grid-cols-12">
                             <div className="rounded-lg bg-blue-50 border border-blue-200 p-2.5 sm:col-span-12 flex items-center justify-between text-xs text-blue-900 font-medium">
@@ -624,9 +666,9 @@ export default function Check() {
                                 </label>
                             ) : !isRejecting && (
                                 <label className="text-xs font-medium text-gray-700 sm:col-span-12">
-                                    Reference<span className="ml-1 text-red-500">*</span>
+                                    Reference{!isRedeemMore && <span className="ml-1 text-red-500">*</span>}
                                     <input
-                                        required
+                                        required={!isRedeemMore}
                                         value={reference}
                                         onChange={(event) => setReference(event.target.value.toUpperCase())}
                                         disabled={Boolean(checkingId)}

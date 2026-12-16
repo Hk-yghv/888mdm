@@ -94,7 +94,11 @@ function buildInstallmentRecord(contract, row, index, today) {
     const interest = toAmount(row.interest);
     const baseAmount = principal + interest;
     const customerPaid = toAmount(row.customerPaid);
-    const outstandingBase = Math.max(0, baseAmount - customerPaid);
+    const otherPaid = toAmount(row.otherPaid);
+    const otherDue = (Array.isArray(row.otherCharges) ? row.otherCharges : [])
+        .reduce((total, charge) => total + toAmount(charge.amount), 0);
+    const corePaid = Math.max(0, customerPaid - otherPaid);
+    const outstandingBase = Math.max(0, baseAmount - corePaid);
     const dueDate = getLocalDateKey(row.dueDate);
     const daysFromDue = dueDate
         ? getDayNumber(dueDate) - getDayNumber(today)
@@ -113,7 +117,7 @@ function buildInstallmentRecord(contract, row, index, today) {
     const penalty = outstandingBase > 0
         ? roundMoney(Math.max(0, penaltyDays) * dailyPenaltyAmount)
         : 0;
-    const totalDue = roundMoney(baseAmount + penalty);
+    const totalDue = roundMoney(baseAmount + penalty + otherDue);
     const remainingDue = Math.max(0, totalDue - customerPaid);
     const payments = (Array.isArray(row.payments) ? row.payments : [])
         .filter((payment) => payment.status !== 'Rejected');
@@ -143,6 +147,8 @@ function buildInstallmentRecord(contract, row, index, today) {
         interest,
         baseAmount,
         customerPaid,
+        otherDue,
+        otherPaid,
         penalty,
         penaltyDays,
         dailyPenaltyAmount,
@@ -194,7 +200,7 @@ function getPaidLatePenalty(record) {
     const explicitPenalty = acceptedPayments.reduce((total, payment) => (
         total + toAmount(payment.penaltyAmount)
     ), 0);
-    const amountAboveBase = Math.max(0, record.customerPaid - record.baseAmount);
+    const amountAboveBase = Math.max(0, record.customerPaid - record.otherPaid - record.baseAmount);
     const savedPenalty = toAmount(record.row.penaltyDays) * record.dailyPenaltyAmount;
     const penaltyPaid = Math.max(explicitPenalty, amountAboveBase);
     const penaltyLimit = Math.max(explicitPenalty, savedPenalty, record.penalty, amountAboveBase);
@@ -235,6 +241,8 @@ export function summarizeInstallmentReport(contracts, filters = {}, today) {
                 latePenaltyPaid: 0,
                 nonComplianceTotal: 0,
                 nonCompliancePaid: 0,
+                otherTotal: 0,
+                otherPaid: 0,
                 lastDvReceipt: '',
                 lastDvDate: 0,
                 lastOrReceipt: '',
@@ -276,6 +284,14 @@ export function summarizeInstallmentReport(contracts, filters = {}, today) {
                         group.lastOrReceipt = payment.orReceipt;
                     }
                 }
+                for (const payment of (Array.isArray(contract.redemption?.otherPayments) ? contract.redemption.otherPayments : [])) {
+                    if (!payment.orReceipt) continue;
+                    const paymentDate = getDateOrder(payment.recordedAt || payment.date);
+                    if (paymentDate >= group.lastOrDate) {
+                        group.lastOrDate = paymentDate;
+                        group.lastOrReceipt = payment.orReceipt;
+                    }
+                }
             }
         }
 
@@ -286,13 +302,15 @@ export function summarizeInstallmentReport(contracts, filters = {}, today) {
         const latePenaltyTotal = Math.max(record.penalty, paidLatePenalty);
         const paidCoreAmount = Math.min(
             record.baseAmount,
-            Math.max(0, record.customerPaid - paidLatePenalty),
+            Math.max(0, record.customerPaid - record.otherPaid - paidLatePenalty),
         );
         const paidRatio = record.baseAmount > 0 ? paidCoreAmount / record.baseAmount : 0;
         group.principalPaid += record.principal * paidRatio;
         group.interestPaid += record.interest * paidRatio;
         group.latePenaltyTotal += latePenaltyTotal;
         group.latePenaltyPaid += paidLatePenalty;
+        group.otherTotal += record.otherDue;
+        group.otherPaid += Math.min(record.otherDue, record.otherPaid);
 
         for (const payment of record.payments) {
             if (payment.kind !== 'penalty') continue;
@@ -305,8 +323,8 @@ export function summarizeInstallmentReport(contracts, filters = {}, today) {
         .map((group) => {
             const coreWithLateTotal = group.principalTotal + group.interestTotal + group.latePenaltyTotal;
             const coreWithLatePaid = group.principalPaid + group.interestPaid + group.latePenaltyPaid;
-            const allTotal = coreWithLateTotal + group.nonComplianceTotal;
-            const allPaid = coreWithLatePaid + group.nonCompliancePaid;
+            const allTotal = coreWithLateTotal + group.nonComplianceTotal + group.otherTotal;
+            const allPaid = coreWithLatePaid + group.nonCompliancePaid + group.otherPaid;
             return {
                 ...group,
                 totalCustomers: group.customers.size,

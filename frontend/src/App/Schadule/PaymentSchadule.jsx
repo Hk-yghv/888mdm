@@ -7,6 +7,7 @@ import { toPng } from 'html-to-image';
 import { listContracts } from '../../services/contracts';
 import formatContractNumber from '../contract/utils/formatContractNumber';
 import { usePageActionPermissions } from '../../utils/pageTabPermissions';
+import ReceiptLink from '../installment/Recipt/components/ReceiptLink';
 
 const DEFAULT_SCHEDULE_ADDRESS = 'អគារលេខ ៣៧៨A ផ្លូវ ១៩២៨ ភូមិកោះអណ្តែត សង្កាត់ទួលសង្កែទី២ ខណ្ឌឫស្សីកែវ រាជធានីភ្នំពេញ';
 
@@ -72,12 +73,14 @@ const getScheduleRows = (contract) => {
             ? Number(row.penalty) || 0
             : roundMoney((Number(row.penaltyDays) || 0) * dailyPenaltyAmount);
         const amountDue = row.amountDue == null ? principal + interest : Number(row.amountDue);
+        const otherDue = (Array.isArray(row.otherCharges) ? row.otherCharges : [])
+            .reduce((total, charge) => total + (Number(charge.amount) || 0), 0);
         principalPaid = roundMoney(principalPaid + principal);
 
         return {
             no: row.month || index + 1,
             dueDate: row.dueDate,
-            totalDueMonth: roundMoney(amountDue + penalty),
+            totalDueMonth: roundMoney(amountDue + penalty + otherDue),
             interest,
             remainingBalance: roundMoney(Math.max(0, loanAmount - principalPaid)),
         };
@@ -464,10 +467,49 @@ export default function PaymentSchadule() {
                     {loading && <p className="no-print rounded-[5px] border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">កំពុងទាញយកកាលវិភាគ...</p>}
                     {!loading && error && <p role="alert" className="no-print rounded-[5px] border border-rose-200 bg-rose-50 p-8 text-center text-sm text-rose-700">{error}</p>}
                     {!loading && !error && contract && (
-                        <PaymentScheduleDocument
-                            contract={contract}
-                            highlightMonth={highlightMonth}
-                        />
+                        <>
+                            <PaymentScheduleDocument
+                                contract={contract}
+                                highlightMonth={highlightMonth}
+                            />
+                            {Array.isArray(contract.redemption?.otherPayments) && contract.redemption.otherPayments.length > 0 && (
+                                <section aria-label="Unenrole other payments" className="mt-5 rounded border border-gray-200 bg-white p-4">
+                                    <h2 className="mb-3 text-sm font-semibold text-gray-800">Unenrole More Payments</h2>
+                                    <div className="overflow-x-auto">
+                                        <table className="min-w-full whitespace-nowrap text-left text-xs">
+                                            <thead className="bg-slate-50 text-slate-700">
+                                                <tr>
+                                                    <th className="px-3 py-2">Date</th>
+                                                    <th className="px-3 py-2 text-right">More</th>
+                                                    <th className="px-3 py-2">Reason</th>
+                                                    <th className="px-3 py-2">OR.Receipt</th>
+                                                    <th className="px-3 py-2">Confirm Unenrole By</th>
+                                                    <th className="px-3 py-2 text-center">Status</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100">
+                                                {contract.redemption.otherPayments.map((payment) => (
+                                                    <tr key={payment.paymentId || payment.orReceipt}>
+                                                        <td className="px-3 py-2">{formatDate(payment.date || payment.recordedAt)}</td>
+                                                        <td className="px-3 py-2 text-right">{formatNumber(payment.otherAmount ?? payment.paymentAmount, 2)}</td>
+                                                        <td className="max-w-md whitespace-normal px-3 py-2">{payment.otherReason || '—'}</td>
+                                                        <td className="px-3 py-2"><ReceiptLink type="or" contractId={contract._id} receipt={payment.orReceipt} /></td>
+                                                        <td className="px-3 py-2">{payment.confirmedUnenroledBy || '—'}</td>
+                                                        <td className="px-3 py-2 text-center">
+                                                            <span className={`rounded-full px-2 py-1 text-[10px] font-semibold text-white ${
+                                                                payment.status === 'Paid' ? 'bg-green-600' : payment.status === 'Rejected' ? 'bg-red-600' : 'bg-amber-500'
+                                                            }`}>
+                                                                {payment.status === 'Paid' ? 'Checked' : payment.status === 'Rejected' ? 'Rejected' : 'Pending Check'}
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </section>
+                            )}
+                        </>
                     )}
                 </div>
             </main>

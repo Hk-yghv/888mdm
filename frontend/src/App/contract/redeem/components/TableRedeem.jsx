@@ -8,7 +8,7 @@ import ContractNumberLink from '../../components/ContractNumberLink';
 import { applyContractAction } from '../../../../services/contracts';
 import CustomerIdLink from '../../../customer/CustomerIdLink';
 import formatDateTime from '../../utils/formatDateTime';
-import { getRedeemDate } from '../redeemDateUtils';
+import { getPaidPaymentComment, getRedeemDate } from '../redeemDateUtils';
 import { getRedeemStatus } from '../redeemStatusUtils';
 
 const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) => {
@@ -32,24 +32,33 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
         setRedeemError('');
         try {
             await applyContractAction(contract._id, {
-                action: action === 'releaseRedeem' ? 'releaseRedeem' : 'finalizeRedeem',
+                action: action === 'releaseRedeem'
+                    ? 'releaseRedeem'
+                    : action === 'reopenRedeemDecision' ? 'reopenRedeemDecision' : 'finalizeRedeem',
             });
             setSelectedAction(null);
             await refresh();
         } catch (requestError) {
-            setRedeemError(requestError.message || `Could not ${action === 'releaseRedeem' ? 'release' : 'confirm'} ${action === 'confirmRenew' ? 'renew' : 'redeem'}`);
+            setRedeemError(requestError.message || (
+                action === 'reopenRedeemDecision'
+                    ? 'Could not reopen the Redeem/Renew decision'
+                    : `Could not ${action === 'releaseRedeem' ? 'release' : 'confirm'} ${action === 'confirmRenew' ? 'renew' : 'redeem'}`
+            ));
         } finally {
             setSaving(false);
         }
     };
 
     const isReleaseAction = selectedAction?.action === 'releaseRedeem';
+    const isReopenAction = selectedAction?.action === 'reopenRedeemDecision';
     const releaseLabel = selectedAction?.contract?.redemption?.type === 'Renew'
         ? 'Release Renew'
         : 'Release Redeem';
     const actionLabel = selectedAction?.action === 'confirmRenew'
         ? 'Confirm Renew'
-        : isReleaseAction ? releaseLabel : 'Confirm Redeem';
+        : isReleaseAction ? releaseLabel
+            : isReopenAction ? 'Reopen Redeem Decision'
+                : 'Confirm Redeem';
 
     return (
         <>
@@ -92,6 +101,7 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                         const nameKh = data.nameKh || '—';
                         const amount = data.pawnPrice ? `${data.term || ''} / ${data.pawnPrice}`.trim() : '—';
                         const redeemDate = getRedeemDate(item);
+                        const paidPaymentComment = getPaidPaymentComment(item);
                         const redemptionStatus = getRedeemStatus(item);
                         return (
                             <tr key={item._id} className='hover:bg-gray-100'>
@@ -116,7 +126,7 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                                 <td className='py-2 px-2 text-center'>{data.lostMode || 'UnlostMode'}</td>
                                 <td className='py-2 px-2'>{data.facebook || '—'}</td>
                                 <td className='py-2 px-2'>{data.telegram || '—'}</td>
-                                <td className='py-2 px-2'>{item.comments?.[item.comments.length - 1]?.text || data.commentStatus || '—'}</td>
+                                <td className='py-2 px-2'>{paidPaymentComment || '—'}</td>
                                 <td className='py-2 px-2 text-right'>
                                     <ContractActionsMenu contract={item} stage='redeemed' onAction={handleRedeemAction} />
                                 </td>
@@ -138,7 +148,9 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                             {actionLabel}
                         </h2>
                         <p className='mt-2 text-sm text-gray-600'>
-                            {selectedAction.action === 'confirmRenew'
+                            {isReopenAction
+                                ? 'Return this confirmed request to Activate so you can choose Redeem or Renew again. This is only available before the device is unenroled.'
+                                : selectedAction.action === 'confirmRenew'
                                 ? 'Confirm this renew request? It will move to Unenrole Device as Renew and remain enrolled until you confirm unenrolment.'
                                 : selectedAction.action === 'confirmRedeem'
                                     ? 'Confirm this redeem request? It will move to Unenrole Device as Redeem and remain enrolled until you confirm unenrolment.'
@@ -158,7 +170,7 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                                 type='submit'
                                 disabled={saving}
                                 className={`rounded-md px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${
-                                    isReleaseAction ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-700 hover:bg-blue-800'
+                                    isReleaseAction || isReopenAction ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-700 hover:bg-blue-800'
                                 }`}
                             >
                                 {saving ? 'Saving…' : actionLabel}

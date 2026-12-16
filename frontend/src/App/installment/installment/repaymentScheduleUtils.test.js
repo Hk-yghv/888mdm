@@ -1,6 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getAutoWaive, getDateDayNumber, getPaidLateDetails } from './repaymentScheduleUtils.js';
+import {
+    getAutoWaive,
+    getDateDayNumber,
+    getOtherChargesTotal,
+    hasPaidScheduleMoreCharges,
+    getPaidLateDetails,
+} from './repaymentScheduleUtils.js';
+
+test('totals extra schedule charges to add them to the repayment amount', () => {
+    assert.equal(getOtherChargesTotal({
+        otherCharges: [{ amount: 2.25 }, { amount: '3.50' }, { amount: 'invalid' }],
+    }), 5.75);
+    assert.equal(getOtherChargesTotal({}), 0);
+});
+
+test('detects when all repayment schedule More charges have been paid', () => {
+    assert.equal(hasPaidScheduleMoreCharges({
+        rows: [
+            { otherCharges: [{ amount: 5 }], otherPaid: 5 },
+            { otherCharges: [{ amount: 2 }], otherPaid: 2 },
+        ],
+    }), true);
+    assert.equal(hasPaidScheduleMoreCharges({
+        rows: [
+            { otherCharges: [{ amount: 5 }], otherPaid: 5 },
+            { otherCharges: [{ amount: 2 }], otherPaid: 1 },
+        ],
+    }), false);
+    assert.equal(hasPaidScheduleMoreCharges({ rows: [] }), false);
+});
 
 test('parses ISO and legacy day-first installment due dates consistently', () => {
     assert.equal(getDateDayNumber('2026-12-01'), getDateDayNumber('01-12-2026'));

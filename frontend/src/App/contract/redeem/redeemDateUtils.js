@@ -56,3 +56,28 @@ export function getRedeemDate(contract) {
                 : paidOffPayment?.time || '',
     };
 }
+
+export function getPaidPaymentComment(contract) {
+    const paidPayments = (Array.isArray(contract.paymentSchedule?.rows)
+        ? contract.paymentSchedule.rows
+        : [])
+        .flatMap((row) => (Array.isArray(row.payments) ? row.payments : []))
+        .filter((payment) => (
+            ['Paid', 'Paid off'].includes(payment.status)
+            && typeof payment.comment === 'string'
+            && payment.comment.trim()
+        ))
+        .sort((left, right) => (
+            getPaymentTimestamp(
+                right.checkedDate || right.checkedAt || right.date || right.recordedAt,
+                right.checkedDate ? right.checkedTime : right.time,
+            ) - getPaymentTimestamp(
+                left.checkedDate || left.checkedAt || left.date || left.recordedAt,
+                left.checkedDate ? left.checkedTime : left.time,
+            )
+        ));
+
+    return paidPayments.find((payment) => (
+        payment.kind === 'payoff' || payment.status === 'Paid off'
+    ))?.comment || paidPayments[0]?.comment || '';
+}

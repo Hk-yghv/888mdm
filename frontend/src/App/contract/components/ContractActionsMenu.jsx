@@ -178,6 +178,9 @@ export default function ContractActionsMenu({ contract, stage, onAction, comment
             ['Release Renew', <MdOutlineCancel className="text-sm text-red-600" />, () => action('releaseRedeem'), 'reject_redeem'],
           ]
         : []),
+      ...(contract.status === 'redeemed' && contract.deviceStatus === 'Pending Unenrole'
+        ? [['Reopen Redeem Decision', <MdOutlineCancel className="text-sm text-red-600" />, () => action('reopenRedeemDecision'), 'reject_redeem']]
+        : []),
     ];
   } else if (stage === 'redeemed_unenroled') {
     items = [

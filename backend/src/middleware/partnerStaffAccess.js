@@ -7,6 +7,9 @@ const STAFF_SYSTEM_PAGES = new Set([
   '/data_management/event_management',
   '/data_management/report_daily',
   '/team/organizational-chart/list',
+  '/settings/cambodia_geographical_list/list',
+  '/settings/product_device/list',
+  '/calculate/schedule',
 ]);
 
 export function requirePartnerStaffPageRead(req, res, next) {

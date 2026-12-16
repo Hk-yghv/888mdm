@@ -160,3 +160,48 @@ test('places other comments beside the Other checkbox and does not check payment
     assert.equal(details.isPaid, false);
     assert.equal(getReceiptAmounts({ row: {}, payment: {} }).total, 0);
 });
+
+test('shows an unenrole extra receipt under Other with its reason', () => {
+    const details = getReceiptDetails({
+        contract: { contractNumber: '1', data: { nameEn: 'Customer' } },
+        row: {},
+        payment: {
+            kind: 'other',
+            orReceipt: 'OR-2',
+            paymentAmount: 12.5,
+            otherAmount: 12.5,
+            otherReason: 'Device release fee',
+            status: 'Paid',
+        },
+    });
+
+    assert.deepEqual(details.amounts, { principal: 0, interest: 0, penalty: 0, other: 12.5, total: 12.5 });
+    assert.equal(details.otherReason, 'Device release fee');
+    assert.equal(details.isPaid, false);
+});
+
+test('separates schedule More charges from principal and penalty on a single payoff receipt', () => {
+    const amounts = getReceiptAmounts({
+        contract: {
+            paymentSchedule: {
+                rows: [{
+                    month: 1,
+                    principal: 100,
+                    interest: 10,
+                    customerPaid: 125,
+                    otherPaid: 15,
+                }],
+            },
+        },
+        row: { month: 1, principal: 100, interest: 10 },
+        payment: {
+            kind: 'payoff',
+            status: 'Paid',
+            paymentAmount: 125,
+            otherAmount: 15,
+            allocations: [{ month: 1, amount: 125, otherAmount: 15 }],
+        },
+    });
+
+    assert.deepEqual(amounts, { principal: 100, interest: 10, penalty: 0, other: 15, total: 125 });
+});

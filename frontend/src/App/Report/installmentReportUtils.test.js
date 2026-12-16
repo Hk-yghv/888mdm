@@ -98,6 +98,33 @@ test('summarizes per-subbrand totals, paid amounts, customer counts, and latest 
     assert.equal(summary.lastOrReceipt, 'OR-2');
 });
 
+test('keeps schedule More charges in Other and includes them in the paid balance', () => {
+    const contract = {
+        ...contracts[0],
+        paymentSchedule: {
+            ...contracts[0].paymentSchedule,
+            rows: [{
+                month: 1,
+                dueDate: '2026-02-20',
+                principal: 100,
+                interest: 10,
+                customerPaid: 125,
+                otherPaid: 15,
+                otherCharges: [{ amount: 15, reason: 'Accessory fee' }],
+            }],
+        },
+    };
+    const [summary] = summarizeInstallmentReport([contract], {}, '2026-02-13');
+
+    assert.equal(summary.otherTotal, 15);
+    assert.equal(summary.otherPaid, 15);
+    assert.equal(summary.principalPaid, 100);
+    assert.equal(summary.interestPaid, 10);
+    assert.equal(summary.principalInterestLateNonComplianceTotal, 125);
+    assert.equal(summary.principalInterestLateNonCompliancePaid, 125);
+    assert.equal(summary.outstandingBalance, 0);
+});
+
 test('counts customers with at least two finalized contracts as old in each status total', () => {
     const repeatContract = {
         ...contracts[0],

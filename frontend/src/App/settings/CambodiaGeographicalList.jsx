@@ -151,7 +151,7 @@ function TreeNode({ location }) {
     );
 }
 
-export default function CambodiaGeographicalList() {
+export default function CambodiaGeographicalList({ pageTitle = 'Find Address' } = {}) {
     const [geographyIndex, setGeographyIndex] = useState(null);
     const [loadError, setLoadError] = useState('');
     const [provinceCode, setProvinceCode] = useState('');
@@ -223,8 +223,8 @@ export default function CambodiaGeographicalList() {
 
         const selectedProvince = provinces.find((province) => province.code === provinceCode);
         const title = scope === 'all'
-            ? 'Cambodia Geographical List - All Provinces'
-            : `Cambodia Geographical List - ${selectedProvince?.nameKh || selectedProvince?.nameEn || 'Selected Province'}`;
+            ? `${pageTitle} - All Provinces`
+            : `${pageTitle} - ${selectedProvince?.nameKh || selectedProvince?.nameEn || 'Selected Province'}`;
         const printWindow = window.open('', '_blank');
         if (!printWindow) {
             setExportError('កម្មវិធីរុករកបានរារាំងផ្ទាំងថ្មី។ សូមអនុញ្ញាត Pop-ups រួចសាកល្បងម្ដងទៀត។');
@@ -247,7 +247,7 @@ export default function CambodiaGeographicalList() {
         <main className="flex min-h-[calc(100vh-52px)] min-w-0 flex-1 flex-col overflow-x-clip bg-gray-50 p-6">
             <header className="flex shrink-0 flex-wrap items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold leading-tight text-gray-800">CambodiaGeographicalList</h1>
+                    <h1 className="text-2xl font-bold leading-tight text-gray-800">{pageTitle}</h1>
                     <p className="mt-1 text-sm text-gray-500">ស្វែងរកភូមិសាស្ត្រកម្ពុជាតាម រាជធានី/ខេត្ត ស្រុក ឃុំ និងភូមិ</p>
                 </div>
                 <section aria-label="Cambodia geographical filters" className="grid w-full gap-3 rounded-lg border border-gray-200 bg-white p-3 lg:w-auto lg:grid-cols-4">

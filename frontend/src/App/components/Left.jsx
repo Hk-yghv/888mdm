@@ -15,7 +15,15 @@ const SIDEBAR_ROUTE_GROUPS = [
     { menuRoute: Route.dashboard, paths: [Route.start, Route.dashboard] },
     { menuRoute: Route.customer, paths: [Route.customer] },
     { menuRoute: Route.customerContract.list, paths: [Route.customerContract.list, Route.customerContract.create] },
-    { menuRoute: Route.calculateSchedule, paths: [Route.calculateSchedule] },
+    {
+        menuRoute: Route.calculateSchedule,
+        paths: [
+            Route.calculateSchedule,
+            Route.settings.cambodiaGeographicalList,
+            Route.settings.address,
+            Route.settings.checkColor,
+        ],
+    },
     { menuRoute: Route.contract.applicant, paths: [Route.contract.applicant, Route.contract.applicant_create] },
     { menuRoute: Route.contract.approval, paths: [Route.contract.approval] },
     { menuRoute: Route.contract.activate, paths: [Route.contract.activate, Route.contract.payment_schedule] },
@@ -53,7 +61,6 @@ const SIDEBAR_ROUTE_GROUPS = [
     { menuRoute: Route.settings.printDocument, paths: [Route.settings.printDocument] },
     { menuRoute: Route.settings.lostMode, paths: [Route.settings.lostMode] },
     { menuRoute: Route.settings.name, paths: [Route.settings.name] },
-    { menuRoute: Route.settings.cambodiaGeographicalList, paths: [Route.settings.cambodiaGeographicalList] },
     { menuRoute: Route.report.reportActivated, paths: [Route.report.reportActivated] },
     { menuRoute: Route.report.reportCustomer, paths: [Route.report.reportCustomer] },
     { menuRoute: Route.report.reportCustomerComment, paths: [Route.report.reportCustomerComment] },
@@ -90,6 +97,12 @@ const INSTALLMENT_MENU_ROUTES = [
     Route.installment.recipt,
     Route.installment.calender,
 ];
+const CALCULATOR_MENU_ROUTES = [
+    Route.calculateSchedule,
+    Route.settings.cambodiaGeographicalList,
+    Route.settings.address,
+    Route.settings.checkColor,
+];
 const SETTINGS_MENU_ROUTES = [
     Route.settings.brandSubbrand,
     Route.settings.role,
@@ -98,7 +111,6 @@ const SETTINGS_MENU_ROUTES = [
     Route.settings.printDocument,
     Route.settings.lostMode,
     Route.settings.name,
-    Route.settings.cambodiaGeographicalList,
 ];
 const REPORT_MENU_ROUTES = [
     Route.report.reportActivated,
@@ -126,7 +138,11 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
     const activeRoute = getActiveMenuRoute(pathname);
     const isRestricted = !isSuperAdmin && hasConfiguredPermissions(permissions);
     const canRead = (route) => !isRestricted || canReadRoute(route, permissions);
+    const addressMenuRoute = canRead(Route.settings.address)
+        ? Route.settings.address
+        : Route.settings.cambodiaGeographicalList;
     const showContractMenu = CONTRACT_MENU_ROUTES.some(canRead);
+    const showCalculatorMenu = CALCULATOR_MENU_ROUTES.some(canRead);
     const showPrintMenu = [Route.print.printID, Route.print.printDocument].some(canRead);
     const showInstallmentMenu = INSTALLMENT_MENU_ROUTES.some(canRead);
     const showDeviceCustomerMenu = canRead(Route.deviceCustomer.lostMode);
@@ -141,6 +157,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
     const showDataManagementMenu = DATA_MANAGEMENT_MENU_ROUTES.some(canRead);
     const showAccountingMenu = ACCOUNTING_MENU_ROUTES.some(canRead);
     const [contractOpen, setContractOpen] = useState(false);
+    const [calculatorOpen, setCalculatorOpen] = useState(false);
     const [installmentOpen, setInstallmentOpen] = useState(false);
     const [deviceCustomerOpen, setDeviceCustomerOpen] = useState(false);
     const [teamOpen, setTeamOpen] = useState(false);
@@ -152,6 +169,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
 
     useEffect(() => {
         if (CONTRACT_MENU_ROUTES.includes(activeRoute)) setContractOpen(true);
+        if (CALCULATOR_MENU_ROUTES.includes(activeRoute)) setCalculatorOpen(true);
         if (INSTALLMENT_MENU_ROUTES.includes(activeRoute)) setInstallmentOpen(true);
         if (activeRoute === Route.deviceCustomer.lostMode) setDeviceCustomerOpen(true);
         if ([Route.team.member, Route.team.dayoff, Route.team.organizationalChart].includes(activeRoute)) {
@@ -270,12 +288,36 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                     </div>
                 </Link>
 
-                <Link to={Route.calculateSchedule} className={`block ${canRead(Route.calculateSchedule) ? '' : 'hidden'}`}>
-                    <div className={topLevelClassName(activeRoute === Route.calculateSchedule)}>
-                        <MdEventAvailable />
-                        <span>Calculate Schedule</span>
+                <div className={`mb-1 ${showCalculatorMenu ? '' : 'hidden'}`}>
+                    <button type="button" onClick={() => setCalculatorOpen(!calculatorOpen)} aria-expanded={calculatorOpen} className={menuButtonClassName(calculatorOpen)}>
+                        <span className="flex items-center gap-2">
+                            <MdEventAvailable />
+                            Calculator
+                        </span>
+                        <IoChevronDownOutline className={`transition-transform duration-300 ease-in-out ${calculatorOpen ? "rotate-180" : "rotate-0"}`} />
+                    </button>
+                    <div className={dropdownClassName(calculatorOpen)} aria-hidden={!calculatorOpen}>
+                        <div className="sidebar-dropdown__inner">
+                            <div className="ml-3 pl-1 pt-2">
+                                <Link to={Route.calculateSchedule} className={`${submenuLinkClassName(pathname === Route.calculateSchedule)} ${canRead(Route.calculateSchedule) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <span>Calculator</span>
+                                    </li>
+                                </Link>
+                                <Link to={addressMenuRoute} className={`${submenuLinkClassName(pathname === addressMenuRoute)} ${canRead(addressMenuRoute) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <span>Address</span>
+                                    </li>
+                                </Link>
+                                <Link to={Route.settings.checkColor} className={`${submenuLinkClassName(pathname === Route.settings.checkColor)} ${canRead(Route.settings.checkColor) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <span>Check Color</span>
+                                    </li>
+                                </Link>
+                            </div>
+                        </div>
                     </div>
-                </Link>
+                </div>
 
                 <Link to={Route.reCalculateSchedule} className={`block ${canRead(Route.reCalculateSchedule) ? '' : 'hidden'}`}>
                     <div className={topLevelClassName(activeRoute === Route.reCalculateSchedule)}>
@@ -648,12 +690,6 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                                 <Link to={Route.settings.name} className={`${submenuLinkClassName(activeRoute === Route.settings.name)} ${canRead(Route.settings.name) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Name</span>
-                                    </li>
-                                </Link>
-
-                                <Link to={Route.settings.cambodiaGeographicalList} className={`${submenuLinkClassName(activeRoute === Route.settings.cambodiaGeographicalList)} ${canRead(Route.settings.cambodiaGeographicalList) ? '' : 'hidden'}`}>
-                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
-                                        <span>CambodiaGeographicalList</span>
                                     </li>
                                 </Link>
 

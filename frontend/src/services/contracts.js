@@ -169,6 +169,13 @@ export async function submitInstallmentPayment(contractId, month, details) {
   });
 }
 
+export async function addInstallmentMoreCharge(contractId, month, details) {
+  return request(`/contracts/${encodeURIComponent(contractId)}/installments/${encodeURIComponent(month)}/more`, {
+    method: 'PATCH',
+    body: JSON.stringify(details),
+  });
+}
+
 export async function submitInstallmentPenalty(contractId, month, details) {
   return request(`/contracts/${encodeURIComponent(contractId)}/installments/${encodeURIComponent(month)}/penalty`, {
     method: 'PATCH',
@@ -192,6 +199,20 @@ export async function checkInstallmentPayment(contractId, month, details) {
 
 export async function rejectInstallmentPayment(contractId, month, details) {
   return request(`/contracts/${encodeURIComponent(contractId)}/installments/${encodeURIComponent(month)}/payment/reject`, {
+    method: 'PATCH',
+    body: JSON.stringify(details),
+  });
+}
+
+export async function checkRedeemMorePayment(contractId, paymentId, details) {
+  return request(`/contracts/${encodeURIComponent(contractId)}/redeem-more/${encodeURIComponent(paymentId)}/check`, {
+    method: 'PATCH',
+    body: JSON.stringify(details),
+  });
+}
+
+export async function rejectRedeemMorePayment(contractId, paymentId, details) {
+  return request(`/contracts/${encodeURIComponent(contractId)}/redeem-more/${encodeURIComponent(paymentId)}/reject`, {
     method: 'PATCH',
     body: JSON.stringify(details),
   });

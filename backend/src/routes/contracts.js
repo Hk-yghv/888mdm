@@ -205,6 +205,19 @@ function getInstallmentPenaltyDays(row, today = getCambodiaDate()) {
   return Math.max(Number(row.penaltyDays) || 0, lateDays - waivedDays);
 }
 
+function getOtherChargesTotal(row) {
+  const total = (Array.isArray(row.otherCharges) ? row.otherCharges : [])
+    .reduce((sum, charge) => sum + (Number(charge.amount) || 0), 0);
+  return roundMoney(total);
+}
+
+function getOtherChargesReason(row) {
+  return (Array.isArray(row.otherCharges) ? row.otherCharges : [])
+    .map((charge) => (typeof charge.reason === 'string' ? charge.reason.trim() : ''))
+    .filter(Boolean)
+    .join('; ');
+}
+
 function parseScheduleNumber(value, field) {
   const text = String(value ?? '').replace('%', '').trim();
   const parsed = Number(text);
@@ -363,10 +376,15 @@ async function getNextReceiptIdentifier(contractId, type, paymentDate) {
   const path = type === 'orReceipt'
     ? 'paymentSchedule.rows.payments.orReceipt'
     : 'disbursement.dvReceipt';
-  const existingNumbers = await Contract.distinct(path, {
-    ...getContractTenantFilter(),
-    [path]: { $regex: regex },
-  });
+  const receiptPaths = type === 'orReceipt'
+    ? [path, 'redemption.otherPayments.orReceipt']
+    : [path];
+  const existingNumbers = (await Promise.all(receiptPaths.map((receiptPath) => (
+    Contract.distinct(receiptPath, {
+      ...getContractTenantFilter(),
+      [receiptPath]: { $regex: regex },
+    })
+  )))).flat();
   return formatIdentifier(settings, getHighestIdentifierNumber(existingNumbers, settings) + 1);
 }
 
@@ -930,6 +948,84 @@ async function shouldRequireAccountFields(paymentMethodName, contract) {
   return setting ? setting.showAccounts !== false : true;
 }
 
+router.patch('/:id/installments/:month/more', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const month = Number(req.params.month);
+    if (!Number.isInteger(month) || month < 1) {
+      return res.status(400).json({ message: 'Installment month must be a positive whole number' });
+    }
+    const amount = Number(req.body.amount);
+    const reason = requiredText(req.body.reason, 'Reason');
+    if (!Number.isFinite(amount) || amount <= 0 || reason.length > 1000) {
+      return res.status(400).json({ message: 'More amount or reason is invalid' });
+    }
+
+    const contract = await Contract.findOne({ _id: req.params.id, status: 'activated' }).lean();
+    if (!contract?.paymentSchedule?.finalizedAt || !Array.isArray(contract.paymentSchedule.rows)) {
+      return res.status(409).json({ message: 'An activated payment schedule is required' });
+    }
+    const rowIndex = contract.paymentSchedule.rows.findIndex((row, index) => Number(row.month || index + 1) === month);
+    if (rowIndex < 0) {
+      return res.status(404).json({ message: 'Installment month was not found' });
+    }
+    if (contract.paymentSchedule.rows.some((scheduleRow) => (
+      (scheduleRow.payments || []).some((payment) => payment.status === 'Pending Paid')
+    ))) {
+      return res.status(409).json({ message: 'Resolve the pending payment before adding a More amount' });
+    }
+    const charge = {
+      chargeId: new mongoose.Types.ObjectId().toString(),
+      amount: roundMoney(amount),
+      reason,
+      recordedAt: new Date(),
+    };
+    const rows = contract.paymentSchedule.rows.map((scheduleRow, index) => {
+      if (index !== rowIndex) return scheduleRow;
+      const otherCharges = [
+        ...(Array.isArray(scheduleRow.otherCharges) ? scheduleRow.otherCharges : []),
+        charge,
+      ];
+      const baseDue = Number(scheduleRow.principal || 0) + Number(scheduleRow.interest || 0);
+      const penaltyDue = Number(scheduleRow.penalty) || 0;
+      return {
+        ...scheduleRow,
+        otherCharges,
+        totalDue: roundMoney(baseDue + penaltyDue + getOtherChargesTotal({ otherCharges })),
+      };
+    });
+    const scheduleTotalDue = contract.paymentSchedule.totalDue == null
+      ? contract.paymentSchedule.rows.reduce((total, scheduleRow) => (
+        total
+        + Number(scheduleRow.principal || 0)
+        + Number(scheduleRow.interest || 0)
+        + (Number(scheduleRow.penalty) || 0)
+        + getOtherChargesTotal(scheduleRow)
+      ), 0)
+      : Number(contract.paymentSchedule.totalDue);
+    const updated = await Contract.findOneAndUpdate(
+      { _id: contract._id, status: 'activated', updatedAt: contract.updatedAt },
+      {
+        $set: {
+          'paymentSchedule.rows': rows,
+          'paymentSchedule.totalDue': roundMoney(scheduleTotalDue + charge.amount),
+        },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!updated) {
+      return res.status(409).json({ message: 'The contract changed while saving; refresh and try again' });
+    }
+
+    return res.json({ contract: updated, charge });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.patch('/:id/installments/:month/payment', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -981,20 +1077,26 @@ router.patch('/:id/installments/:month/payment', async (req, res, next) => {
     const principal = Number(row.principal);
     const interest = Number(row.interest);
     const customerPaid = Number(row.customerPaid) || 0;
+    const otherPaid = Number(row.otherPaid) || 0;
+    const otherDue = getOtherChargesTotal(row);
     if (!Number.isFinite(principal) || !Number.isFinite(interest) || principal < 0 || interest < 0) {
       return res.status(400).json({ message: 'Installment amounts are invalid' });
     }
-    const penaltyDays = getInstallmentPenaltyDays(row);
+    const corePaid = Math.max(0, customerPaid - otherPaid);
+    const penaltyDays = principal + interest > corePaid ? getInstallmentPenaltyDays(row) : 0;
     const dailyPenaltyAmount = await getDailyPenaltyAmountForContract(contract);
     const penaltyAmount = roundMoney(penaltyDays * dailyPenaltyAmount);
-    const totalDue = roundMoney(principal + interest + penaltyAmount);
+    const totalDue = roundMoney(principal + interest + penaltyAmount + otherDue);
     const paymentAmount = roundMoney(totalDue - customerPaid);
     if (paymentAmount <= 0) {
       return res.status(409).json({ message: 'This installment has no outstanding balance' });
     }
 
     const duplicateReceipt = await Contract.exists({
-      'paymentSchedule.rows.payments.orReceipt': orReceipt,
+      $or: [
+        { 'paymentSchedule.rows.payments.orReceipt': orReceipt },
+        { 'redemption.otherPayments.orReceipt': orReceipt },
+      ],
     });
     if (duplicateReceipt) {
       return res.status(409).json({ message: 'OR.Receipt number is already in use' });
@@ -1003,6 +1105,8 @@ router.patch('/:id/installments/:month/payment', async (req, res, next) => {
     const payment = {
       orReceipt,
       paymentAmount,
+      otherAmount: roundMoney(Math.max(0, otherDue - otherPaid)),
+      otherReason: getOtherChargesReason(row),
       penaltyDays,
       penaltyAmount,
       paymentMethod,
@@ -1085,7 +1189,10 @@ router.patch('/:id/installments/:month/penalty', async (req, res, next) => {
     }
 
     const duplicateReceipt = await Contract.exists({
-      'paymentSchedule.rows.payments.orReceipt': orReceipt,
+      $or: [
+        { 'paymentSchedule.rows.payments.orReceipt': orReceipt },
+        { 'redemption.otherPayments.orReceipt': orReceipt },
+      ],
     });
     if (duplicateReceipt) {
       return res.status(409).json({ message: 'OR.Receipt number is already in use' });
@@ -1173,16 +1280,21 @@ router.patch('/:id/installments/payoff', async (req, res, next) => {
       const principal = Number(row.principal);
       const interest = Number(row.interest);
       const customerPaid = Number(row.customerPaid) || 0;
+      const otherPaid = Number(row.otherPaid) || 0;
+      const corePaid = Math.max(0, customerPaid - otherPaid);
+      const otherAmount = Math.max(0, getOtherChargesTotal(row) - otherPaid);
       if (!Number.isFinite(principal) || !Number.isFinite(interest) || principal < 0 || interest < 0) {
         const error = new Error(`Month ${index + 1} installment amounts are invalid`);
         error.status = 400;
         throw error;
       }
-      const penalty = principal + interest > customerPaid
+      const penalty = principal + interest > corePaid
         ? roundMoney(getInstallmentPenaltyDays(row) * dailyPenaltyAmount)
         : 0;
-      const amount = roundMoney(Math.max(0, principal + interest + penalty - customerPaid));
-      return amount > 0 ? { month: Number(row.month || index + 1), amount } : null;
+      const amount = roundMoney(Math.max(0, principal + interest + penalty - corePaid) + otherAmount);
+      return amount > 0
+        ? { month: Number(row.month || index + 1), amount, otherAmount }
+        : null;
     }).filter(Boolean);
     const paymentAmount = roundMoney(allocations.reduce((total, allocation) => total + allocation.amount, 0));
     if (paymentAmount <= 0 || !allocations.length) {
@@ -1190,7 +1302,10 @@ router.patch('/:id/installments/payoff', async (req, res, next) => {
     }
 
     const duplicateReceipt = await Contract.exists({
-      'paymentSchedule.rows.payments.orReceipt': orReceipt,
+      $or: [
+        { 'paymentSchedule.rows.payments.orReceipt': orReceipt },
+        { 'redemption.otherPayments.orReceipt': orReceipt },
+      ],
     });
     if (duplicateReceipt) {
       return res.status(409).json({ message: 'OR.Receipt number is already in use' });
@@ -1200,6 +1315,11 @@ router.patch('/:id/installments/payoff', async (req, res, next) => {
       kind: 'payoff',
       orReceipt,
       paymentAmount,
+      otherAmount: roundMoney(allocations.reduce((total, allocation) => total + allocation.otherAmount, 0)),
+      otherReason: rows
+        .map((row) => getOtherChargesReason(row))
+        .filter(Boolean)
+        .join('; '),
       allocations,
       paymentMethod,
       fromAccount,
@@ -1320,24 +1440,33 @@ router.patch('/:id/installments/:month/payment/check', async (req, res, next) =>
       }
       const allocationByMonth = new Map(allocations.map((allocation) => [
         Number(allocation.month),
-        Number(allocation.amount),
+        allocation,
       ]));
-      const allocatedTotal = Array.from(allocationByMonth.values()).reduce((total, amount) => total + amount, 0);
+      const allocatedTotal = Array.from(allocationByMonth.values())
+        .reduce((total, allocation) => total + Number(allocation.amount), 0);
       if (allocationByMonth.size !== allocations.length
-        || Array.from(allocationByMonth.values()).some((amount) => !Number.isFinite(amount) || amount <= 0)
+        || Array.from(allocationByMonth.values()).some((allocation) => (
+          !Number.isFinite(Number(allocation.amount))
+          || Number(allocation.amount) <= 0
+          || !Number.isFinite(Number(allocation.otherAmount || 0))
+          || Number(allocation.otherAmount || 0) < 0
+          || Number(allocation.otherAmount || 0) > Number(allocation.amount)
+        ))
         || Math.abs(allocatedTotal - paymentAmount) > 0.005) {
         return res.status(409).json({ message: 'The payoff allocation is invalid' });
       }
       rows = contract.paymentSchedule.rows.map((scheduleRow, index) => {
         const monthNumber = Number(scheduleRow.month || index + 1);
-        const allocatedAmount = allocationByMonth.get(monthNumber) || 0;
-        if (allocatedAmount && !allocationByMonth.delete(monthNumber)) {
+        const allocation = allocationByMonth.get(monthNumber);
+        const allocatedAmount = Number(allocation?.amount) || 0;
+        if (allocation && !allocationByMonth.delete(monthNumber)) {
           return scheduleRow;
         }
         return {
           ...scheduleRow,
           ...(allocatedAmount ? {
             customerPaid: roundMoney((Number(scheduleRow.customerPaid) || 0) + allocatedAmount),
+            otherPaid: roundMoney((Number(scheduleRow.otherPaid) || 0) + (Number(allocation.otherAmount) || 0)),
             paidDate: payment.date,
           } : {}),
           ...(index === rowIndex ? { payments: updatedPayments } : {}),
@@ -1356,6 +1485,7 @@ router.patch('/:id/installments/:month/payment/check', async (req, res, next) =>
           ? {
             ...scheduleRow,
             customerPaid: roundMoney((Number(scheduleRow.customerPaid) || 0) + paymentAmount),
+            otherPaid: roundMoney((Number(scheduleRow.otherPaid) || 0) + (Number(payment.otherAmount) || 0)),
             paidDate: payment.date,
             payments: updatedPayments,
           }
@@ -1450,6 +1580,114 @@ router.patch('/:id/installments/:month/payment/reject', async (req, res, next) =
   }
 });
 
+router.patch('/:id/redeem-more/:paymentId/check', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const submittedBy = requiredText(req.body.submittedBy, 'Submit by');
+    const checkedBy = requiredText(req.body.checkedBy, 'Checked by');
+    const checkedDate = requiredText(req.body.checkedDate, 'Check date');
+    const checkedTime = requiredText(req.body.checkedTime, 'Check time');
+    const reference = typeof req.body.reference === 'string' ? req.body.reference.trim() : '';
+    const remark = typeof req.body.remark === 'string' ? req.body.remark.trim() : '';
+    if (!isValidScheduleDate(checkedDate) || !/^\d{2}:\d{2}(?::\d{2})?$/.test(checkedTime)) {
+      return res.status(400).json({ message: 'Check date or time is invalid' });
+    }
+    if (reference.length > 1000 || remark.length > 1000) {
+      return res.status(400).json({ message: 'Reference and remark must be 1000 characters or fewer' });
+    }
+
+    const contract = await Contract.findOne({ _id: req.params.id, status: 'redeemed' }).lean();
+    const payments = contract?.redemption?.otherPayments || [];
+    const paymentIndex = payments.findIndex((payment) => (
+      payment.paymentId === req.params.paymentId && payment.status === 'Pending Paid'
+    ));
+    if (paymentIndex < 0) {
+      return res.status(409).json({ message: 'No pending More payment was found' });
+    }
+    const dateTimeError = validatePaymentCheckDateTime({
+      payment: payments[paymentIndex],
+      checkedDate,
+      checkedTime,
+    });
+    if (dateTimeError) {
+      return res.status(400).json({ message: dateTimeError });
+    }
+
+    const payment = {
+      ...payments[paymentIndex],
+      status: 'Paid',
+      submittedBy,
+      checkedBy,
+      checkedDate,
+      checkedTime,
+      checkedAt: new Date(),
+      reference: reference || payments[paymentIndex].otherReason || '',
+      remark,
+    };
+    const updatedPayments = payments.map((item, index) => (index === paymentIndex ? payment : item));
+    const updated = await Contract.findOneAndUpdate(
+      { _id: contract._id, status: 'redeemed', updatedAt: contract.updatedAt },
+      { $set: { 'redemption.otherPayments': updatedPayments } },
+      { new: true, runValidators: true },
+    );
+    if (!updated) {
+      return res.status(409).json({ message: 'The contract changed while checking; refresh and try again' });
+    }
+
+    return res.json({ contract: updated, payment });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch('/:id/redeem-more/:paymentId/reject', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const rejectedBy = requiredText(req.body.rejectedBy, 'Rejected by');
+    const rejectionComment = requiredText(req.body.comment, 'Comment');
+    if (rejectionComment.length > 1000) {
+      return res.status(400).json({ message: 'Comment must be 1000 characters or fewer' });
+    }
+
+    const contract = await Contract.findOne({ _id: req.params.id, status: 'redeemed' }).lean();
+    const payments = contract?.redemption?.otherPayments || [];
+    const paymentIndex = payments.findIndex((payment) => (
+      payment.paymentId === req.params.paymentId && payment.status === 'Pending Paid'
+    ));
+    if (paymentIndex < 0) {
+      return res.status(409).json({ message: 'No pending More payment was found' });
+    }
+
+    const payment = {
+      ...payments[paymentIndex],
+      status: 'Rejected',
+      orReceipt: '',
+      rejectedBy,
+      rejectionComment,
+      rejectedAt: new Date(),
+    };
+    const updatedPayments = payments.map((item, index) => (index === paymentIndex ? payment : item));
+    const updated = await Contract.findOneAndUpdate(
+      { _id: contract._id, status: 'redeemed', updatedAt: contract.updatedAt },
+      { $set: { 'redemption.otherPayments': updatedPayments } },
+      { new: true, runValidators: true },
+    );
+    if (!updated) {
+      return res.status(409).json({ message: 'The contract changed while rejecting the payment; refresh and try again' });
+    }
+
+    return res.json({ contract: updated, payment });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.patch('/:id/installments/:month/waive-penalty', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -1477,9 +1715,10 @@ router.patch('/:id/installments/:month/waive-penalty', async (req, res, next) =>
     }
     const dailyPenaltyAmount = await getDailyPenaltyAmountForContract(contract);
     const customerPaid = Number(row.customerPaid) || 0;
+    const corePaid = Math.max(0, customerPaid - (Number(row.otherPaid) || 0));
     const baseAmount = Number(row.principal) + Number(row.interest);
     const currentPenaltyDays = getInstallmentPenaltyDays(row);
-    if (customerPaid >= baseAmount + roundMoney(currentPenaltyDays * dailyPenaltyAmount)) {
+    if (corePaid >= baseAmount + roundMoney(currentPenaltyDays * dailyPenaltyAmount)) {
       return res.status(409).json({ message: 'A paid installment cannot have its penalty changed' });
     }
 
@@ -1497,12 +1736,21 @@ router.patch('/:id/installments/:month/waive-penalty', async (req, res, next) =>
           penaltyWaivedDays: (Number(scheduleRow.penaltyWaivedDays) || 0) + daysToWaive,
         } : { penaltyDays: currentRowPenaltyDays }),
         penalty,
-        totalDue: roundMoney(Number(scheduleRow.principal) + Number(scheduleRow.interest) + penalty),
+        totalDue: roundMoney(
+          Number(scheduleRow.principal)
+          + Number(scheduleRow.interest)
+          + penalty
+          + getOtherChargesTotal(scheduleRow),
+        ),
       };
     });
     const totalPenalty = roundMoney(rows.reduce((total, scheduleRow) => total + (Number(scheduleRow.penalty) || 0), 0));
     const totalDue = roundMoney(rows.reduce((total, scheduleRow) => (
-      total + Number(scheduleRow.principal || 0) + Number(scheduleRow.interest || 0) + (Number(scheduleRow.penalty) || 0)
+      total
+      + Number(scheduleRow.principal || 0)
+      + Number(scheduleRow.interest || 0)
+      + (Number(scheduleRow.penalty) || 0)
+      + getOtherChargesTotal(scheduleRow)
     ), 0));
     const updated = await Contract.findOneAndUpdate(
       { _id: contract._id, status: 'activated', updatedAt: contract.updatedAt },
@@ -1958,10 +2206,13 @@ router.patch('/:id/actions', async (req, res, next) => {
         const principal = Number(row.principal);
         const interest = Number(row.interest);
         const customerPaid = Number(row.customerPaid) || 0;
-        const penalty = principal + interest > customerPaid
+        const otherPaid = Number(row.otherPaid) || 0;
+        const corePaid = Math.max(0, customerPaid - otherPaid);
+        const otherDue = getOtherChargesTotal(row);
+        const penalty = principal + interest > corePaid
           ? roundMoney(getInstallmentPenaltyDays(row) * dailyPenaltyAmount)
           : 0;
-        return roundMoney(principal + interest + penalty - customerPaid) > 0.005;
+        return roundMoney(principal + interest + penalty + otherDue - customerPaid) > 0.005;
       });
       if (hasPendingPayment || hasOutstandingBalance) {
         return res.status(409).json({ message: `All installment payments must be confirmed before requesting ${redemptionType.toLowerCase()}` });
@@ -2009,10 +2260,44 @@ router.patch('/:id/actions', async (req, res, next) => {
         },
         { new: true, runValidators: true },
       );
+    } else if (action === 'reopenRedeemDecision') {
+      const currentContract = await Contract.findOne({
+        _id: req.params.id,
+        status: 'redeemed',
+        deviceStatus: 'Pending Unenrole',
+      })
+        .select('updatedAt')
+        .lean();
+      if (!currentContract) {
+        return res.status(409).json({ message: 'Only a confirmed Redeem or Renew awaiting unenrolment can be reopened' });
+      }
+      updated = await Contract.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          status: 'redeemed',
+          deviceStatus: 'Pending Unenrole',
+          updatedAt: currentContract.updatedAt,
+        },
+        {
+          $set: {
+            status: 'activated',
+            deviceStatus: 'Enroled',
+            'redemption.status': 'Pending',
+            'redemption.decisionReopenedAt': new Date(),
+          },
+        },
+        { new: true, runValidators: true },
+      );
     } else if (action === 'finalizeRedeemUnenrole') {
       const redeemedBy = requiredText(details.redeemedBy, 'Redeem By');
       const unenroledBy = requiredText(details.unenroledBy, 'Unenrole By');
       const confirmedUnenroledBy = requiredText(details.confirmedUnenroledBy, 'Confirm Unenrole By');
+      const requestedOtherAmount = details.otherAmount == null || details.otherAmount === ''
+        ? 0
+        : Number(details.otherAmount);
+      if (!Number.isFinite(requestedOtherAmount) || requestedOtherAmount < 0) {
+        return res.status(400).json({ message: 'More amount must be a non-negative number' });
+      }
       const tenantFilter = getContractTenantFilter();
       const currentContract = await Contract.findOne({
         $and: [
@@ -2026,7 +2311,7 @@ router.patch('/:id/actions', async (req, res, next) => {
           },
         ],
       })
-        .select('data.imei')
+        .select('data.imei data.brandId data.subBrandId')
         .lean();
       if (!currentContract) {
         return res.status(409).json({ message: 'Contract is not in the required stage for this action' });
@@ -2034,6 +2319,48 @@ router.patch('/:id/actions', async (req, res, next) => {
       const imei = String(currentContract.data?.imei || '').replace(/\D/g, '');
       if (!/^\d{15}$/.test(imei)) {
         return res.status(409).json({ message: 'A valid IMEI is required to confirm device unenrolment' });
+      }
+
+      let otherPayment;
+      if (requestedOtherAmount > 0) {
+        const otherReason = requiredText(details.otherReason, 'More reason');
+        const otherDate = requiredText(details.otherDate, 'More payment date');
+        const orReceipt = requiredText(details.orReceipt, 'OR.Receipt');
+        if (otherReason.length > 1000 || !isValidScheduleDate(otherDate)) {
+          return res.status(400).json({ message: 'More reason or payment date is invalid' });
+        }
+        const subBrand = await getSubBrandForContract(currentContract);
+        const receiptSettings = getIdentifierSettings(subBrand, 'orReceipt', otherDate);
+        if (!isConfiguredIdentifier(orReceipt, receiptSettings)) {
+          return res.status(400).json({ message: `OR.Receipt must use the configured format ${identifierExample(receiptSettings)}` });
+        }
+        const duplicateReceipt = await Contract.exists({
+          $and: [
+            tenantFilter,
+            {
+              $or: [
+                { 'paymentSchedule.rows.payments.orReceipt': orReceipt },
+                { 'redemption.otherPayments.orReceipt': orReceipt },
+              ],
+            },
+          ],
+        });
+        if (duplicateReceipt) {
+          return res.status(409).json({ message: 'OR.Receipt number is already in use' });
+        }
+        otherPayment = {
+          paymentId: new mongoose.Types.ObjectId().toString(),
+          kind: 'other',
+          orReceipt,
+          paymentAmount: roundMoney(requestedOtherAmount),
+          otherAmount: roundMoney(requestedOtherAmount),
+          otherReason,
+          date: otherDate,
+          status: 'Pending Paid',
+          submittedBy: confirmedUnenroledBy,
+          confirmedUnenroledBy,
+          recordedAt: new Date(),
+        };
       }
 
       const imeiPattern = new RegExp(`^\\s*${imei.split('').join('\\s*')}\\s*$`);
@@ -2071,6 +2398,10 @@ router.patch('/:id/actions', async (req, res, next) => {
         if (contract.status !== 'redeemed' && !contract.redemption?.redeemedAt) {
           values['redemption.redeemedAt'] = completedAt;
         }
+        const update = { $set: values };
+        if (otherPayment && String(contract._id) === String(currentContract._id)) {
+          update.$push = { 'redemption.otherPayments': otherPayment };
+        }
         return {
           updateOne: {
             filter: {
@@ -2080,7 +2411,7 @@ router.patch('/:id/actions', async (req, res, next) => {
               'data.imei': imeiPattern,
               ...tenantFilter,
             },
-            update: { $set: values },
+            update,
           },
         };
       }), { ordered: true });

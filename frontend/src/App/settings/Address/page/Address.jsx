@@ -1,11 +1,8 @@
 import React from 'react';
+import CambodiaGeographicalList from '../../CambodiaGeographicalList.jsx';
 
 const Address = () => {
-    return (
-        <div>
-            
-        </div>
-    );
+    return <CambodiaGeographicalList pageTitle="Address" />;
 };
 
 export default Address;

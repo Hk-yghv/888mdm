@@ -59,6 +59,7 @@
         "name": "/settings/name/list",
         "lostMode": "/settings/lost_mode/list",
         "cambodiaGeographicalList": "/settings/cambodia_geographical_list/list",
+        "checkColor": "/settings/check_color/list",
         "address": "/settings/address/list",
         "account": "/settings/account/list"
     },

@@ -12,6 +12,20 @@ export const getDateDayNumber = (value) => {
     return Math.floor(date.getTime() / 86400000);
 };
 
+export const getOtherChargesTotal = (row) => {
+    const total = (Array.isArray(row?.otherCharges) ? row.otherCharges : [])
+        .reduce((sum, charge) => sum + (Number(charge.amount) || 0), 0);
+    return Math.round((total + Number.EPSILON) * 100) / 100;
+};
+
+export const hasPaidScheduleMoreCharges = (schedule) => {
+    const chargedRows = (Array.isArray(schedule?.rows) ? schedule.rows : [])
+        .filter((row) => getOtherChargesTotal(row) > 0);
+    return chargedRows.length > 0 && chargedRows.every((row) => (
+        (Number(row.otherPaid) || 0) + 0.005 >= getOtherChargesTotal(row)
+    ));
+};
+
 export const getPaidLateDetails = (row, dailyPenaltyAmount) => {
     const dueDay = getDateDayNumber(row.dueDate);
     if (dueDay === null) return { lateDays: 0, penaltyDays: 0, penalty: 0 };
