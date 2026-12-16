@@ -29,6 +29,7 @@ export default defineConfig(({ command, mode }) => {
         'react-icons',
         'react-router-dom',
         'exceljs',
+        'html-to-image',
       ].map((packageName) => ({
         find: packageName,
         replacement: resolve(appDirectory, 'node_modules', packageName),
