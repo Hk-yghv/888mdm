@@ -32,13 +32,13 @@ import OrganizationalChart from '../../frontend/src/App/teams/page/Organizationa
 import EventManagement from '../../frontend/src/App/dataManagement/EventManagement.jsx';
 import ReportDaily from '../../frontend/src/App/dataManagement/ReportDaily.jsx';
 import CambodiaGeographicalList from '../../frontend/src/App/settings/CambodiaGeographicalList.jsx';
+import CheckColor from '../../frontend/src/App/settings/CheckColor.jsx';
 import CalculateSchedule from '../../frontend/src/App/calculate/CalculateSchedule.jsx';
 import AccountNameContext from '../../frontend/src/utils/accountNameContext.js';
 import { PagePermissionsContext } from '../../frontend/src/utils/pageTabPermissions.js';
 import { canReadRoute } from '../../frontend/src/utils/routePermissions.js';
 import { setCurrentBrandContext } from '../../frontend/src/utils/currentBrand.js';
 import { getCurrentSession, logoutAccount } from '../../frontend/src/services/accounts.js';
-import ColorIphone from './ColorIphone.jsx';
 
 const CALCULATOR_MENU_PATHS = new Set([
   '/calculate/schedule',
@@ -105,7 +105,7 @@ const PAGES = [
     path: '/settings/check_color/list',
     label: 'Check Color',
     icon: FaMobileAlt,
-    element: <ColorIphone />,
+    element: <CheckColor />,
   },
   {
     path: '/calculate/schedule',
