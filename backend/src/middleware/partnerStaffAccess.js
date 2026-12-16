@@ -1,3 +1,5 @@
+import { requireSettingsRead } from '../utils/settingsReadAccess.js';
+
 const STAFF_SYSTEM_PAGES = new Set([
   '/dashboard',
   '/report/paid-redeem-renew/list',
@@ -21,6 +23,15 @@ export function requirePartnerStaffPageRead(req, res, next) {
 
   const permissions = req.account?.permissions || {};
   if (req.isSuperAdmin || !Object.keys(permissions).length || permissions[page]?.read === true) {
+    req.partnerStaffPage = page;
+    return next();
+  }
+  if (page === '/settings/check_color/list' && !Object.prototype.hasOwnProperty.call(permissions, page)) {
+    try {
+      requireSettingsRead(req, '/settings/product_device/list', 'color');
+    } catch {
+      return res.status(403).json({ message: 'Read permission is required for this staff page' });
+    }
     req.partnerStaffPage = page;
     return next();
   }

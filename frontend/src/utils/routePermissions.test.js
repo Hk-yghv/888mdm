@@ -33,6 +33,23 @@ test('restricts unlisted routes when any route permissions are configured', () =
     assert.equal(canReadRoute('/settings/cambodia_geographical_list/list', permissions), false);
 });
 
+test('allows Check Color with either its dedicated permission or the legacy Color tab permission', () => {
+    const checkColorRoute = '/settings/check_color/list';
+    const productDeviceRoute = '/settings/product_device/list';
+
+    assert.equal(canReadRoute(checkColorRoute, {
+        [checkColorRoute]: { read: true },
+    }), true);
+    assert.equal(canReadRoute(checkColorRoute, {
+        [productDeviceRoute]: { read: true },
+        [`${productDeviceRoute}::tab:color`]: { read: true },
+    }), true);
+    assert.equal(canReadRoute(checkColorRoute, {
+        [productDeviceRoute]: { read: true },
+        [`${productDeviceRoute}::tab:color`]: { read: false },
+    }), false);
+});
+
 test('matches dynamic route patterns and finds the first readable fallback', () => {
     const permissions = {
         '/contract/activate/payment_schedule/:contractId': { read: true },

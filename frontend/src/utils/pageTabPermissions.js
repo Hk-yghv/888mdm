@@ -134,6 +134,14 @@ export const PAGE_ROUTE_ACTIONS = {
 };
 
 export const PAGE_PERMISSION_ALIASES = {
+    '/settings/check_color/list': [
+        {
+            route: '/settings/product_device/list',
+            tabId: 'color',
+            readActions: ['read'],
+            actions: {},
+        },
+    ],
     '/data_management/event_management/:recordId/detail': [
         {
             route: '/data_management/event_management',

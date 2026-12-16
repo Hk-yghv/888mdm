@@ -109,6 +109,23 @@ test('records the authorized staff page for downstream read-only data checks', (
   assert.equal(req.partnerStaffPage, '/dashboard');
 });
 
+test('allows Check Color access through the legacy Product/Device Color tab permission', () => {
+  const req = {
+    isSuperAdmin: false,
+    account: {
+      permissions: {
+        '/settings/product_device/list': { read: true },
+        '/settings/product_device/list::tab:color': { read: true },
+      },
+    },
+    get: () => '/settings/check_color/list',
+  };
+  let passed = false;
+  requirePartnerStaffPageRead(req, createResponse(), () => { passed = true; });
+  assert.equal(passed, true);
+  assert.equal(req.partnerStaffPage, '/settings/check_color/list');
+});
+
 test('allows only read-only HTTP methods', () => {
   for (const method of ['GET', 'HEAD', 'OPTIONS']) {
     let passed = false;
