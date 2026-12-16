@@ -473,14 +473,14 @@ export default function PaymentSchadule() {
                                 highlightMonth={highlightMonth}
                             />
                             {Array.isArray(contract.redemption?.otherPayments) && contract.redemption.otherPayments.length > 0 && (
-                                <section aria-label="Unenrole other payments" className="mt-5 rounded border border-gray-200 bg-white p-4">
-                                    <h2 className="mb-3 text-sm font-semibold text-gray-800">Unenrole More Payments</h2>
+                                <section aria-label="Unenrole System Fee payments" className="mt-5 rounded border border-gray-200 bg-white p-4">
+                                    <h2 className="mb-3 text-sm font-semibold text-gray-800">Unenrole System Fee Payments</h2>
                                     <div className="overflow-x-auto">
                                         <table className="min-w-full whitespace-nowrap text-left text-xs">
                                             <thead className="bg-slate-50 text-slate-700">
                                                 <tr>
                                                     <th className="px-3 py-2">Date</th>
-                                                    <th className="px-3 py-2 text-right">More</th>
+                                                    <th className="px-3 py-2 text-right">System Fee</th>
                                                     <th className="px-3 py-2">Reason</th>
                                                     <th className="px-3 py-2">OR.Receipt</th>
                                                     <th className="px-3 py-2">Confirm Unenrole By</th>

@@ -23,7 +23,7 @@ test('maps installment receipt data and classifies Cash and regular Paid', () =>
     assert.equal(details.contractNumber, 'HV-HQ-0000001');
     assert.equal(details.product, 'Phone');
     assert.equal(details.paymentMethod, 'Cash');
-    assert.deepEqual(details.amounts, { principal: 20, interest: 3, penalty: 2, other: 0, total: 25 });
+    assert.deepEqual(details.amounts, { principal: 20, interest: 3, penalty: 2, systemFee: 0, other: 0, total: 25 });
     assert.equal(details.isCash, true);
     assert.equal(details.isBank, false);
     assert.equal(details.penaltyReason, 'Late payment penalty');
@@ -69,7 +69,7 @@ test('sums principal and interest across all installments allocated to a payoff 
     const amounts = getReceiptAmounts(receipt);
     const details = getReceiptDetails(receipt);
 
-    assert.deepEqual(amounts, { principal: 200, interest: 15, penalty: 7, other: 0, total: 222 });
+    assert.deepEqual(amounts, { principal: 200, interest: 15, penalty: 7, systemFee: 0, other: 0, total: 222 });
     assert.deepEqual(details.amountBreakdown, {
         principal: [100, 100],
         interest: [8, 7],
@@ -99,7 +99,7 @@ test('sums every allocated month for a legacy Paid off receipt without a payment
         },
     });
 
-    assert.deepEqual(amounts, { principal: 300, interest: 24, penalty: 0, other: 0, total: 324 });
+    assert.deepEqual(amounts, { principal: 300, interest: 24, penalty: 0, systemFee: 0, other: 0, total: 324 });
 });
 
 test('recognizes legacy Pay by Cash values including Khmer account labels', () => {
@@ -161,7 +161,7 @@ test('places other comments beside the Other checkbox and does not check payment
     assert.equal(getReceiptAmounts({ row: {}, payment: {} }).total, 0);
 });
 
-test('shows an unenrole extra receipt under Other with its reason', () => {
+test('shows an unenrole extra receipt as a System Fee with its reason', () => {
     const details = getReceiptDetails({
         contract: { contractNumber: '1', data: { nameEn: 'Customer' } },
         row: {},
@@ -175,12 +175,12 @@ test('shows an unenrole extra receipt under Other with its reason', () => {
         },
     });
 
-    assert.deepEqual(details.amounts, { principal: 0, interest: 0, penalty: 0, other: 12.5, total: 12.5 });
-    assert.equal(details.otherReason, 'Device release fee');
+    assert.deepEqual(details.amounts, { principal: 0, interest: 0, penalty: 0, systemFee: 12.5, other: 0, total: 12.5 });
+    assert.equal(details.systemFeeReason, 'Device release fee');
     assert.equal(details.isPaid, false);
 });
 
-test('separates schedule More charges from principal and penalty on a single payoff receipt', () => {
+test('separates schedule System Fees from principal and penalty on a single payoff receipt', () => {
     const amounts = getReceiptAmounts({
         contract: {
             paymentSchedule: {
@@ -203,5 +203,30 @@ test('separates schedule More charges from principal and penalty on a single pay
         },
     });
 
-    assert.deepEqual(amounts, { principal: 100, interest: 10, penalty: 0, other: 15, total: 125 });
+    assert.deepEqual(amounts, { principal: 100, interest: 10, penalty: 0, systemFee: 15, other: 0, total: 125 });
+});
+
+test('keeps miscellaneous Other amounts separate from System Fees', () => {
+    const details = getReceiptDetails({
+        contract: {},
+        row: {},
+        payment: {
+            kind: 'other',
+            paymentAmount: 7,
+            systemFeeAmount: 5,
+            systemFeeReason: 'System charge',
+            otherMiscAmount: 2,
+            status: 'Paid',
+        },
+    });
+
+    assert.deepEqual(details.amounts, {
+        principal: 0,
+        interest: 0,
+        penalty: 0,
+        systemFee: 5,
+        other: 2,
+        total: 7,
+    });
+    assert.equal(details.systemFeeReason, 'System charge');
 });

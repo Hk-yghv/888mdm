@@ -90,7 +90,7 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
         const extraAmount = Number(moreAmount || 0);
         if (!Number.isFinite(extraAmount) || extraAmount < 0
             || (extraAmount > 0 && (!moreReason.trim() || !moreReceipt))) {
-            setActionError('Enter a valid More amount and reason, and wait for its OR.Receipt number');
+            setActionError('Enter a valid System Fee amount and reason, and wait for its OR.Receipt number');
             return;
         }
         setSaving(true);
@@ -101,10 +101,10 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                 redeemedBy: redeemedBy.trim(),
                 unenroledBy: unenroledBy.trim(),
                 confirmedUnenroledBy: confirmedUnenroledBy.trim(),
-                otherAmount: extraAmount,
+                systemFeeAmount: extraAmount,
                 ...(extraAmount > 0 ? {
-                    otherReason: moreReason.trim(),
-                    otherDate: moreDate,
+                    systemFeeReason: moreReason.trim(),
+                    systemFeeDate: moreDate,
                     orReceipt: moreReceipt,
                 } : {}),
             });
@@ -188,7 +188,7 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                             Confirming unenrolment updates all Redeem contracts with the same IMEI. Active contracts are not affected.
                         </p>
                         <p className='mt-2 text-xs text-blue-800'>
-                            More amounts already paid through the Repayment Schedule should not be entered again. Only add a separate amount if another charge is due during unenrolment.
+                            System Fees already paid through the Repayment Schedule should not be entered again. Only add a separate amount if another charge is due during unenrolment.
                         </p>
                         <form onSubmit={confirmUnenrole} className='mt-4 space-y-3'>
                             {!selectedContract.redemption?.redeemedBy && (
@@ -228,14 +228,14 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                             <div className='rounded-md border border-blue-100 bg-blue-50/60 p-3'>
                                 {hasPaidScheduleMore && !showMoreForm ? (
                                     <div className='text-sm text-gray-700'>
-                                        <p>Repayment Schedule More has already been paid, so it will not be added again.</p>
+                                        <p>Repayment Schedule System Fee has already been paid, so it will not be added again.</p>
                                         <button
                                             type='button'
                                             onClick={() => setShowMoreForm(true)}
                                             disabled={saving}
                                             className='mt-2 font-semibold text-blue-700 underline hover:text-blue-900 disabled:opacity-50'
                                         >
-                                            Add a separate Unenrole More amount
+                                            Add a separate Unenrole System Fee
                                         </button>
                                     </div>
                                 ) : (
@@ -256,7 +256,7 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                                             </button>
                                         )}
                                         <label className='block text-sm font-medium text-gray-700'>
-                                            {hasPaidScheduleMore ? 'Separate Unenrole More Amount (optional)' : 'More Amount (optional)'}
+                                            {hasPaidScheduleMore ? 'Separate Unenrole System Fee (optional)' : 'System Fee Amount (optional)'}
                                             <input
                                                 type='number'
                                                 min='0'
@@ -270,7 +270,7 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                                         {hasMoreAmount && (
                                             <>
                                                 <label className='mt-3 block text-sm font-medium text-gray-700'>
-                                                    Reason
+                                                    System Fee Reason
                                                     <textarea
                                                         value={moreReason}
                                                         onChange={(event) => setMoreReason(event.target.value)}

@@ -22,6 +22,15 @@ const ORRecipt = ({ receipts, selectedContractId, selectedReceipt }) => {
         contract._id === selectedContractId && payment.orReceipt === selectedReceipt
     ));
     const details = selected ? getReceiptDetails(selected) : null;
+    const reasonHeading = details?.amounts.systemFee > 0
+        ? 'មូលហេតុ System Fee(Reason for System Fee):'
+        : details?.amounts.other > 0 || details?.otherReason
+            ? 'មូលហេតុផ្សេងៗ(Reason for Other):'
+            : 'មូលហេតុពិន័យ(Reason for penalty):';
+    const otherLabel = details?.amounts.systemFee > 0 ? 'System Fee' : 'ផ្សេងៗ';
+    const otherReason = details?.amounts.systemFee > 0
+        ? details.systemFeeReason
+        : details?.otherReason;
 
     return (
         <div className="min-w-0">
@@ -96,18 +105,23 @@ const ORRecipt = ({ receipts, selectedContractId, selectedReceipt }) => {
                                     </td>
                                 </tr>
                                 <tr className='border '>
-                                    <td className='border p-2 w-70'>ផ្សេងៗ(Other)</td>
-                                    <td className='border p-2 '>{formatOptionalMoney(details.amounts.other)}</td>
+                                    <td className='border p-2'>ថ្លៃប្រព័ន្ធ(System Fee)</td>
+                                    <td className='border p-2 '>{formatOptionalMoney(details.amounts.systemFee)}</td>
                                     <td className='border p-2 '>លោះទ្រព្យបញ្ចាំ</td>
                                     <td className='p-2 flex items-center justify-center'>
                                         <div className='w-5 h-5 border border-blue-300 text-center leading-5'>{details.isPaidOff ? '✓' : ''}</div>
                                     </td>
                                 </tr>
                                 <tr className='border '>
+                                    <td className='border p-2 w-70'>ផ្សេងៗ(Other)</td>
+                                    <td className='border p-2 '>{formatOptionalMoney(details.amounts.other)}</td>
+                                    <td className='border p-2 ' colSpan={2}></td>
+                                </tr>
+                                <tr className='border '>
                                     <td className='border p-2 w-70'>សរុប(Total)</td>
                                     <td className='p-2 text-red-500 font-bold'>{formatMoney(details.amounts.total)}</td>
                                     <td className='border p-2 font-bold' style={{ textDecoration: 'underline' }} colSpan={2}>
-                                        <i>{details.amounts.other > 0 ? 'មូលហេតុផ្សេងៗ(Reason for Other):' : 'មូលហេតុពិន័យ(Reason for penalty):'}</i>
+                                        <i>{reasonHeading}</i>
                                     </td>
                                 </tr>
                                 <tr className='border '>
@@ -121,8 +135,10 @@ const ORRecipt = ({ receipts, selectedContractId, selectedReceipt }) => {
                                     <td className='p-2 flex items-center justify-center'><div className='w-5 h-5 border border-blue-300 text-center leading-5'>{details.isErasedPhone ? '✓' : ''}</div></td>
                                 </tr>
                                 <tr className='border '>
-                                    <td className='border p-2'>ផ្សេងៗ({details.otherReason || '..........................................'})</td>
-                                    <td className='p-2 flex items-center justify-center'><div className='w-5 h-5 border border-blue-300 text-center leading-5'>{details.otherReason ? '✓' : ''}</div></td>
+                                    {/* <td className='border p-2'>{otherLabel}({otherReason || '..........................................'})</td> */}
+                                    <td className='border p-2'>ផ្សេងៗ(..........................................)</td>
+                                    {/* <td className='p-2 flex items-center justify-center'><div className='w-5 h-5 border border-blue-300 text-center leading-5'>{details.amounts.systemFee > 0 || details.otherReason ? '✓' : ''}</div></td> */}
+                                    <td className='p-2 flex items-center justify-center'><div className='w-5 h-5 border border-blue-300 text-center leading-5'></div></td>
                                 </tr>
                             </tbody>
                         </table>

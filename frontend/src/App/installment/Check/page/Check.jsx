@@ -35,7 +35,7 @@ const TABS = [
     { id: 'checked', label: 'Checked', status: 'Paid', excludeKind: 'penalty' },
     { id: 'non_compliance', label: 'Non-Compliance', status: 'Paid', kind: 'penalty' },
     { id: 'rejected', label: 'Rejected', status: 'Rejected' },
-    { id: 'more', label: 'More' },
+    { id: 'more', label: 'System Fee' },
 ];
 
 const matchesTab = (payment, tab) => tab.id === 'more'
@@ -69,7 +69,7 @@ const toPickerDate = (value) => {
 
 const getPaymentType = (payment, contract) => {
     if (payment.paymentType) return payment.paymentType;
-    if (payment.kind === 'other') return 'More';
+    if (payment.kind === 'other') return 'System Fee';
     if (payment.kind === 'penalty') {
         const allPenalties = (contract?.paymentSchedule?.rows || []).flatMap((r) => (
             (r.payments || []).filter((p) => p.kind === 'penalty')
@@ -144,7 +144,7 @@ export default function Check() {
                 id: `${contract._id}-more-${payment.paymentId || payment.orReceipt}`,
                 contract,
                 row: {},
-                installment: 'More',
+                installment: 'System Fee',
                 isRedeemMore: true,
                 payment,
             }));
@@ -461,7 +461,7 @@ export default function Check() {
                                         <td className="px-2 py-2 text-center"><ContractNumberLink contractId={contract._id} contractNumber={contract.contractNumber} /></td>
                                         <td className="px-2 py-2 text-center">{data.brand || '—'}</td>
                                         <td className="px-2 py-2 text-center">{data.subBrand || '—'}</td>
-                                        <td className="px-2 py-2 text-center">{item.isRedeemMore ? 'More' : `${item.installment} / ${contract.paymentSchedule.termMonths || contract.paymentSchedule.rows.length}`}</td>
+                                        <td className="px-2 py-2 text-center">{item.isRedeemMore ? 'System Fee' : `${item.installment} / ${contract.paymentSchedule.termMonths || contract.paymentSchedule.rows.length}`}</td>
                                         <td className="px-2 py-2 text-center font-medium">{getPaymentType(payment, contract)}</td>
                                         {activeTab === 'more' && <td className="px-2 py-2 text-center">{payment.otherReason || '—'}</td>}
                                         <td className="px-2 py-2 text-center">{formatDateTime(payment.date, payment.time)}</td>
@@ -599,7 +599,7 @@ export default function Check() {
                         </h2>
                         <p className="mt-1 text-sm text-gray-500">
                             <ReceiptLink type="or" contractId={selectedCheck.contract._id} receipt={selectedCheck.payment.orReceipt} />
-                            {' · '}{isRedeemMore ? 'More Payment' : `Month ${selectedCheck.installment}`}
+                            {' · '}{isRedeemMore ? 'System Fee Payment' : `Month ${selectedCheck.installment}`}
                         </p>
                         <div className="mt-4 grid w-full gap-4 sm:grid-cols-12">
                             <div className="rounded-lg bg-blue-50 border border-blue-200 p-2.5 sm:col-span-12 flex items-center justify-between text-xs text-blue-900 font-medium">

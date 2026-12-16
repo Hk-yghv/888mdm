@@ -553,7 +553,7 @@ export default function RepaymentSchedule({
                                     <th className="px-2 py-2 text-center">Days Late</th>
                                     <th className="px-2 py-2 text-right">Late Penalty</th>
                                     <th className="px-2 py-2 text-right">Waive</th>
-                                    <th className="px-2 py-2 text-right">More</th>
+                                    <th className="px-2 py-2 text-right">System Fee</th>
                                     <th className="px-2 py-2 text-right">Total Due</th>
                                     <th className="px-2 py-2 text-right">Customer Paid</th>
                                     <th className="px-2 py-2">Payment Date</th>
@@ -649,12 +649,12 @@ export default function RepaymentSchedule({
                                                         <button
                                                             type="button"
                                                             onClick={() => openMoreForm(item)}
-                                                            title="Add extra amount"
-                                                            aria-label={`Add extra amount for installment ${item.installment}`}
+                                                            title="Add System Fee"
+                                                            aria-label={`Add System Fee for installment ${item.installment}`}
                                                             className="flex h-7 cursor-pointer items-center justify-center gap-1 rounded-full bg-blue-100 px-2 text-blue-700 hover:bg-blue-200"
                                                         >
                                                             <MdAdd />
-                                                            <span>More</span>
+                                                            <span>System Fee</span>
                                                         </button>
                                                     )}
                                                 </div>
@@ -677,7 +677,7 @@ export default function RepaymentSchedule({
                                             : activeForm.type === 'penalty'
                                                 ? `Penalty for Non-Compliance · Month ${selectedInstallment.installment}`
                                                 : activeForm.type === 'more'
-                                                    ? `More for Month ${selectedInstallment.installment}`
+                                                    ? `System Fee for Month ${selectedInstallment.installment}`
                                                     : `Wave Penalty for Month ${selectedInstallment.installment}`}
                                 </h3>
                                 <button type="button" onClick={() => { setActiveForm(null); setConfirming(false); setError(''); }} className="text-sm text-gray-500 hover:text-gray-800">
@@ -688,7 +688,7 @@ export default function RepaymentSchedule({
                             {activeForm.type === 'more' ? (
                                 <div className="grid items-end gap-3 sm:grid-cols-3">
                                     <label className="text-xs font-medium text-gray-700">
-                                        Amount
+                                        System Fee Amount
                                         <input
                                             type="number"
                                             min="0.01"
@@ -700,7 +700,7 @@ export default function RepaymentSchedule({
                                         />
                                     </label>
                                     <label className="text-xs font-medium text-gray-700 sm:col-span-2">
-                                        Reason
+                                        System Fee Reason
                                         <textarea
                                             value={moreReason}
                                             onChange={(event) => setMoreReason(event.target.value)}
@@ -708,12 +708,12 @@ export default function RepaymentSchedule({
                                             rows={2}
                                             maxLength={1000}
                                             className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm"
-                                            placeholder="Enter the reason for this amount"
+                                            placeholder="Enter the reason for this System Fee"
                                         />
                                     </label>
                                     <div className="flex gap-2 sm:col-span-3">
                                         <button type="button" disabled={saving} onClick={submitMoreCharge} className="rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
-                                            {saving ? 'Saving…' : 'Add More'}
+                                            {saving ? 'Saving…' : 'Add System Fee'}
                                         </button>
                                     </div>
                                 </div>

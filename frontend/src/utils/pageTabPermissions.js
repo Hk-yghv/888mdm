@@ -35,7 +35,7 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
         { id: 'checked', label: 'Checked' },
         { id: 'non_compliance', label: 'Non-Compliance' },
         { id: 'rejected', label: 'Rejected' },
-        { id: 'more', label: 'More', actions: ['approve', 'reject'] },
+        { id: 'more', label: 'System Fee', actions: ['approve', 'reject'] },
     ],
     '/installment/history_payment/histroy_list': [
         { id: 'payment', label: 'Payment' },

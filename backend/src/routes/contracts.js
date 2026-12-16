@@ -961,7 +961,7 @@ router.patch('/:id/installments/:month/more', async (req, res, next) => {
     const amount = Number(req.body.amount);
     const reason = requiredText(req.body.reason, 'Reason');
     if (!Number.isFinite(amount) || amount <= 0 || reason.length > 1000) {
-      return res.status(400).json({ message: 'More amount or reason is invalid' });
+      return res.status(400).json({ message: 'System Fee amount or reason is invalid' });
     }
 
     const contract = await Contract.findOne({ _id: req.params.id, status: 'activated' }).lean();
@@ -975,7 +975,7 @@ router.patch('/:id/installments/:month/more', async (req, res, next) => {
     if (contract.paymentSchedule.rows.some((scheduleRow) => (
       (scheduleRow.payments || []).some((payment) => payment.status === 'Pending Paid')
     ))) {
-      return res.status(409).json({ message: 'Resolve the pending payment before adding a More amount' });
+      return res.status(409).json({ message: 'Resolve the pending payment before adding a System Fee' });
     }
     const charge = {
       chargeId: new mongoose.Types.ObjectId().toString(),
@@ -1107,6 +1107,8 @@ router.patch('/:id/installments/:month/payment', async (req, res, next) => {
       paymentAmount,
       otherAmount: roundMoney(Math.max(0, otherDue - otherPaid)),
       otherReason: getOtherChargesReason(row),
+      systemFeeAmount: roundMoney(Math.max(0, otherDue - otherPaid)),
+      systemFeeReason: getOtherChargesReason(row),
       penaltyDays,
       penaltyAmount,
       paymentMethod,
@@ -1317,6 +1319,11 @@ router.patch('/:id/installments/payoff', async (req, res, next) => {
       paymentAmount,
       otherAmount: roundMoney(allocations.reduce((total, allocation) => total + allocation.otherAmount, 0)),
       otherReason: rows
+        .map((row) => getOtherChargesReason(row))
+        .filter(Boolean)
+        .join('; '),
+      systemFeeAmount: roundMoney(allocations.reduce((total, allocation) => total + allocation.otherAmount, 0)),
+      systemFeeReason: rows
         .map((row) => getOtherChargesReason(row))
         .filter(Boolean)
         .join('; '),
@@ -1605,7 +1612,7 @@ router.patch('/:id/redeem-more/:paymentId/check', async (req, res, next) => {
       payment.paymentId === req.params.paymentId && payment.status === 'Pending Paid'
     ));
     if (paymentIndex < 0) {
-      return res.status(409).json({ message: 'No pending More payment was found' });
+      return res.status(409).json({ message: 'No pending System Fee payment was found' });
     }
     const dateTimeError = validatePaymentCheckDateTime({
       payment: payments[paymentIndex],
@@ -1661,7 +1668,7 @@ router.patch('/:id/redeem-more/:paymentId/reject', async (req, res, next) => {
       payment.paymentId === req.params.paymentId && payment.status === 'Pending Paid'
     ));
     if (paymentIndex < 0) {
-      return res.status(409).json({ message: 'No pending More payment was found' });
+      return res.status(409).json({ message: 'No pending System Fee payment was found' });
     }
 
     const payment = {
@@ -2292,11 +2299,12 @@ router.patch('/:id/actions', async (req, res, next) => {
       const redeemedBy = requiredText(details.redeemedBy, 'Redeem By');
       const unenroledBy = requiredText(details.unenroledBy, 'Unenrole By');
       const confirmedUnenroledBy = requiredText(details.confirmedUnenroledBy, 'Confirm Unenrole By');
-      const requestedOtherAmount = details.otherAmount == null || details.otherAmount === ''
+      const requestedSystemFeeAmountValue = details.systemFeeAmount ?? details.otherAmount;
+      const requestedSystemFeeAmount = requestedSystemFeeAmountValue == null || requestedSystemFeeAmountValue === ''
         ? 0
-        : Number(details.otherAmount);
-      if (!Number.isFinite(requestedOtherAmount) || requestedOtherAmount < 0) {
-        return res.status(400).json({ message: 'More amount must be a non-negative number' });
+        : Number(requestedSystemFeeAmountValue);
+      if (!Number.isFinite(requestedSystemFeeAmount) || requestedSystemFeeAmount < 0) {
+        return res.status(400).json({ message: 'System Fee amount must be a non-negative number' });
       }
       const tenantFilter = getContractTenantFilter();
       const currentContract = await Contract.findOne({
@@ -2321,13 +2329,13 @@ router.patch('/:id/actions', async (req, res, next) => {
         return res.status(409).json({ message: 'A valid IMEI is required to confirm device unenrolment' });
       }
 
-      let otherPayment;
-      if (requestedOtherAmount > 0) {
-        const otherReason = requiredText(details.otherReason, 'More reason');
-        const otherDate = requiredText(details.otherDate, 'More payment date');
+      let systemFeePayment;
+      if (requestedSystemFeeAmount > 0) {
+        const systemFeeReason = requiredText(details.systemFeeReason ?? details.otherReason, 'System Fee reason');
+        const otherDate = requiredText(details.systemFeeDate ?? details.otherDate, 'System Fee payment date');
         const orReceipt = requiredText(details.orReceipt, 'OR.Receipt');
-        if (otherReason.length > 1000 || !isValidScheduleDate(otherDate)) {
-          return res.status(400).json({ message: 'More reason or payment date is invalid' });
+        if (systemFeeReason.length > 1000 || !isValidScheduleDate(otherDate)) {
+          return res.status(400).json({ message: 'System Fee reason or payment date is invalid' });
         }
         const subBrand = await getSubBrandForContract(currentContract);
         const receiptSettings = getIdentifierSettings(subBrand, 'orReceipt', otherDate);
@@ -2348,13 +2356,15 @@ router.patch('/:id/actions', async (req, res, next) => {
         if (duplicateReceipt) {
           return res.status(409).json({ message: 'OR.Receipt number is already in use' });
         }
-        otherPayment = {
+        systemFeePayment = {
           paymentId: new mongoose.Types.ObjectId().toString(),
           kind: 'other',
           orReceipt,
-          paymentAmount: roundMoney(requestedOtherAmount),
-          otherAmount: roundMoney(requestedOtherAmount),
-          otherReason,
+          paymentAmount: roundMoney(requestedSystemFeeAmount),
+          systemFeeAmount: roundMoney(requestedSystemFeeAmount),
+          systemFeeReason,
+          otherAmount: roundMoney(requestedSystemFeeAmount),
+          otherReason: systemFeeReason,
           date: otherDate,
           status: 'Pending Paid',
           submittedBy: confirmedUnenroledBy,
@@ -2399,8 +2409,8 @@ router.patch('/:id/actions', async (req, res, next) => {
           values['redemption.redeemedAt'] = completedAt;
         }
         const update = { $set: values };
-        if (otherPayment && String(contract._id) === String(currentContract._id)) {
-          update.$push = { 'redemption.otherPayments': otherPayment };
+        if (systemFeePayment && String(contract._id) === String(currentContract._id)) {
+          update.$push = { 'redemption.otherPayments': systemFeePayment };
         }
         return {
           updateOne: {

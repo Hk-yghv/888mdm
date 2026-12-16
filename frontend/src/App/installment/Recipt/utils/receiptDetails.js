@@ -44,22 +44,23 @@ function getPayoffAmounts(contract, payment) {
         totals.principalByMonth.push(allocatedPrincipal);
         totals.interestByMonth.push(allocatedInterest);
         totals.penalty += Math.max(0, amountForSchedule - allocatedBase);
-        totals.other += allocatedOther;
+        totals.systemFee += allocatedOther;
         return totals;
-    }, { principal: 0, interest: 0, penalty: 0, other: 0, principalByMonth: [], interestByMonth: [] });
+    }, { principal: 0, interest: 0, penalty: 0, systemFee: 0, principalByMonth: [], interestByMonth: [] });
 }
 
 function getAmountsFromPayoff(receipt, payoffAmounts) {
     const { row = {}, payment = {} } = receipt || {};
     const isPenalty = payment.kind === 'penalty';
-    const isOther = payment.kind === 'other';
-    const principal = isPenalty || isOther ? 0 : (payoffAmounts?.principal ?? (Number(row.principal) || 0));
-    const interest = isPenalty || isOther ? 0 : (payoffAmounts?.interest ?? (Number(row.interest) || 0));
-    const penalty = isOther ? 0 : Number(payment.penaltyAmount)
+    const isSystemFee = ['other', 'system_fee', 'systemFee'].includes(payment.kind);
+    const principal = isPenalty || isSystemFee ? 0 : (payoffAmounts?.principal ?? (Number(row.principal) || 0));
+    const interest = isPenalty || isSystemFee ? 0 : (payoffAmounts?.interest ?? (Number(row.interest) || 0));
+    const penalty = isSystemFee ? 0 : Number(payment.penaltyAmount)
         || (isPenalty ? Number(payment.paymentAmount) || 0 : payoffAmounts?.penalty || 0);
-    const other = Number(payment.otherAmount ?? payment.other ?? payoffAmounts?.other)
-        || (isOther ? Number(payment.paymentAmount) || 0 : 0);
-    return { principal, interest, penalty, other, total: Number(payment.paymentAmount) || 0 };
+    const systemFee = Number(payment.systemFeeAmount ?? payment.otherAmount ?? payment.other ?? payoffAmounts?.systemFee)
+        || (isSystemFee ? Number(payment.paymentAmount) || 0 : 0);
+    const other = Number(payment.otherMiscAmount ?? payment.miscellaneousAmount) || 0;
+    return { principal, interest, penalty, systemFee, other, total: Number(payment.paymentAmount) || 0 };
 }
 
 export function getReceiptAmounts(receipt) {
@@ -83,6 +84,8 @@ export function getReceiptDetails(receipt) {
     const isErasedPhone = /\berase phone\b/i.test(comment);
     const isPaidOff = payment.status === 'Paid off'
         || (payment.status === 'Paid' && isPayoffPayment(payment));
+    const systemFeeReason = (typeof payment.systemFeeReason === 'string' && payment.systemFeeReason.trim())
+        || (amounts.systemFee > 0 && typeof payment.otherReason === 'string' ? payment.otherReason.trim() : '');
 
     return {
         amounts,
@@ -108,6 +111,7 @@ export function getReceiptDetails(receipt) {
             ? 'Non-Compliance'
             : amounts.penalty > 0 ? 'Late payment penalty' : '',
         isErasedPhone,
+        systemFeeReason,
         otherReason: (typeof payment.otherReason === 'string' && payment.otherReason.trim())
             || (comment && !isErasedPhone ? comment : ''),
         isPaid: payment.status === 'Paid' && payment.kind !== 'payoff'
