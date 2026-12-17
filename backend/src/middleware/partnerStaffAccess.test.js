@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   requirePartnerStaffCollectionRoot,
+  requirePartnerStaffDailyReportAction,
   requirePartnerStaffEventRecordRead,
   requirePartnerStaffPageRead,
   requirePartnerStaffReadOnly,
@@ -137,6 +138,93 @@ test('allows only read-only HTTP methods', () => {
   requirePartnerStaffReadOnly({ method: 'POST' }, res, () => assert.fail('Unexpectedly allowed a write'));
   assert.equal(res.statusCode, 405);
   assert.equal(res.headers.Allow, 'GET, HEAD, OPTIONS');
+});
+
+test('allows staff Daily Report writes only when the matching tab action is granted', () => {
+  const page = '/data_management/report_daily';
+  for (const [method, type, action] of [
+    ['POST', 'stock', 'create'],
+    ['PUT', 'redeem', 'edit'],
+    ['DELETE', 'lostUnlost', 'delete'],
+  ]) {
+    const permissions = {
+      [page]: { read: true },
+      [`${page}::tab:${type}`]: { read: true, [action]: true },
+    };
+    const req = {
+      method,
+      partnerStaffPage: page,
+      account: { permissions },
+      body: method === 'DELETE' ? undefined : { type },
+      query: method === 'DELETE' ? { type } : {},
+    };
+    let passed = false;
+    requirePartnerStaffDailyReportAction(req, createResponse(), () => { passed = true; });
+    assert.equal(passed, true, `${method} should be allowed for ${type}`);
+  }
+});
+
+test('rejects staff Daily Report writes without matching page, tab, and action permissions', () => {
+  const page = '/data_management/report_daily';
+  for (const req of [
+    {
+      method: 'POST',
+      partnerStaffPage: '/dashboard',
+      body: { type: 'stock' },
+      account: { permissions: {} },
+    },
+    {
+      method: 'POST',
+      partnerStaffPage: page,
+      body: { type: 'stock' },
+      account: { permissions: { [page]: { read: true } } },
+    },
+    {
+      method: 'POST',
+      partnerStaffPage: page,
+      body: { type: 'stock' },
+      account: {
+        permissions: {
+          [page]: { read: true },
+          [`${page}::tab:stock`]: { read: true, edit: true },
+        },
+      },
+    },
+    {
+      method: 'DELETE',
+      partnerStaffPage: page,
+      query: { type: 'stock' },
+      account: {
+        permissions: {
+          [page]: { read: true },
+          [`${page}::tab:stock`]: { read: true, create: true, edit: true },
+        },
+      },
+    },
+    {
+      method: 'POST',
+      partnerStaffPage: page,
+      body: { type: 'unknown' },
+      account: { permissions: {} },
+    },
+  ]) {
+    const res = createResponse();
+    requirePartnerStaffDailyReportAction(req, res, () => {
+      assert.fail('Unexpectedly allowed a Daily Report operation');
+    });
+    assert.ok([400, 403].includes(res.statusCode));
+  }
+});
+
+test('keeps unsupported partner staff Daily Report methods blocked', () => {
+  const res = createResponse();
+  requirePartnerStaffDailyReportAction({
+    method: 'PATCH',
+    partnerStaffPage: '/data_management/report_daily',
+    account: { permissions: {} },
+  }, res, () => assert.fail('Unexpectedly allowed a Daily Report operation'));
+  assert.equal(res.statusCode, 405);
+  assert.equal(res.headers.Allow, 'GET, HEAD, OPTIONS, POST, PUT, DELETE');
 });
 
 test('limits staff collection reads to the list endpoint', () => {

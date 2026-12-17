@@ -435,7 +435,7 @@ export default function ReportDaily() {
         setEntriesError('');
         setSuccessMessage('');
         try {
-            await deleteDailyReport(entry._id);
+            await deleteDailyReport(entry._id, activeTab);
             setSuccessMessage('បានលុប Report ដោយជោគជ័យ។');
             setRefreshVersion((version) => version + 1);
         } catch (error) {
@@ -467,7 +467,7 @@ export default function ReportDaily() {
     return (
         <main className="relative flex h-[calc(100vh-52px)] min-w-0 flex-1 flex-col overflow-hidden bg-gray-50 p-6">
             <header className="flex shrink-0 items-center justify-between gap-4">
-                <h1 className="text-2xl font-bold leading-tight text-gray-800">Data Management / Report Daily</h1>
+                <h1 className="text-2xl font-bold leading-tight text-gray-800">Report Daily</h1>
                 <div className="flex shrink-0 gap-2">
                     {canPerform('create') && (
                         <button
@@ -490,14 +490,14 @@ export default function ReportDaily() {
                 </p>
             )}
 
-            <nav aria-label="Daily Report pages" className="mt-4 flex shrink-0 gap-2 overflow-x-auto border-b border-gray-200">
+            <nav aria-label="Daily Report pages" className="mt-4 flex w-full max-w-full min-w-0 shrink-0 gap-2 overflow-x-auto overscroll-x-contain border-b border-gray-200 touch-pan-x">
                 {visibleTabs.map((tab) => (
                     <button
                         key={tab.id}
                         type="button"
                         onClick={() => setActiveTab(tab.id)}
                         aria-current={activeTab === tab.id ? 'page' : undefined}
-                        className={`shrink-0 border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
+                        className={`shrink-0 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-semibold transition ${
                             activeTab === tab.id
                                 ? 'border-blue-950 text-blue-950'
                                 : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-800'

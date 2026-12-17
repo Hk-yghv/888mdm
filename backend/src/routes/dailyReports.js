@@ -79,8 +79,12 @@ router.put('/:id', async (req, res, next) => {
     requireDailyReportDatabase();
     const id = parseReportId(req.params.id);
     const values = parseDailyReportPayload(req.body);
+    const filter = { _id: id, brandId: req.brandId };
+    if (req.partnerStaffPage === '/data_management/report_daily') {
+      filter.type = values.type;
+    }
     const entry = await DailyReport.findOneAndUpdate(
-      { _id: id, brandId: req.brandId },
+      filter,
       { $set: values },
       { new: true, runValidators: true },
     ).lean().exec();
@@ -95,10 +99,14 @@ router.delete('/:id', async (req, res, next) => {
   try {
     requireDailyReportDatabase();
     const id = parseReportId(req.params.id);
-    const entry = await DailyReport.findOneAndDelete({
+    const filter = {
       _id: id,
       brandId: req.brandId,
-    }).lean().exec();
+    };
+    if (req.partnerStaffPage === '/data_management/report_daily') {
+      filter.type = req.query.type;
+    }
+    const entry = await DailyReport.findOneAndDelete(filter).lean().exec();
     if (!entry) throw routeError(404, 'Daily Report was not found for this Brand');
     return res.json({ deleted: true });
   } catch (error) {

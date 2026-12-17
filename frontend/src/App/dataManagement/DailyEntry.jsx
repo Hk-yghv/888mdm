@@ -316,7 +316,7 @@ export default function DailyEntry() {
     return (
         <main className="relative flex h-[calc(100vh-52px)] min-w-0 flex-1 flex-col overflow-hidden bg-gray-50 p-6">
             <header className="flex shrink-0 items-center justify-between gap-4">
-                <h1 className="text-2xl font-bold leading-tight text-gray-800">Data Management / Daily Entry</h1>
+                <h1 className="text-2xl font-bold leading-tight text-gray-800">Daily Entry</h1>
                 {canCreate && (
                     <button
                         type="button"

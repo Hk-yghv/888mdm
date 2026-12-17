@@ -31,8 +31,9 @@ export async function updateDailyReport(id, values) {
   return payload.entry;
 }
 
-export async function deleteDailyReport(id) {
-  const payload = await apiRequest(`/daily-reports/${encodeURIComponent(id)}`, {
+export async function deleteDailyReport(id, type) {
+  const params = new URLSearchParams({ type });
+  const payload = await apiRequest(`/daily-reports/${encodeURIComponent(id)}?${params}`, {
     method: 'DELETE',
   });
   if (payload.deleted !== true) throw new Error('The server did not confirm the Daily Report deletion');

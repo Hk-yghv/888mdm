@@ -13,6 +13,7 @@ import ProductSetting from '../models/ProductSetting.js';
 import { requireAccountAuth, requireSubBrandContext } from '../middleware/accountAuth.js';
 import {
   requirePartnerStaffCollectionRoot,
+  requirePartnerStaffDailyReportAction,
   requirePartnerStaffEventRecordRead,
   requirePartnerStaffPageRead,
   requirePartnerStaffReadOnly,
@@ -167,8 +168,7 @@ router.use(
   requireAccountAuth,
   requireSubBrandContext,
   requirePartnerStaffPageRead,
-  requirePartnerStaffReadOnly,
-  requirePartnerStaffCollectionRoot,
+  requirePartnerStaffDailyReportAction,
   responseCache,
   dailyReportsRouter,
 );
