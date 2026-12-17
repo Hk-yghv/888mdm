@@ -262,8 +262,9 @@ const CreateContract = () => {
             historyService: getHistoryServiceEntriesForSave(formData.historyService),
         };
         try {
+            let result;
             if (isEditMode) {
-                await applyContractAction(contractId, {
+                result = await applyContractAction(contractId, {
                     action: 'submit',
                     data: contractData,
                     createBy,
@@ -273,7 +274,7 @@ const CreateContract = () => {
                     time,
                 });
             } else {
-                await createContract({
+                result = await createContract({
                     action: 'submit',
                     data: contractData,
                     createBy,
@@ -285,7 +286,10 @@ const CreateContract = () => {
                 });
             }
             setIsSubmitModalOpen(false);
-            showToast('កុងត្រាត្រូវបានបញ្ជូនដោយជោគជ័យ! (Contract submitted successfully!)');
+            const alertWarnings = Array.isArray(result?.alertWarnings) ? result.alertWarnings : [];
+            showToast(alertWarnings.length
+                ? `Contract submitted, but the Telegram alert has an issue: ${alertWarnings.join('; ')}`
+                : 'កុងត្រាត្រូវបានបញ្ជូនដោយជោគជ័យ! (Contract submitted successfully!)');
             setTimeout(() => navigate('/contract/approve/approval_list'), 900);
             return true;
         } catch (error) {

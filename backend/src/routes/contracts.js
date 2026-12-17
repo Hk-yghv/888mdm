@@ -20,8 +20,19 @@ import { validateContractActionDates } from '../utils/contractActionDates.js';
 import { validatePaymentCheckDateTime } from '../utils/paymentCheckDates.js';
 import { getReceiptYearSuffix } from '../utils/receiptIdentifiers.js';
 import { buildCustomerCountCycle } from '../utils/customerCountCycle.js';
+import { sendWorkflowAlert } from '../services/telegramAlerts.js';
+import { WORKFLOW_ALERT_ACTIONS } from '../utils/workflowAlertCodes.js';
 
 const router = Router();
+
+async function getWorkflowAlertWarnings(code, contract, performedBy) {
+  try {
+    return await sendWorkflowAlert({ code, contract, performedBy });
+  } catch (error) {
+    console.error(`Contract ${contract?._id} was saved, but workflow alert ${code} could not be queued: ${error.message}`);
+    return ['The contract was saved, but its Telegram workflow alert could not be queued. Check backend logs.'];
+  }
+}
 
 const stageFilters = {
   applicant: { status: 'applicant' },
@@ -766,7 +777,10 @@ router.post('/', async (req, res, next) => {
       createdAt: new Date(),
     });
 
-    return res.status(201).json({ contract });
+    const alertWarnings = action === 'submit'
+      ? await getWorkflowAlertWarnings(WORKFLOW_ALERT_ACTIONS.submit, contract, contract.executedBy || contract.createBy)
+      : [];
+    return res.status(201).json({ contract, alertWarnings });
   } catch (error) {
     return next(error);
   }
@@ -2585,7 +2599,19 @@ router.patch('/:id/actions', async (req, res, next) => {
     if (!updated) {
       return res.status(409).json({ message: 'Contract is not in the required stage for this action' });
     }
-    return res.json({ contract: updated });
+    const workflowCode = WORKFLOW_ALERT_ACTIONS[action];
+    if (!workflowCode) return res.json({ contract: updated });
+    const performedBy = action === 'submit'
+      ? updated.executedBy || updated.createBy
+      : action === 'approve'
+        ? updated.approval?.officerName
+        : action === 'enrole'
+          ? updated.enroleBy
+          : action === 'disburse'
+            ? updated.disbursement?.officerName
+            : details.performedBy || details.scheduleBy || '';
+    const alertWarnings = await getWorkflowAlertWarnings(workflowCode, updated, performedBy);
+    return res.json({ contract: updated, alertWarnings });
   } catch (error) {
     return next(error);
   }

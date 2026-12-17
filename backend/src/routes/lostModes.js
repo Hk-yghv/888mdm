@@ -9,6 +9,8 @@ import Account from '../models/Account.js';
 import { renderAlertDescription, sendLostModeAlert } from '../services/telegramAlerts.js';
 import { nextSequenceValue } from '../utils/sequence.js';
 import { encryptTelegramBotToken } from '../utils/telegramBotToken.js';
+import { isValidBotSendTime } from '../utils/botSendTime.js';
+import { isWorkflowAlertCode, WORKFLOW_ALERT_CODE_SET } from '../utils/workflowAlertCodes.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
 import { parseContractListQuery } from '../utils/contractListQuery.js';
 import { getContractTenantFilter } from '../middleware/tenantContext.js';
@@ -36,6 +38,7 @@ function readText(value, label, maxLength, required = false) {
 }
 
 function getAlertType(code) {
+  if (code.startsWith('WF_')) return 'WF';
   if (code.startsWith('INS_')) return 'INS';
   if (code.startsWith('DFF_')) return 'DFF';
   return 'LMS';
@@ -58,6 +61,9 @@ function buildLostModeValues(body) {
   const singleDayBefore = code.match(/^INS_BEFORE_DUE_(\d+)$/);
   if (singleDayBefore && (!Number.isSafeInteger(Number(singleDayBefore[1])) || Number(singleDayBefore[1]) > 365)) {
     throw requestError('INS_BEFORE_DUE day value must be between 0 and 365');
+  }
+  if (code.startsWith('WF_') && !WORKFLOW_ALERT_CODE_SET.has(code)) {
+    throw requestError(`Workflow Code Alert must be one of: ${[...WORKFLOW_ALERT_CODE_SET].join(', ')}`);
   }
   if (!mongoose.isValidObjectId(body.brandId)) throw requestError('Select a valid Brand');
   const alertType = getAlertType(code);
@@ -109,7 +115,7 @@ async function buildBotValues(body, currentBrandId) {
   }
   if (!mongoose.isValidObjectId(body.botId)) throw requestError('Select a Telegram Bot');
   const [lostModeSetting, telegramBot] = await Promise.all([
-    LostModeSetting.findOne({ _id: body.lostModeSettingId, brandId: currentBrandId }).select('brandId'),
+    LostModeSetting.findOne({ _id: body.lostModeSettingId, brandId: currentBrandId }).select('brandId code'),
     TelegramBot.findOne({ _id: body.botId, brandId: currentBrandId }).select('brandId'),
   ]);
   if (!lostModeSetting) throw requestError('Selected Lost Mode code was not found');
@@ -123,11 +129,18 @@ async function buildBotValues(body, currentBrandId) {
   if (topicId && (!/^\d+$/.test(topicId) || !Number.isSafeInteger(Number(topicId)) || Number(topicId) <= 0)) {
     throw requestError('Topic ID must be a positive whole number');
   }
-  const sendTime = body.sendTime === undefined || body.sendTime === ''
-    ? '08:00'
-    : readText(body.sendTime, 'Send time', 5, true);
-  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(sendTime)) {
-    throw requestError('Send time must use 24-hour HH:mm format');
+  const sendTime = isWorkflowAlertCode(lostModeSetting.code)
+    ? 'Now'
+    : body.sendTime === undefined || body.sendTime === ''
+      ? '08:00'
+      : readText(body.sendTime, 'Send time', 5, true);
+  if (!isValidBotSendTime(sendTime, lostModeSetting.code)) {
+    const isLmsCode = typeof lostModeSetting.code === 'string'
+      && lostModeSetting.code.trim().toUpperCase().startsWith('LMS_');
+    if (sendTime === 'Now' && !isLmsCode && !isWorkflowAlertCode(lostModeSetting.code)) {
+      throw requestError('Now is only available for LMS_ and WF_ Code Alert/Send settings');
+    }
+    throw requestError('Send time must be HH:mm, or Now for an LMS_ or WF_ alert');
   }
   const values = {
     lostModeSettingId: body.lostModeSettingId,

@@ -14,6 +14,7 @@ test('classifies alert codes by their required prefixes', () => {
   assert.equal(getAlertType('INS_PAYMENT'), 'INS');
   assert.equal(getAlertType('ins_payment'), 'INS');
   assert.equal(getAlertType('DFF_TEAM'), 'DFF');
+  assert.equal(getAlertType('WF_CEO_APPROVED'), 'WF');
 });
 
 test('sends installment alerts within the configured range until principal and interest are paid', () => {
@@ -89,6 +90,7 @@ test('supports every requested Code Alert/Send placeholder', () => {
     'due_date', 'installment_no', 'amount_due', 'days_until_due', 'days_overdue',
     'member_name', 'dayoff_id', 'dayoff_from', 'dayoff_to', 'reason', 'phone',
     'performed_by', 'lost_mode_date',
+    'workflow_event',
   ];
   const template = placeholders.map((placeholder) => `{${placeholder}}`).join('|');
   const values = Object.fromEntries(placeholders.map((placeholder) => [placeholder, placeholder]));
@@ -99,6 +101,11 @@ test('supports every requested Code Alert/Send placeholder', () => {
 test('schedules alerts at each Bot Send time in Cambodia time', () => {
   assert.equal(getNextBotSendAt('08:00', new Date('2026-11-20T00:00:00.000Z')).toISOString(), '2026-11-20T01:00:00.000Z');
   assert.equal(getNextBotSendAt('08:00', new Date('2026-11-20T02:00:00.000Z')).toISOString(), '2026-11-21T01:00:00.000Z');
+});
+
+test('schedules Now alerts for immediate delivery', () => {
+  const now = new Date('2026-11-20T02:15:30.000Z');
+  assert.equal(getNextBotSendAt('Now', now), now);
 });
 
 test('rejects invalid scheduler dates before querying alert data', async () => {

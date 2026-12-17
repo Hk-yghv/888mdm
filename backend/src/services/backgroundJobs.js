@@ -7,6 +7,7 @@ const JOBS = {
   addressSync: 'sync-address-locations',
   administratorReconcile: 'reconcile-protected-administrator',
   telegramAlerts: 'run-scheduled-telegram-alerts',
+  botAlertArchive: 'archive-sent-bot-alerts-to-google-sheets',
 };
 
 export async function configureBackgroundJobs(agenda, handlers, intervals) {
@@ -22,19 +23,27 @@ export async function configureBackgroundJobs(agenda, handlers, intervals) {
     async () => handlers.runTelegramAlerts(),
     definitionOptions,
   );
+  agenda.define(
+    JOBS.botAlertArchive,
+    async () => handlers.archiveBotAlerts(),
+    definitionOptions,
+  );
 
   await Promise.all([
     agenda.every(intervals.administratorReconcileMs, JOBS.administratorReconcile, undefined, {
       skipImmediate: true,
     }),
     agenda.every('*/1 * * * *', JOBS.telegramAlerts, undefined, { skipImmediate: true }),
+    agenda.every('10 hours', JOBS.botAlertArchive, undefined, { skipImmediate: true }),
   ]);
+  await agenda.now(JOBS.botAlertArchive);
 }
 
 export async function startBackgroundJobs({
   mongoDb,
   reconcileAdministrator,
   runTelegramAlerts,
+  archiveBotAlerts,
   administratorReconcileMs,
 }) {
   const agenda = new Agenda({
@@ -61,6 +70,7 @@ export async function startBackgroundJobs({
     await configureBackgroundJobs(agenda, {
       reconcileAdministrator,
       runTelegramAlerts,
+      archiveBotAlerts,
     }, {
       administratorReconcileMs,
     });

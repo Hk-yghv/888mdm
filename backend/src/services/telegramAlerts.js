@@ -1,8 +1,11 @@
 import AlertDelivery from '../models/AlertDelivery.js';
+import BotAlertArchiveKey from '../models/BotAlertArchiveKey.js';
 import Contract from '../models/Contract.js';
 import LostModeBotSetting from '../models/LostModeBotSetting.js';
 import LostModeSetting from '../models/LostModeSetting.js';
 import TeamDayOff from '../models/TeamDayOff.js';
+import { isWorkflowAlertCode, WORKFLOW_ALERT_LABELS } from '../utils/workflowAlertCodes.js';
+import { hashAlertKey } from '../utils/botAlertArchiveKey.js';
 import { decryptTelegramBotToken } from '../utils/telegramBotToken.js';
 
 const TIME_ZONE = 'Asia/Phnom_Penh';
@@ -14,7 +17,7 @@ const ALERT_PLACEHOLDERS = new Set([
   'due_date', 'installment_no', 'amount_due', 'days_until_due', 'days_overdue',
   'member_name', 'dayoff_id', 'dayoff_from', 'dayoff_to', 'reason', 'phone',
   'performed_by', 'lost_mode_date', 'contract_number', 'subbrand', 'phone_number',
-  'principal', 'interest', 'days_until_dayoff',
+  'principal', 'interest', 'days_until_dayoff', 'workflow_event',
 ]);
 
 function getCambodiaDate(value = new Date()) {
@@ -40,6 +43,7 @@ function getCambodiaTime(value = new Date()) {
 }
 
 function getBotSendTime(destination) {
+  if (destination.sendTime === 'Now') return 'Now';
   return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(destination.sendTime || '')
     ? destination.sendTime
     : '08:00';
@@ -77,6 +81,7 @@ function addDays(value, days) {
 }
 
 export function getNextBotSendAt(sendTime, now = new Date()) {
+  if (sendTime === 'Now') return now;
   const localDate = getCambodiaDate(now);
   const runDate = sendTime < getCambodiaTime(now) ? addDays(localDate, 1) : localDate;
   const [year, month, day] = runDate.split('-').map(Number);
@@ -86,6 +91,7 @@ export function getNextBotSendAt(sendTime, now = new Date()) {
 
 export function getAlertType(code = '') {
   const normalized = String(code).trim().toUpperCase();
+  if (normalized.startsWith('WF_')) return 'WF';
   if (normalized.startsWith('INS_')) return 'INS';
   if (normalized.startsWith('DFF_')) return 'DFF';
   return 'LMS';
@@ -226,10 +232,23 @@ async function deliverAlert({ key, alertType, setting, destination, recordId, ru
     status: 'pending',
   };
   try {
+    if (['INS', 'DFF'].includes(alertType)) {
+      const previouslyArchived = await BotAlertArchiveKey.exists({ keyHash: hashAlertKey(key) });
+      if (previouslyArchived) return { sent: false, archived: true };
+    }
+
     try {
       await AlertDelivery.updateOne({ key }, { $setOnInsert: deliveryDetails }, { upsert: true });
     } catch (error) {
       if (error?.code !== 11000) throw error;
+    }
+
+    const archivedKey = ['INS', 'DFF'].includes(alertType)
+      ? await BotAlertArchiveKey.exists({ keyHash: hashAlertKey(key) })
+      : null;
+    if (archivedKey) {
+      await AlertDelivery.deleteOne({ key, status: { $in: ['pending', 'failed'] } });
+      return { sent: false, archived: true };
     }
 
     const staleSendingDate = new Date(Date.now() - 10 * 60 * 1000);
@@ -288,6 +307,27 @@ function templateValuesForContract(contract, row, rowIndex, dueOffset) {
   };
 }
 
+function templateValuesForWorkflow(contract, code, performedBy) {
+  const data = contract.data || {};
+  const brand = data.brand;
+  const phone = data.phoneNumber || data.phone || '';
+  return {
+    name_km: data.nameKh || '',
+    name_en: data.nameEn || '',
+    customer_id: data.customerId || '',
+    contract: contract.contractNumber || data.customerId || '',
+    contract_number: contract.contractNumber || '',
+    brand: typeof brand === 'object' ? brand?.name || '' : brand || '',
+    model: data.deviceModel || data.model || '',
+    serial: data.serialNumber || data.serial || '',
+    subbrand: data.subBrand || '',
+    phone,
+    phone_number: phone,
+    performed_by: performedBy || '',
+    workflow_event: WORKFLOW_ALERT_LABELS[code] || code,
+  };
+}
+
 function templateValuesForDayOff(dayOff, daysUntilStart, brandName) {
   const member = dayOff.teamMemberId || {};
   const memberName = dayOff.memberName || member.name || '';
@@ -311,6 +351,48 @@ function reportDeliveryFailure(failure, alertType, code, recordId) {
   }
 }
 
+async function sendImmediateAlert({ key, alertType, setting, destination, recordId, text, eventAt }) {
+  const scheduledAt = eventAt || new Date();
+  const runDate = getCambodiaDate(scheduledAt);
+  const deliveryDetails = {
+    key,
+    alertType,
+    codeSettingId: setting._id,
+    botSettingId: destination._id,
+    recordId: String(recordId),
+    runDate,
+    text,
+    scheduledAt,
+    status: 'pending',
+  };
+  try {
+    await AlertDelivery.updateOne({ key }, { $setOnInsert: deliveryDetails }, { upsert: true });
+  } catch (error) {
+    if (error?.code !== 11000) {
+      return [`Telegram ${destination.telegramId}: ${safeErrorMessage(error)}`];
+    }
+  }
+
+  const deliveryDestination = destination.botId
+    ? await LostModeBotSetting.findOne({ _id: destination._id, isActive: { $ne: false } })
+      .populate({ path: 'botId', select: '+tokenEncrypted telegramBotId' })
+      .lean()
+    : destination;
+  if (!deliveryDestination || (destination.botId && !deliveryDestination.botId)) {
+    return [`Telegram ${destination.telegramId}: the configured Bot is unavailable`];
+  }
+  const result = await deliverAlert({
+    key,
+    alertType,
+    setting,
+    destination: deliveryDestination,
+    recordId,
+    runDate,
+    text,
+  });
+  return result.error ? [`Telegram ${destination.telegramId}: ${result.error}`] : [];
+}
+
 export async function sendLostModeAlert({ setting, historyEntry }) {
   const destinations = await LostModeBotSetting.find({
     lostModeSettingId: setting._id,
@@ -322,9 +404,23 @@ export async function sendLostModeAlert({ setting, historyEntry }) {
   const keyPrefix = `LMS:${setting._id}:${recordId}`;
   const warnings = [];
   for (const destination of destinations) {
-    const scheduledAt = getNextBotSendAt(getBotSendTime(destination));
+    const sendTime = getBotSendTime(destination);
+    const scheduledAt = getNextBotSendAt(sendTime);
+    const key = `${keyPrefix}:${destination._id}`;
+    if (sendTime === 'Now') {
+      warnings.push(...await sendImmediateAlert({
+        key,
+        alertType: 'LMS',
+        setting,
+        destination,
+        recordId,
+        text: historyEntry.description,
+        eventAt: scheduledAt,
+      }));
+      continue;
+    }
     const deliveryDetails = {
-      key: `${keyPrefix}:${destination._id}`,
+      key,
       alertType: 'LMS',
       codeSettingId: setting._id,
       botSettingId: destination._id,
@@ -343,8 +439,50 @@ export async function sendLostModeAlert({ setting, historyEntry }) {
     } catch (error) {
       if (error?.code !== 11000) {
         warnings.push(`Telegram ${destination.telegramId}: ${safeErrorMessage(error)}`);
+        continue;
       }
     }
+  }
+  return warnings;
+}
+
+export async function sendWorkflowAlert({ code, contract, performedBy = '', eventAt }) {
+  const normalizedCode = String(code || '').trim().toUpperCase();
+  if (!isWorkflowAlertCode(normalizedCode)) {
+    throw new TypeError(`Unsupported workflow alert code: ${normalizedCode || '(empty)'}`);
+  }
+  const brandId = String(contract?.data?.brandId?._id || contract?.data?.brandId || '');
+  if (!brandId || !contract?._id) return [];
+
+  const setting = await LostModeSetting.findOne({ code: normalizedCode, brandId }).lean();
+  if (!setting) return [];
+  const destinations = await LostModeBotSetting.find({
+    lostModeSettingId: setting._id,
+    isActive: { $ne: false },
+  }).lean();
+  if (!destinations.length) return [];
+
+  const recordId = String(contract._id);
+  const happenedAt = eventAt || contract.updatedAt || new Date();
+  const eventTime = happenedAt instanceof Date ? happenedAt : new Date(happenedAt);
+  if (!Number.isFinite(eventTime.getTime())) {
+    throw new TypeError('Workflow alert requires a valid event date');
+  }
+  const text = renderAlertDescription(
+    setting.description,
+    templateValuesForWorkflow(contract, normalizedCode, performedBy),
+  );
+  const warnings = [];
+  for (const destination of destinations) {
+    warnings.push(...await sendImmediateAlert({
+      key: `WF:${setting._id}:${recordId}:${eventTime.getTime()}:${destination._id}`,
+      alertType: 'WF',
+      setting,
+      destination,
+      recordId,
+      text,
+      eventAt: eventTime,
+    }));
   }
   return warnings;
 }
@@ -361,8 +499,8 @@ export async function runScheduledTelegramAlerts(now = new Date()) {
 
   const activeBotIds = botSettings.map((destination) => destination._id);
   const destinationsAtScheduledTime = botSettings.filter((destination) => getBotSendTime(destination) === currentTime);
-  const pendingLostModeDeliveries = await AlertDelivery.find({
-    alertType: 'LMS',
+  const pendingImmediateDeliveries = await AlertDelivery.find({
+    alertType: { $in: ['LMS', 'WF'] },
     botSettingId: { $in: activeBotIds },
     scheduledAt: { $lte: now },
     $or: [
@@ -370,10 +508,10 @@ export async function runScheduledTelegramAlerts(now = new Date()) {
       { status: 'sending', updatedAt: { $lt: new Date(now.getTime() - 10 * 60 * 1000) } },
     ],
   }).lean();
-  if (!pendingLostModeDeliveries.length && !destinationsAtScheduledTime.length) return;
+  if (!pendingImmediateDeliveries.length && !destinationsAtScheduledTime.length) return;
 
   const destinationIdsToLoad = [...new Set([
-    ...pendingLostModeDeliveries.map((delivery) => String(delivery.botSettingId)),
+    ...pendingImmediateDeliveries.map((delivery) => String(delivery.botSettingId)),
     ...destinationsAtScheduledTime.map((destination) => String(destination._id)),
   ])];
   const destinationsWithTokens = await LostModeBotSetting.find({
@@ -399,21 +537,26 @@ export async function runScheduledTelegramAlerts(now = new Date()) {
     ['INS', 'DFF'].includes(getAlertType(setting.code))
     && destinationsByCode.has(String(setting._id))
   ));
-  if (!pendingLostModeDeliveries.length && !scheduledSettings.length) return;
+  if (!pendingImmediateDeliveries.length && !scheduledSettings.length) return;
 
-  for (const delivery of pendingLostModeDeliveries) {
+  for (const delivery of pendingImmediateDeliveries) {
     const destination = botSettingsById.get(String(delivery.botSettingId));
     if (!destination) continue;
     const result = await deliverAlert({
       key: delivery.key,
-      alertType: 'LMS',
+      alertType: delivery.alertType,
       setting: { _id: delivery.codeSettingId },
       destination,
       recordId: delivery.recordId,
       runDate: delivery.runDate,
       text: delivery.text,
     });
-    reportDeliveryFailure(result, 'LMS', 'LostMode', delivery.recordId);
+    reportDeliveryFailure(
+      result,
+      delivery.alertType,
+      delivery.alertType === 'WF' ? 'Workflow' : 'LostMode',
+      delivery.recordId,
+    );
   }
   if (!scheduledSettings.length) return;
 

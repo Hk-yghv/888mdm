@@ -3,7 +3,7 @@ import { appConnection } from '../db/connections.js';
 
 const alertDeliverySchema = new mongoose.Schema({
   key: { type: String, required: true, unique: true },
-  alertType: { type: String, required: true, enum: ['LMS', 'INS', 'DFF'] },
+  alertType: { type: String, required: true, enum: ['LMS', 'INS', 'DFF', 'WF'] },
   codeSettingId: { type: mongoose.Schema.Types.ObjectId, ref: 'LostModeSetting', required: true },
   botSettingId: { type: mongoose.Schema.Types.ObjectId, ref: 'LostModeBotSetting', required: true },
   recordId: { type: String, required: true },

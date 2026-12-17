@@ -3,6 +3,7 @@ import CustomSelect from '../../../contract/applicent/components/create_contract
 
 const getCodeAlertType = (code = '') => {
     const normalized = code.trim().toUpperCase();
+    if (normalized.startsWith('WF_')) return 'WF';
     if (normalized.startsWith('INS_')) return 'INS';
     if (normalized.startsWith('DFF_')) return 'DFF';
     return 'LMS';
@@ -73,6 +74,15 @@ const CodeAlertScheduleFields = ({ code, form, onFieldChange, onFormChange }) =>
         );
     }
 
+    if (alertType === 'WF') {
+        return (
+            <div className="rounded border border-indigo-100 bg-indigo-50 p-4 sm:col-span-2">
+                <p className="text-sm font-semibold text-indigo-900">Contract workflow alert</p>
+                <p className="mt-1 text-xs text-gray-600">This alert is sent immediately after its matching stage succeeds. Use one of: WF_APPLICANT_SUBMITTED, WF_CEO_APPROVED, WF_DEVICE_ENROLLED, WF_ACCOUNTING_DISBURSED, WF_PAYMENT_SCHEDULE_SET.</p>
+            </div>
+        );
+    }
+
     return (
         <p className="rounded border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-800 sm:col-span-2">
             LostMode alerts are queued after confirmation and sent at the selected Bot Send time (Cambodia), defaulting to 08:00.
@@ -100,6 +110,10 @@ const LostModeSettingForm = ({
     const availableTelegramBots = telegramBots.filter((bot) => (
         String(bot.brandId?._id || bot.brandId || '') === selectedBrandId
     ));
+    const selectedAlertType = getCodeAlertType(selectedCode?.code || '');
+    const isLmsCode = selectedAlertType === 'LMS';
+    const isWorkflowCode = selectedAlertType === 'WF';
+    const isSendNow = isWorkflowCode || (isLmsCode && form.sendTime === 'Now');
 
     return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4">
@@ -118,8 +132,9 @@ const LostModeSettingForm = ({
                         </div>
                         <div>
                             <label className="mb-1.5 block text-xs font-semibold text-gray-700">Code <span className="text-red-500">*</span></label>
-                            <input value={form.code} onChange={onFieldChange('code')} maxLength="50" required placeholder="LMS_..., INS_..., DFF_..." className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500" />
+                            <input value={form.code} onChange={onFieldChange('code')} maxLength="50" required placeholder="LMS_..., INS_..., DFF_..., WF_..." className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500" />
                             {getCodeAlertType(form.code) === 'INS' && <p className="mt-1 text-xs text-gray-500">Use INS_BEFORE_DUE_3 for 3 days before, INS_BEFORE_DUE_1 for 1 day before, INS_DUE for the due date, and INS_AFTER_DUE for daily overdue alerts. INS_BEFORE_DUE_N supports one alert N days before (0–365). Other INS_... codes use a custom daily date range. Disable the old combined INS_BEFORE_... Bot Send to avoid duplicate alerts.</p>}
+                            {getCodeAlertType(form.code) === 'WF' && <p className="mt-1 text-xs text-gray-500">Use exactly one of the five workflow codes shown below. The alert is sent immediately after that contract stage succeeds.</p>}
                         </div>
                         <div className="sm:col-span-2">
                             <label className="mb-1.5 block text-xs font-semibold text-gray-700">Brand <span className="text-red-500">*</span></label>
@@ -128,7 +143,7 @@ const LostModeSettingForm = ({
                         <div className="sm:col-span-2">
                             <label className="mb-1.5 block text-xs font-semibold text-gray-700">Description <span className="text-red-500">*</span></label>
                             <textarea value={form.description} onChange={onFieldChange('description')} maxLength="1000" rows="4" required placeholder="Use the alert placeholders shown below" className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500" />
-                            <p className="mt-1 text-xs text-gray-500">Available placeholders: {'{name_km}'}, {'{name_en}'}, {'{customer_id}'}, {'{contract}'}, {'{brand}'}, {'{model}'}, {'{serial}'}, {'{due_date}'}, {'{installment_no}'}, {'{amount_due}'}, {'{days_until_due}'}, {'{days_overdue}'}, {'{member_name}'}, {'{dayoff_id}'}, {'{dayoff_from}'}, {'{dayoff_to}'}, {'{reason}'}, {'{phone}'}, {'{performed_by}'}, {'{lost_mode_date}'}.</p>
+                            <p className="mt-1 text-xs text-gray-500">Available placeholders: {'{name_km}'}, {'{name_en}'}, {'{customer_id}'}, {'{contract}'}, {'{brand}'}, {'{model}'}, {'{serial}'}, {'{due_date}'}, {'{installment_no}'}, {'{amount_due}'}, {'{days_until_due}'}, {'{days_overdue}'}, {'{member_name}'}, {'{dayoff_id}'}, {'{dayoff_from}'}, {'{dayoff_to}'}, {'{reason}'}, {'{phone}'}, {'{performed_by}'}, {'{lost_mode_date}'}, {'{workflow_event}'}.</p>
                         </div>
                         <CodeAlertScheduleFields code={form.code} form={form} onFieldChange={onFieldChange} onFormChange={onFormChange} />
                         {getCodeAlertType(form.code) === 'LMS' && <div className="sm:col-span-2">
@@ -151,8 +166,28 @@ const LostModeSettingForm = ({
                             <input value={form.topicId || ''} onChange={onFieldChange('topicId')} inputMode="numeric" maxLength="20" placeholder="Leave empty if this group has no topic" className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500" />
                         </div>
                         <div>
-                            <label className="mb-1.5 block text-xs font-semibold text-gray-700">Send time (Cambodia)</label>
-                            <input type="time" value={form.sendTime || '08:00'} onChange={onFieldChange('sendTime')} required className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500" />
+                            {isWorkflowCode ? (
+                                <p className="pt-6 text-xs text-emerald-700">Workflow alert will send immediately after its matching contract stage succeeds.</p>
+                            ) : isLmsCode && (
+                                <>
+                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Send option</label>
+                                    <select
+                                        value={isSendNow ? 'Now' : 'scheduled'}
+                                        onChange={(event) => onFormChange('sendTime', event.target.value === 'Now' ? 'Now' : '08:00')}
+                                        className="mb-2 w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500"
+                                    >
+                                        <option value="scheduled">At selected Cambodia time</option>
+                                        <option value="Now">Now — immediately when confirmed</option>
+                                    </select>
+                                </>
+                            )}
+                            {!isSendNow && (
+                                <>
+                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Send time (Cambodia)</label>
+                                    <input type="time" value={form.sendTime || '08:00'} onChange={onFieldChange('sendTime')} required className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500" />
+                                </>
+                            )}
+                            {isSendNow && !isWorkflowCode && <p className="text-xs text-emerald-700">LMS_ alert will send immediately after Lost Mode is confirmed.</p>}
                         </div>
                         <div className="sm:col-span-2">
                             <label className="mb-1.5 block text-xs font-semibold text-gray-700">Code Alert/Send Code <span className="text-red-500">*</span></label>
@@ -161,6 +196,13 @@ const LostModeSettingForm = ({
                                 onChange={(value) => {
                                     onFormChange('lostModeSettingId', value);
                                     onFormChange('botId', '');
+                                    const nextCode = lostModes.find((item) => item._id === value)?.code || '';
+                                    const nextAlertType = getCodeAlertType(nextCode);
+                                    if (nextAlertType === 'WF') {
+                                        onFormChange('sendTime', 'Now');
+                                    } else if (form.sendTime === 'Now' && nextAlertType !== 'LMS') {
+                                        onFormChange('sendTime', '08:00');
+                                    }
                                 }}
                                 options={lostModes.map((item) => ({
                                     value: item._id,
@@ -183,7 +225,7 @@ const LostModeSettingForm = ({
                                 disabled={!selectedBrandId || !availableTelegramBots.length}
                             />
                         </div>
-                        <p className="text-xs text-gray-500 sm:col-span-2">The selected Bot must belong to the Code Alert/Send Brand. The message template is taken from its Description. All alerts, including LMS_, are sent at the selected Cambodia time (default 08:00); LMS_ messages confirmed after that time go at the next schedule. Topic ID is optional.</p>
+                        <p className="text-xs text-gray-500 sm:col-span-2">The selected Bot must belong to the Code Alert/Send Brand. The message template is taken from its Description. WF_ alerts send immediately after the matching contract stage; LMS_ alerts can send immediately when confirmed or at the selected Cambodia time; INS_ and DFF_ alerts use their selected daily time. Topic ID is optional.</p>
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

@@ -8,7 +8,7 @@ const lostModeBotSettingSchema = new mongoose.Schema({
   brandId: { type: mongoose.Schema.Types.ObjectId, ref: 'Brand', required: true, index: true },
   telegramId: { type: String, required: true, trim: true },
   topicId: { type: String, default: '', trim: true },
-  sendTime: { type: String, required: true, default: '08:00', match: /^(?:[01]\d|2[0-3]):[0-5]\d$/ },
+  sendTime: { type: String, required: true, default: '08:00', match: /^(?:Now|(?:[01]\d|2[0-3]):[0-5]\d)$/ },
   description: { type: String, default: '', trim: true },
   isActive: { type: Boolean, default: true },
 }, { timestamps: true });

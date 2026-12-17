@@ -64,11 +64,14 @@ export default function useContractActions(refresh) {
 
   const sendAction = async (id, details, close) => {
     try {
-      await applyContractAction(id, details);
+      const result = await applyContractAction(id, details);
       close();
       setError('');
       await refresh();
-      showToast('Saved successfully');
+      const alertWarnings = Array.isArray(result?.alertWarnings) ? result.alertWarnings : [];
+      showToast(alertWarnings.length
+        ? `Saved, but the Telegram alert has an issue: ${alertWarnings.join('; ')}`
+        : 'Saved successfully');
       return true;
     } catch (requestError) {
       setError(requestError.message);

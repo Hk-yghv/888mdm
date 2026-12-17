@@ -35,6 +35,7 @@ import { requireAccountAuth, requireSubBrandContext } from './middleware/account
 import { appConnection, dailyEntryConnection, settingsConnection } from './db/connections.js';
 import { getMongoIdentity } from './db/mongoUri.js';
 import { runScheduledTelegramAlerts } from './services/telegramAlerts.js';
+import { archiveSentAlertDeliveries } from './services/botAlertArchive.js';
 import { startCustomerPortalTelegramBot } from './services/customerPortalTelegramBot.js';
 import {
   ensureProtectedAdministrator,
@@ -177,6 +178,7 @@ async function start() {
     mongoDb: appConnection.db,
     reconcileAdministrator: ensureProtectedAdministrator,
     runTelegramAlerts: runScheduledTelegramAlerts,
+    archiveBotAlerts: archiveSentAlertDeliveries,
     administratorReconcileMs: administratorReconcileIntervalMs,
   });
   app.locals.agenda = agenda;

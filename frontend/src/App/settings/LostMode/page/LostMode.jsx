@@ -39,6 +39,7 @@ const DEFAULT_PAGE_SIZE = 10;
 
 const getCodeAlertType = (code = '') => {
     const normalized = code.trim().toUpperCase();
+    if (normalized.startsWith('WF_')) return 'WF';
     if (normalized.startsWith('INS_')) return 'INS';
     if (normalized.startsWith('DFF_')) return 'DFF';
     return 'LMS';
@@ -163,7 +164,9 @@ const LostMode = () => {
                 botId: item.botId?._id || '',
                 telegramId: item.telegramId || '',
                 topicId: item.topicId || '',
-                sendTime: item.sendTime || '08:00',
+                sendTime: getCodeAlertType(item.lostModeSettingId?.code || '') === 'WF'
+                    ? 'Now'
+                    : item.sendTime || '08:00',
             } : {
                 brandId: item.brandId?._id || '',
                 name: item.name || '',

@@ -33,11 +33,15 @@ export default function TablePaymentSchedule({ onCountChange, currentPage = 1, i
     const saveSchedule = async (rows, overrides) => {
         setSaveError('');
         try {
-            await applyContractAction(selectedContract._id, {
+            const result = await applyContractAction(selectedContract._id, {
                 action: 'setSchedule',
                 rows,
                 ...(isSuperAdmin ? overrides : {}),
             });
+            const alertWarnings = Array.isArray(result?.alertWarnings) ? result.alertWarnings : [];
+            if (alertWarnings.length) {
+                setSaveError(`Schedule saved, but the Telegram alert has an issue: ${alertWarnings.join('; ')}`);
+            }
             await refresh();
         } catch (requestError) {
             setSaveError(requestError.message);
