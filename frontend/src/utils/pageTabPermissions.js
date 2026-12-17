@@ -50,6 +50,7 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
     '/data_management/report_daily': [
         { id: 'stock', label: 'Stock Report', actions: ['create', 'edit', 'delete'] },
         { id: 'redeem', label: 'Redeem Report', actions: ['create', 'edit', 'delete'] },
+        { id: 'lostUnlost', label: 'Lost & Unlost', actions: ['create', 'edit', 'delete'] },
     ],
     '/installment/recipt/recipt_list': [
         { id: 'or', label: 'OR.Receipt' },

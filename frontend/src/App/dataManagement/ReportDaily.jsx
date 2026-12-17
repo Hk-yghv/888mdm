@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FaCopy, FaEdit, FaFileAlt, FaTrashAlt } from 'react-icons/fa';
 import { SubpageAccessDenied, usePageActionPermissions, useSubpageTabs } from '../../utils/pageTabPermissions';
+import useContractList from '../contract/hooks/useContractList';
 import {
     createDailyReport,
     deleteDailyReport,
@@ -8,6 +9,16 @@ import {
     updateDailyReport,
 } from '../../services/dailyReports';
 import { getDailyReportCombinedAmount, sumDailyReportEntries } from '../../utils/dailyReportMetrics';
+import {
+    buildLostUnlostDailyReportText,
+    getDailyReportAutofill,
+    getReportMonthToDateRange,
+} from './dailyReportAutofill';
+import {
+    filterLostUnlostRows,
+    getLostUnlostRows,
+    summarizeLostUnlostRows,
+} from '../Report/lostUnlostReportUtils';
 import DateFilterDropdown from '../components/DateFilterDropdown';
 import CustomDatePicker from '../contract/applicent/components/create_contract/CustomDatePicker';
 import Route from '../../routes/Routes.json';
@@ -16,6 +27,7 @@ const ROUTE = Route.dataManagement.reportDaily;
 const TABS = [
     { id: 'stock', label: 'Stock Report' },
     { id: 'redeem', label: 'Redeem Report' },
+    { id: 'lostUnlost', label: 'Lost & Unlost' },
 ];
 const KHMER_MONTHS = [
     'មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា',
@@ -54,6 +66,18 @@ const REPORT_GROUPS = {
             amountKey: 'principalPaymentAmount',
             amountLabel: 'ទឹកប្រាក់បង់ដើមសរុប',
             reportHeading: 'អតិថិជនបង់ដើម៖ System Phone',
+        },
+    ],
+    lostUnlost: [
+        {
+            title: 'ភ្ញៀវត្រូវ Lost Device (ចាក់សោរទូរស័ព្ទ)',
+            countKey: 'lostCustomerCount',
+            reportHeading: 'សរុបភ្ញៀវត្រូវ Lost Device',
+        },
+        {
+            title: 'ភ្ញៀវត្រូវ Unlost Device (ដោះការចាក់សោរទូរស័ព្ទ)',
+            countKey: 'unlostCustomerCount',
+            reportHeading: 'សរុបភ្ញៀវត្រូវ Unlost Device',
         },
     ],
 };
@@ -123,11 +147,11 @@ function formatCount(value) {
 function createEmptyForm(type, date = getToday()) {
     return {
         date,
-        ...REPORT_GROUPS[type].reduce((values, group) => ({
-            ...values,
-            [group.countKey]: 0,
-            [group.amountKey]: 0,
-        }), {}),
+        ...REPORT_GROUPS[type].reduce((values, group) => {
+            values[group.countKey] = 0;
+            if (group.amountKey) values[group.amountKey] = 0;
+            return values;
+        }, {}),
     };
 }
 
@@ -135,6 +159,15 @@ function buildReportText(type, entries, totals, dateRange, periodTotals = totals
     const groups = REPORT_GROUPS[type];
     const reportDate = entries[0]?.date || dateRange.toDate;
     const period = formatPeriod(dateRange.fromDate, dateRange.toDate);
+
+    if (type === 'lostUnlost') {
+        return buildLostUnlostDailyReportText(
+            entries[0],
+            periodTotals.dailyRows,
+            period,
+            periodTotals.amounts,
+        );
+    }
 
     if (type === 'stock') {
         return [
@@ -194,20 +227,59 @@ export default function ReportDaily() {
     const [successMessage, setSuccessMessage] = useState('');
     const [isReportOpen, setIsReportOpen] = useState(false);
     const [reportEntry, setReportEntry] = useState(null);
+    const [reportPeriodEntries, setReportPeriodEntries] = useState([]);
+    const [reportPeriodLoading, setReportPeriodLoading] = useState(false);
+    const [reportPeriodError, setReportPeriodError] = useState('');
     const [copyMessage, setCopyMessage] = useState('');
+    const [autofillError, setAutofillError] = useState('');
+    const {
+        contracts: sourceContracts,
+        loading: sourceLoading,
+        error: sourceError,
+        refresh: refreshSourceContracts,
+    } = useContractList('all', undefined, true);
 
     const dateFilter = dateFilters[activeTab] || getCurrentMonthRange();
     const groups = REPORT_GROUPS[activeTab] || [];
     const fields = useMemo(() => groups.flatMap((group) => [
         { key: group.countKey, label: `${group.title} · ចំនួនអតិថិជន`, kind: 'count' },
-        { key: group.amountKey, label: `${group.title} · ${group.amountLabel}`, kind: 'amount' },
+        ...(group.amountKey
+            ? [{ key: group.amountKey, label: `${group.title} · ${group.amountLabel}`, kind: 'amount' }]
+            : []),
     ]), [groups]);
     const totals = useMemo(() => sumDailyReportEntries(entries, groups), [entries, groups]);
+    const lostUnlostRows = useMemo(() => getLostUnlostRows(sourceContracts), [sourceContracts]);
     const reportText = useMemo(() => {
-        if (!activeTab || !reportEntry) return '';
+        if (!activeTab || !reportEntry || reportPeriodLoading || reportPeriodError) return '';
+        const reportPeriod = getReportMonthToDateRange(reportEntry.date);
         const reportTotals = sumDailyReportEntries([reportEntry], groups);
-        return buildReportText(activeTab, [reportEntry], reportTotals, dateFilter, totals);
-    }, [activeTab, dateFilter, groups, reportEntry, totals]);
+        const monthToDateTotals = sumDailyReportEntries(reportPeriodEntries, groups);
+        const periodTotals = activeTab === 'lostUnlost'
+            ? {
+                dailyRows: filterLostUnlostRows(lostUnlostRows, {
+                    fromDate: reportEntry.date,
+                    toDate: reportEntry.date,
+                }),
+                amounts: {
+                    ...summarizeLostUnlostRows(filterLostUnlostRows(
+                        lostUnlostRows,
+                        reportPeriod,
+                    )),
+                    lostCount: monthToDateTotals.lostCustomerCount,
+                    unlostCount: monthToDateTotals.unlostCustomerCount,
+                },
+            }
+            : monthToDateTotals;
+        return buildReportText(activeTab, [reportEntry], reportTotals, reportPeriod, periodTotals);
+    }, [
+        activeTab,
+        groups,
+        lostUnlostRows,
+        reportEntry,
+        reportPeriodEntries,
+        reportPeriodError,
+        reportPeriodLoading,
+    ]);
 
     useEffect(() => {
         if (!activeTab) return undefined;
@@ -230,10 +302,35 @@ export default function ReportDaily() {
     }, [activeTab, dateFilter.fromDate, dateFilter.toDate, refreshVersion]);
 
     useEffect(() => {
-        const handleBrandChange = () => setRefreshVersion((version) => version + 1);
+        const handleBrandChange = () => {
+            setRefreshVersion((version) => version + 1);
+            refreshSourceContracts();
+        };
         window.addEventListener('active-brand-changed', handleBrandChange);
         return () => window.removeEventListener('active-brand-changed', handleBrandChange);
-    }, []);
+    }, [refreshSourceContracts]);
+
+    useEffect(() => {
+        const supportsAutofill = activeTab === 'redeem' || activeTab === 'lostUnlost';
+        if (!isFormOpen || editingEntry || !supportsAutofill || !formData.date || sourceLoading) return;
+        if (sourceError) {
+            setAutofillError(`Could not load report data for automatic entry: ${sourceError}`);
+            return;
+        }
+        setFormData((current) => ({
+            ...current,
+            ...getDailyReportAutofill(activeTab, current.date, sourceContracts),
+        }));
+        setAutofillError('');
+    }, [
+        activeTab,
+        editingEntry,
+        formData.date,
+        isFormOpen,
+        sourceContracts,
+        sourceError,
+        sourceLoading,
+    ]);
 
     useEffect(() => {
         if (!isFormOpen && !isReportOpen) return undefined;
@@ -246,6 +343,26 @@ export default function ReportDaily() {
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isFormOpen, isReportOpen, isSaving]);
+
+    useEffect(() => {
+        if (!isReportOpen || !reportEntry) return undefined;
+        let isCurrent = true;
+        setReportPeriodLoading(true);
+        setReportPeriodError('');
+        listDailyReports(activeTab, getReportMonthToDateRange(reportEntry.date))
+            .then((result) => {
+                if (isCurrent) setReportPeriodEntries(result);
+            })
+            .catch((error) => {
+                if (isCurrent) setReportPeriodError(error.message || 'Could not load month-to-date Daily Reports');
+            })
+            .finally(() => {
+                if (isCurrent) setReportPeriodLoading(false);
+            });
+        return () => {
+            isCurrent = false;
+        };
+    }, [activeTab, isReportOpen, reportEntry]);
 
     const handleDateFilter = ({ start, end }) => {
         setDateFilters((current) => ({
@@ -261,6 +378,7 @@ export default function ReportDaily() {
         setEditingEntry(null);
         setFormData(createEmptyForm(activeTab));
         setFormError('');
+        setAutofillError('');
         setIsFormOpen(true);
     };
 
@@ -271,11 +389,15 @@ export default function ReportDaily() {
             ...fields.reduce((values, { key }) => ({ ...values, [key]: entry[key] ?? 0 }), {}),
         });
         setFormError('');
+        setAutofillError('');
         setIsFormOpen(true);
     };
 
     const openReport = (entry) => {
         setReportEntry(entry);
+        setReportPeriodEntries([]);
+        setReportPeriodLoading(true);
+        setReportPeriodError('');
         setCopyMessage('');
         setIsReportOpen(true);
     };
@@ -340,7 +462,7 @@ export default function ReportDaily() {
         start: parseIsoDate(dateFilter.fromDate),
         end: parseIsoDate(dateFilter.toDate),
     };
-    const columnCount = 6;
+    const columnCount = 2 + groups.reduce((count, group) => count + (group.amountKey ? 2 : 1), 0);
 
     return (
         <main className="relative flex h-[calc(100vh-52px)] min-w-0 flex-1 flex-col overflow-hidden bg-gray-50 p-6">
@@ -359,6 +481,14 @@ export default function ReportDaily() {
                 </div>
             </header>
             {successMessage && <p role="status" className="mt-3 shrink-0 text-sm text-emerald-700">{successMessage}</p>}
+            {activeTab === 'lostUnlost' && sourceLoading && (
+                <p role="status" className="mt-3 shrink-0 text-sm text-blue-700">កំពុងផ្ទុកទិន្នន័យ Lost &amp; Unlost...</p>
+            )}
+            {activeTab === 'lostUnlost' && sourceError && (
+                <p role="alert" className="mt-3 shrink-0 text-sm text-red-600">
+                    មិនអាចផ្ទុកទិន្នន័យ Lost &amp; Unlost ដើម្បីបង្កើត Report បានទេ៖ {sourceError}
+                </p>
+            )}
 
             <nav aria-label="Daily Report pages" className="mt-4 flex shrink-0 gap-2 overflow-x-auto border-b border-gray-200">
                 {visibleTabs.map((tab) => (
@@ -400,18 +530,18 @@ export default function ReportDaily() {
                                 <tr className="uppercase tracking-wide">
                                     <th rowSpan={2} className="px-3 py-2 border">Report Date</th>
                                     {groups.map((group) => (
-                                        <th key={group.countKey} colSpan={2} className="px-3 py-2 text-center border">{group.title}</th>
+                                        <th key={group.countKey} colSpan={group.amountKey ? 2 : 1} className="px-3 py-2 text-center border">{group.title}</th>
                                     ))}
                                     <th rowSpan={2} className="px-3 py-2 text-center border">Actions</th>
                                 </tr>
                                 <tr>
-                                    {groups.map((group) => (
-                                        <th key={`${group.countKey}-count`} className="px-3 py-2 text-center border">ចំនួនអតិថិជន</th>
-                                    )).flatMap((countHeader, index) => [
-                                        countHeader,
-                                        <th key={`${groups[index].amountKey}-amount`} className="px-3 py-2 text-center border">
-                                            {groups[index].amountLabel}
-                                        </th>,
+                                    {groups.flatMap((group) => [
+                                        <th key={`${group.countKey}-count`} className="px-3 py-2 text-center border">ចំនួនអតិថិជន</th>,
+                                        ...(group.amountKey
+                                            ? [<th key={`${group.amountKey}-amount`} className="px-3 py-2 text-center border">
+                                                {group.amountLabel}
+                                            </th>]
+                                            : []),
                                     ])}
                                 </tr>
                             </thead>
@@ -424,10 +554,10 @@ export default function ReportDaily() {
                                     <tr key={entry._id}>
                                         <td className="px-3 py-2 border">{formatKhmerDate(entry.date)}</td>
                                         {groups.map((group) => (
-                                            <FragmentRow
+                                            <DailyReportGroupCells
                                                 key={group.countKey}
-                                                count={entry[group.countKey]}
-                                                amount={entry[group.amountKey]}
+                                                group={group}
+                                                entry={entry}
                                             />
                                         ))}
                                         <td className="px-3 py-2 border">
@@ -435,7 +565,8 @@ export default function ReportDaily() {
                                                 <button
                                                     type="button"
                                                     onClick={() => openReport(entry)}
-                                                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50"
+                                                    disabled={activeTab === 'lostUnlost' && (sourceLoading || Boolean(sourceError))}
+                                                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
                                                     aria-label={`Report ${formatKhmerDate(entry.date)}`}
                                                 >
                                                     <FaFileAlt aria-hidden="true" />
@@ -472,10 +603,10 @@ export default function ReportDaily() {
                                     <tr>
                                         <td className="px-3 py-2 border">សរុប</td>
                                         {groups.map((group) => (
-                                            <FragmentRow
+                                            <DailyReportGroupCells
                                                 key={group.countKey}
-                                                count={totals[group.countKey]}
-                                                amount={totals[group.amountKey]}
+                                                group={group}
+                                                entry={totals}
                                             />
                                         ))}
                                         <td className="px-3 py-2 border" />
@@ -526,6 +657,13 @@ export default function ReportDaily() {
                                     className="mt-1"
                                 />
                             </label>
+                            {!editingEntry && (activeTab === 'redeem' || activeTab === 'lostUnlost') && (
+                                <p role={autofillError ? 'alert' : 'status'} className={`mt-3 text-sm ${autofillError ? 'text-amber-700' : 'text-blue-700'}`}>
+                                    {autofillError || (sourceLoading
+                                        ? 'កំពុងប្រមូលទិន្នន័យតាមកាលបរិច្ឆេទ...'
+                                        : 'បានបំពេញទិន្នន័យតាមកាលបរិច្ឆេទរួចរាល់។ អ្នកអាចកែតម្លៃមុនពេលរក្សាទុក។')}
+                                </p>
+                            )}
                             <div className="mt-4 grid gap-4 md:grid-cols-2">
                                 {fields.map(({ key, label, kind }) => (
                                     <label key={key} className="block text-xs font-semibold text-gray-700">
@@ -558,7 +696,9 @@ export default function ReportDaily() {
                                 </button>
                                 <button
                                     type="submit"
-                                    disabled={isSaving}
+                                    disabled={isSaving || (!editingEntry
+                                        && (activeTab === 'redeem' || activeTab === 'lostUnlost')
+                                        && sourceLoading)}
                                     className="rounded-md bg-blue-950 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
                                 >
                                     {isSaving ? 'Saving...' : editingEntry ? 'Save Changes' : 'Create'}
@@ -595,9 +735,17 @@ export default function ReportDaily() {
                             </button>
                         </header>
                         <div className="p-5">
-                            <pre className="whitespace-pre-wrap rounded-md border border-gray-200 bg-gray-50 p-4 font-sans text-sm leading-7 text-gray-800">
-                                {reportText}
-                            </pre>
+                            {reportPeriodLoading && (
+                                <p role="status" className="text-sm text-blue-700">កំពុងប្រមូលទិន្នន័យពីថ្ងៃទី១ ដល់ថ្ងៃ Report...</p>
+                            )}
+                            {reportPeriodError && (
+                                <p role="alert" className="text-sm text-red-600">{reportPeriodError}</p>
+                            )}
+                            {!reportPeriodLoading && !reportPeriodError && (
+                                <pre className="whitespace-pre-wrap rounded-md border border-gray-200 bg-gray-50 p-4 font-sans text-sm leading-7 text-gray-800">
+                                    {reportText}
+                                </pre>
+                            )}
                             {copyMessage && (
                                 <p role="status" className="mt-3 text-sm text-blue-700">{copyMessage}</p>
                             )}
@@ -605,7 +753,8 @@ export default function ReportDaily() {
                                 <button
                                     type="button"
                                     onClick={copyReport}
-                                    className="inline-flex items-center gap-2 rounded-md bg-blue-950 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+                                    disabled={reportPeriodLoading || Boolean(reportPeriodError)}
+                                    className="inline-flex items-center gap-2 rounded-md bg-blue-950 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
                                     <FaCopy aria-hidden="true" /> Copy Report
                                 </button>
@@ -618,11 +767,13 @@ export default function ReportDaily() {
     );
 }
 
-function FragmentRow({ count, amount }) {
+function DailyReportGroupCells({ group, entry }) {
     return (
         <>
-            <td className="px-3 py-2 text-center border">{formatCount(count)}</td>
-            <td className="px-3 py-2 text-center border">{formatMoney(amount)}</td>
+            <td className="px-3 py-2 text-center border">{formatCount(entry[group.countKey])}</td>
+            {group.amountKey && (
+                <td className="px-3 py-2 text-center border">{formatMoney(entry[group.amountKey])}</td>
+            )}
         </>
     );
 }

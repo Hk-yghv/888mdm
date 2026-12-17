@@ -11,6 +11,10 @@ export const DAILY_REPORT_FIELDS = {
     'principalPaymentCustomerCount',
     'principalPaymentAmount',
   ],
+  lostUnlost: [
+    'lostCustomerCount',
+    'unlostCustomerCount',
+  ],
 };
 
 function validationError(message) {

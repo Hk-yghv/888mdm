@@ -201,6 +201,9 @@ test('exposes only action permissions supported by each page and tab', () => {
     assert.deepEqual(getPagePermissionActions('/data_management/report_daily', 'redeem'), [
         'create', 'edit', 'delete',
     ]);
+    assert.deepEqual(getPagePermissionActions('/data_management/report_daily', 'lostUnlost'), [
+        'create', 'edit', 'delete',
+    ]);
 });
 
 test('allows Customer Portal QR actions when Customer Read and portal_qr are granted', () => {
@@ -221,7 +224,7 @@ test('grants Report Daily access only to configured subpages', () => {
     };
 
     assert.equal(canReadRoute(route, permissions), true);
-    assert.deepEqual(filterSubpageTabs(route, [{ id: 'stock' }, { id: 'redeem' }], permissions), [{ id: 'stock' }]);
+    assert.deepEqual(filterSubpageTabs(route, [{ id: 'stock' }, { id: 'redeem' }, { id: 'lostUnlost' }], permissions), [{ id: 'stock' }]);
     assert.equal(canPerformPageAction(route, 'create', permissions, false, 'stock'), true);
     assert.equal(canPerformPageAction(route, 'create', permissions, false, 'redeem'), false);
 });

@@ -3,7 +3,7 @@ import { dailyEntryConnection } from '../db/connections.js';
 
 const dailyReportSchema = new mongoose.Schema({
   brandId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
-  type: { type: String, enum: ['stock', 'redeem'], required: true },
+  type: { type: String, enum: ['stock', 'redeem', 'lostUnlost'], required: true },
   date: { type: String, required: true },
   renewalCustomerCount: { type: Number, min: 0, default: 0 },
   renewalAmount: { type: Number, min: 0, default: 0 },
@@ -13,6 +13,8 @@ const dailyReportSchema = new mongoose.Schema({
   payoffPrincipalAmount: { type: Number, min: 0, default: 0 },
   principalPaymentCustomerCount: { type: Number, min: 0, default: 0 },
   principalPaymentAmount: { type: Number, min: 0, default: 0 },
+  lostCustomerCount: { type: Number, min: 0, default: 0 },
+  unlostCustomerCount: { type: Number, min: 0, default: 0 },
 }, {
   timestamps: true,
   minimize: false,

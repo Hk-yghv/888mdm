@@ -1,6 +1,8 @@
 export function sumDailyReportEntries(entries, groups) {
-    const fields = groups.flatMap(({ countKey, amountKey }) => [countKey, amountKey]);
-    const amountFields = new Set(groups.map(({ amountKey }) => amountKey));
+    const fields = groups.flatMap(({ countKey, amountKey }) => (
+        amountKey ? [countKey, amountKey] : [countKey]
+    ));
+    const amountFields = new Set(groups.map(({ amountKey }) => amountKey).filter(Boolean));
     const totals = Object.fromEntries(fields.map((field) => [field, 0]));
 
     (Array.isArray(entries) ? entries : []).forEach((entry) => {

@@ -40,6 +40,18 @@ test('normalizes manual stock and redeem report values', () => {
     principalPaymentCustomerCount: 3,
     principalPaymentAmount: 500,
   });
+
+  assert.deepEqual(parseDailyReportPayload({
+    type: 'lostUnlost',
+    date: '2026-12-10',
+    lostCustomerCount: 2,
+    unlostCustomerCount: 1,
+  }), {
+    type: 'lostUnlost',
+    date: '2026-12-10',
+    lostCustomerCount: 2,
+    unlostCustomerCount: 1,
+  });
 });
 
 test('rejects invalid report types, counts, and amounts', () => {

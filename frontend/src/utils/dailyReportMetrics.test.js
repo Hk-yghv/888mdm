@@ -33,3 +33,16 @@ test('combines redeem principal totals and ignores invalid numeric values', () =
 
     assert.equal(getDailyReportCombinedAmount('redeem', totals), 750);
 });
+
+test('sums count-only daily report groups without introducing amount fields', () => {
+    assert.deepEqual(sumDailyReportEntries([
+        { lostCustomerCount: 2, unlostCustomerCount: 1 },
+        { lostCustomerCount: 3, unlostCustomerCount: 0 },
+    ], [
+        { countKey: 'lostCustomerCount' },
+        { countKey: 'unlostCustomerCount' },
+    ]), {
+        lostCustomerCount: 5,
+        unlostCustomerCount: 1,
+    });
+});
