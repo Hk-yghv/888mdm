@@ -6,7 +6,7 @@ import { MdKeyboardArrowDown, MdKeyboardArrowLeft, MdKeyboardArrowRight, MdOutli
 import { HiMiniCalendarDateRange } from 'react-icons/hi2';
 import HorizontalTabPanel from '../../../components/HorizontalTabPanel';
 import DateFilterDropdown from '../../../components/DateFilterDropdown';
-import { SubpageAccessDenied, useSubpageTabs } from '../../../../utils/pageTabPermissions';
+import { SubpageAccessDenied, usePageActionPermissions, useSubpageTabs } from '../../../../utils/pageTabPermissions';
 import useContractList from '../../../contract/hooks/useContractList';
 import formatContractNumber from '../../../contract/utils/formatContractNumber';
 import formatDateTime from '../../../contract/utils/formatDateTime';
