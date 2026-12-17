@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import AlertDelivery from '../models/AlertDelivery.js';
 import BotAlertArchiveKey from '../models/BotAlertArchiveKey.js';
-import { hashAlertKey } from '../utils/botAlertArchiveKey.js';
+import { DAILY_BOT_ALERT_TYPES, hashAlertKey } from '../utils/botAlertArchiveKey.js';
 
 const BATCH_SIZE = 500;
 const LOCK_ID = 'bot-alert-google-sheets-archive';
@@ -161,7 +161,7 @@ export async function archiveSentAlertDeliveries() {
   try {
     const today = getCambodiaDate();
     await BotAlertArchiveKey.deleteMany({
-      alertType: { $in: ['INS', 'DFF'] },
+      alertType: { $in: DAILY_BOT_ALERT_TYPES },
       runDate: { $lt: today },
     });
     let archivedCount = 0;
@@ -177,8 +177,7 @@ export async function archiveSentAlertDeliveries() {
       await postArchiveBatch(scriptUrl, secret, sheetTab, batch.map(toAlertArchiveRow));
 
       const archivedAt = new Date();
-      const dailyAlertBatch = batch.filter((delivery) => ['INS', 'DFF'].includes(delivery.alertType));
-      if (dailyAlertBatch.length) await BotAlertArchiveKey.bulkWrite(dailyAlertBatch.map((delivery) => {
+      if (batch.length) await BotAlertArchiveKey.bulkWrite(batch.map((delivery) => {
         const keyHash = hashAlertKey(delivery.key);
         return {
           updateOne: {

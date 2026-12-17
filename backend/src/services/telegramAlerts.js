@@ -232,9 +232,11 @@ async function deliverAlert({ key, alertType, setting, destination, recordId, ru
     status: 'pending',
   };
   try {
-    if (['INS', 'DFF'].includes(alertType)) {
-      const previouslyArchived = await BotAlertArchiveKey.exists({ keyHash: hashAlertKey(key) });
-      if (previouslyArchived) return { sent: false, archived: true };
+    const keyHash = hashAlertKey(key);
+    const previouslyArchived = await BotAlertArchiveKey.exists({ keyHash });
+    if (previouslyArchived) {
+      await AlertDelivery.deleteOne({ key, status: { $in: ['pending', 'failed'] } });
+      return { sent: false, archived: true };
     }
 
     try {
@@ -243,9 +245,7 @@ async function deliverAlert({ key, alertType, setting, destination, recordId, ru
       if (error?.code !== 11000) throw error;
     }
 
-    const archivedKey = ['INS', 'DFF'].includes(alertType)
-      ? await BotAlertArchiveKey.exists({ keyHash: hashAlertKey(key) })
-      : null;
+    const archivedKey = await BotAlertArchiveKey.exists({ keyHash });
     if (archivedKey) {
       await AlertDelivery.deleteOne({ key, status: { $in: ['pending', 'failed'] } });
       return { sent: false, archived: true };
