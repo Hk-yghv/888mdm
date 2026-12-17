@@ -10,6 +10,8 @@ import Brand from '../models/Brand.js';
 import CalendarEvent from '../models/CalendarEvent.js';
 import CalculateSchedule from '../models/CalculateSchedule.js';
 import Contract from '../models/Contract.js';
+import CustomerPortalTelegramChallenge from '../models/CustomerPortalTelegramChallenge.js';
+import CustomerPortalTelegramLink from '../models/CustomerPortalTelegramLink.js';
 import DailyEntry from '../models/DailyEntry.js';
 import LostModeBotSetting from '../models/LostModeBotSetting.js';
 import LostModeSetting from '../models/LostModeSetting.js';
@@ -32,7 +34,16 @@ test('registers settings collections on the Settings connection', () => {
 });
 
 test('registers workflow collections on the application connection', () => {
-  const appModels = [Contract, CalculateSchedule, TeamMember, TeamDayOff, AlertDelivery, CalendarEvent];
+  const appModels = [
+    Contract,
+    CalculateSchedule,
+    TeamMember,
+    TeamDayOff,
+    AlertDelivery,
+    CalendarEvent,
+    CustomerPortalTelegramChallenge,
+    CustomerPortalTelegramLink,
+  ];
 
   assert.ok(appModels.every((model) => model.db === appConnection));
 });
@@ -61,6 +72,7 @@ test('declares compound indexes for high-volume tenant lists and alert delivery'
   assert.equal(hasIndex(PrintDocumentPreset, { brandId: 1, createdAt: -1, _id: -1 }), true);
   assert.equal(hasIndex(CalculateSchedule, { brandId: 1, subBrandId: 1, updatedAt: -1, _id: -1 }), true);
   assert.equal(hasIndex(Contract, { 'data.brandId': 1, 'data.subBrandId': 1, status: 1, createdAt: -1, _id: -1 }), true);
+  assert.equal(hasIndex(Contract, { 'data.customerId': 1, status: 1, updatedAt: -1, _id: -1 }), true);
   assert.equal(hasIndex(DailyEntry, { brandId: 1, subBrandId: 1, type: 1, date: -1, createdAt: -1 }), true);
   assert.equal(hasIndex(AccountingTransaction, { brandId: 1, subBrandId: 1, date: -1, time: -1, createdAt: -1 }), true);
   assert.equal(AccountingTransaction.schema.indexes().some(([keys, options]) => (
@@ -70,4 +82,9 @@ test('declares compound indexes for high-volume tenant lists and alert delivery'
   assert.equal(hasIndex(Contract, { 'data.brandId': 1, 'data.subBrandId': 1, updatedAt: 1, _id: 1 }), true);
   assert.equal(hasIndex(AlertDelivery, { alertType: 1, botSettingId: 1, status: 1, scheduledAt: 1, updatedAt: 1 }), true);
   assert.equal(hasIndex(CalendarEvent, { brandId: 1, date: 1, visibility: 1, createdAt: 1 }), true);
+  assert.equal(hasIndex(CustomerPortalTelegramLink, { telegramUserId: 1 }), true);
+  assert.equal(CustomerPortalTelegramChallenge.schema.indexes().some(([keys, options]) => (
+    JSON.stringify(keys) === JSON.stringify({ expiresAt: 1 })
+    && options?.expireAfterSeconds === 0
+  )), true);
 });

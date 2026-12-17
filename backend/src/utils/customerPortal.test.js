@@ -25,6 +25,7 @@ test('encrypts reusable QR credentials at rest and rejects tampered ciphertext',
   const token = createCustomerPortalQrToken();
   const encrypted = encryptCustomerPortalToken(token, { secret });
   assert.notEqual(encrypted, token);
+  assert.equal(encrypted.includes(token), false);
   assert.equal(decryptCustomerPortalToken(encrypted, { secret }), token);
   assert.throws(() => decryptCustomerPortalToken(`${encrypted}x`, { secret }));
 });

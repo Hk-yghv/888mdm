@@ -3,9 +3,11 @@ import mongoose from 'mongoose';
 import Contract from '../models/Contract.js';
 import Brand from '../models/Brand.js';
 import CustomerPortalCredential from '../models/CustomerPortalCredential.js';
+import CustomerPortalTelegramLink from '../models/CustomerPortalTelegramLink.js';
 import { appConnection } from '../db/connections.js';
 import { requireAccountAuth, requireSubBrandContext } from '../middleware/accountAuth.js';
 import { getTenantContext, runWithTenantContext } from '../middleware/tenantContext.js';
+import { findEligibleCustomerContracts } from '../utils/customerPortalEligibility.js';
 import {
   createCustomerPortalQrToken,
   createCustomerPortalSession,
@@ -117,8 +119,12 @@ function getCookie(req, name) {
 }
 
 function getPortalCookieAttributes(maxAge) {
-  const secure = process.env.NODE_ENV === 'production' ? ' Secure;' : '';
-  return `HttpOnly; SameSite=Lax; Path=/api/customer-portal; Max-Age=${maxAge};${secure}`;
+  const sameSite = process.env.SESSION_COOKIE_SAME_SITE || 'Lax';
+  if (!['Strict', 'Lax', 'None'].includes(sameSite)) {
+    throw routeError(503, 'SESSION_COOKIE_SAME_SITE must be Strict, Lax, or None');
+  }
+  const secure = process.env.NODE_ENV === 'production' || sameSite === 'None';
+  return `HttpOnly; SameSite=${sameSite}; Path=/api/customer-portal; Max-Age=${maxAge};${secure ? ' Secure;' : ''}`;
 }
 
 function setPortalSessionCookie(res, sessionToken) {
@@ -137,6 +143,22 @@ async function getPortalSessionCredential(req, res) {
   if (!session) {
     clearPortalSessionCookie(res);
     throw routeError(401, 'Scan your Customer QR code to sign in');
+  }
+  if (session.sub.startsWith('telegram:')) {
+    const linkId = session.sub.slice('telegram:'.length);
+    const link = mongoose.isValidObjectId(linkId)
+      ? await CustomerPortalTelegramLink.findById(linkId)
+        .select('_id telegramUserId customerId brandId subBrandIds phone sessionVersion active')
+        .lean()
+        .exec()
+      : null;
+    if (!link
+      || !link.active
+      || Number(link.sessionVersion) !== session.version) {
+      clearPortalSessionCookie(res);
+      throw routeError(401, 'Your Telegram Customer Portal session has expired');
+    }
+    return { ...link, isTelegramSession: true };
   }
   const credential = await CustomerPortalCredential.findById(session.sub)
     .select('_id customerId brandId subBrandIds sessionVersion revokedAt')
@@ -167,7 +189,21 @@ router.post('/session/qr', async (req, res, next) => {
     if (appConnection.readyState !== 1) {
       throw routeError(503, 'Customer sign-in is temporarily unavailable');
     }
-    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    const qrPayload = typeof req.body?.qrPayload === 'string'
+      ? req.body.qrPayload.trim()
+      : typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    if (!qrPayload || qrPayload.length > 512) {
+      throw routeError(401, 'This Customer QR code is invalid');
+    }
+    let token = qrPayload;
+    if (qrPayload.includes('.')) {
+      try {
+        token = decryptCustomerPortalToken(qrPayload);
+      } catch (error) {
+        if (error.status) throw error;
+        throw routeError(401, 'This Customer QR code is invalid');
+      }
+    }
     if (token.length < 40 || token.length > 100) {
       throw routeError(401, 'This Customer QR code is invalid');
     }
@@ -175,10 +211,17 @@ router.post('/session/qr', async (req, res, next) => {
       tokenHash: hashCustomerPortalToken(token),
       revokedAt: null,
     })
-      .select('_id sessionVersion')
+      .select('_id customerId brandId subBrandIds sessionVersion')
       .lean()
       .exec();
     if (!credential) throw routeError(401, 'This Customer QR code has been revoked or replaced');
+    const eligibleContracts = await findEligibleCustomerContracts(
+      credential.customerId,
+      { brandId: credential.brandId, subBrandIds: credential.subBrandIds },
+    );
+    if (!eligibleContracts.length) {
+      throw routeError(403, 'Only customers with an Activated, Redeem, or Renew contract can sign in');
+    }
 
     setPortalSessionCookie(res, createCustomerPortalSession(credential));
     return res.json({ authenticated: true });
@@ -187,9 +230,23 @@ router.post('/session/qr', async (req, res, next) => {
   }
 });
 
-router.post('/session/logout', (_req, res) => {
-  clearPortalSessionCookie(res);
-  return res.json({ loggedOut: true });
+router.post('/session/logout', async (req, res, next) => {
+  try {
+    const session = verifyCustomerPortalSession(getCookie(req, PORTAL_COOKIE));
+    if (session?.sub.startsWith('telegram:')) {
+      const linkId = session.sub.slice('telegram:'.length);
+      if (mongoose.isValidObjectId(linkId)) {
+        await CustomerPortalTelegramLink.findOneAndUpdate(
+          { _id: linkId, sessionVersion: session.version },
+          { $set: { active: false }, $inc: { sessionVersion: 1 } },
+        ).exec();
+      }
+    }
+    clearPortalSessionCookie(res);
+    return res.json({ loggedOut: true });
+  } catch (error) {
+    return next(error);
+  }
 });
 
 router.get('/me', async (req, res, next) => {
@@ -200,6 +257,15 @@ router.get('/me', async (req, res, next) => {
     const credential = await getPortalSessionCredential(req, res);
     const tenantContext = getCredentialTenantContext(credential);
     if (!tenantContext.subBrandId) throw routeError(403, 'This Customer QR code has no active data scope');
+
+    const eligibleContracts = await findEligibleCustomerContracts(
+      credential.customerId,
+      { brandId: credential.brandId, subBrandIds: credential.subBrandIds },
+    );
+    if (!eligibleContracts.length) {
+      clearPortalSessionCookie(res);
+      throw routeError(403, 'Only customers with an Activated, Redeem, or Renew contract can sign in');
+    }
 
     const [contracts, brand] = await Promise.all([
       runWithTenantContext(tenantContext, () => Contract.find({
@@ -270,11 +336,14 @@ router.post('/credentials', requireAccountAuth, requireSubBrandContext, async (r
       },
       { new: true, upsert: true, setDefaultsOnInsert: false, runValidators: true },
     )
-      .select('_id sessionVersion')
+      .select('_id sessionVersion +tokenEncrypted')
       .lean()
       .exec();
 
-    return res.status(201).json({ token, credentialId: String(credential._id) });
+    return res.status(201).json({
+      qrPayload: credential.tokenEncrypted,
+      credentialId: String(credential._id),
+    });
   } catch (error) {
     return next(error);
   }
@@ -297,11 +366,11 @@ router.get('/credentials/:customerId', requireAccountAuth, requireSubBrandContex
       subBrandIds: { $in: subBrandIds },
       revokedAt: null,
     })
-      .select('+tokenEncrypted')
+      .select('_id +tokenEncrypted')
       .lean()
       .exec();
     if (!credential) return res.json({ active: false });
-    return res.json({ active: true, token: decryptCustomerPortalToken(credential.tokenEncrypted) });
+    return res.json({ active: true, qrPayload: credential.tokenEncrypted });
   } catch (error) {
     return next(error);
   }

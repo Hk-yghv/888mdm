@@ -8,6 +8,7 @@ import authRouter from './routes/auth.js';
 import contractsRouter from './routes/contracts.js';
 import customerContractDocumentsRouter from './routes/customerContractDocuments.js';
 import customerPortalRouter from './routes/customerPortal.js';
+import customerPortalTelegramRouter from './routes/customerPortalTelegram.js';
 import partnerStaffRouter from './routes/partnerStaff.js';
 import dailyEntriesRouter from './routes/dailyEntries.js';
 import dailyReportsRouter from './routes/dailyReports.js';
@@ -34,6 +35,7 @@ import { requireAccountAuth, requireSubBrandContext } from './middleware/account
 import { appConnection, dailyEntryConnection, settingsConnection } from './db/connections.js';
 import { getMongoIdentity } from './db/mongoUri.js';
 import { runScheduledTelegramAlerts } from './services/telegramAlerts.js';
+import { startCustomerPortalTelegramBot } from './services/customerPortalTelegramBot.js';
 import {
   ensureProtectedAdministrator,
   getAdministratorReconcileInterval,
@@ -67,6 +69,7 @@ app.use(express.json({ limit: '1mb' }));
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', authRouter);
 app.use('/api/partner-staff', partnerStaffRouter);
+app.use('/api/customer-portal/telegram', customerPortalTelegramRouter);
 app.use('/api/contracts', requireAccountAuth, requireSubBrandContext, responseCache, contractsRouter);
 app.use('/api/customer-contracts', requireAccountAuth, requireSubBrandContext, customerContractDocumentsRouter);
 app.use('/api/customer-portal', customerPortalRouter);
@@ -147,6 +150,7 @@ async function start() {
     console.warn('MONGODB_URI_DAILY_ENTRY is not configured; Daily Entry record storage is unavailable');
   }
   await ensureProtectedAdministrator();
+  const stopCustomerPortalTelegramBot = await startCustomerPortalTelegramBot();
   const addressConnection = await mongoose.createConnection(addressMongoUri, mongoOptions).asPromise();
 
   const firebaseApp = initializeApp({
@@ -186,6 +190,7 @@ async function start() {
       const serverClosed = new Promise((resolve) => httpServer.close(resolve));
       httpServer.closeIdleConnections?.();
       await serverClosed;
+      await stopCustomerPortalTelegramBot();
       await agenda.stop();
       const connectionsToClose = [
         addressConnection.close(),

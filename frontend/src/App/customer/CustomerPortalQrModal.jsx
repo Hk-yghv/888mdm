@@ -8,13 +8,13 @@ import {
   revokeCustomerPortalCredential,
 } from '../../services/customerPortal';
 
-function getPortalLoginUrl(token) {
+function getPortalLoginUrl(qrPayload) {
   const configuredUrl = import.meta.env.VITE_CUSTOMER_PORTAL_URL;
   const defaultOrigin = import.meta.env.DEV
     ? `${window.location.protocol}//${window.location.hostname}:5174`
     : window.location.origin;
   const url = new URL(configuredUrl || '/customer_log/', defaultOrigin);
-  url.searchParams.set('token', token);
+  url.searchParams.set('qr', qrPayload);
   return url.toString();
 }
 
@@ -33,10 +33,10 @@ export default function CustomerPortalQrModal({ customerId, onClose }) {
       const currentCredential = regenerate
         ? { active: false }
         : await getCustomerPortalCredential(customerId);
-      const token = currentCredential.active
-        ? currentCredential.token
+      const qrPayload = currentCredential.active
+        ? currentCredential.qrPayload
         : await createCustomerPortalCredential(customerId);
-      setPortalLoginUrl(getPortalLoginUrl(token));
+      setPortalLoginUrl(getPortalLoginUrl(qrPayload));
     } catch (requestError) {
       setError(requestError.message || 'Could not create the Customer QR code');
     } finally {
@@ -63,7 +63,7 @@ export default function CustomerPortalQrModal({ customerId, onClose }) {
     }
   };
 
-  const downloadQr = () => {
+  const downloadQr = async () => {
     const svg = document.getElementById('customer-portal-qr');
     if (!(svg instanceof SVGElement)) {
       setError('Could not prepare the Customer QR download');
@@ -71,13 +71,36 @@ export default function CustomerPortalQrModal({ customerId, onClose }) {
     }
     const source = new XMLSerializer().serializeToString(svg);
     const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `customer-${customerId}-portal-qr.svg`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      const image = new Image();
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = () => reject(new Error('Could not render the Customer QR image'));
+        image.src = url;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 1024;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Could not create the Customer QR image');
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.96));
+      if (!jpeg) throw new Error('Could not convert the Customer QR image to JPEG');
+      const jpegUrl = URL.createObjectURL(jpeg);
+      const link = document.createElement('a');
+      link.href = jpegUrl;
+      link.download = `customer-${customerId}-portal-qr.jpg`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(jpegUrl), 1000);
+    } catch (downloadError) {
+      setError(downloadError.message || 'Could not prepare the Customer QR download');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   };
 
   return (

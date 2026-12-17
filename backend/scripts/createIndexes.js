@@ -9,6 +9,8 @@ import CalculateSchedule from '../src/models/CalculateSchedule.js';
 import Contract from '../src/models/Contract.js';
 import CustomerContractDocument from '../src/models/CustomerContractDocument.js';
 import CustomerPortalCredential from '../src/models/CustomerPortalCredential.js';
+import CustomerPortalTelegramChallenge from '../src/models/CustomerPortalTelegramChallenge.js';
+import CustomerPortalTelegramLink from '../src/models/CustomerPortalTelegramLink.js';
 import LostModeBotSetting from '../src/models/LostModeBotSetting.js';
 import LostModeSetting from '../src/models/LostModeSetting.js';
 import NameSetting from '../src/models/NameSetting.js';
@@ -42,6 +44,8 @@ const appModels = [
   Contract,
   CustomerContractDocument,
   CustomerPortalCredential,
+  CustomerPortalTelegramChallenge,
+  CustomerPortalTelegramLink,
   TeamDayOff,
   TeamMember,
 ];

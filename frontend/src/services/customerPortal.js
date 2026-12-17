@@ -5,16 +5,16 @@ export async function createCustomerPortalCredential(customerId) {
     method: 'POST',
     body: JSON.stringify({ customerId }),
   });
-  if (typeof payload.token !== 'string' || payload.token.length < 40) {
+  if (typeof payload.qrPayload !== 'string' || payload.qrPayload.length < 40) {
     throw new Error('The server did not return a valid Customer QR code');
   }
-  return payload.token;
+  return payload.qrPayload;
 }
 
 export async function getCustomerPortalCredential(customerId) {
   const payload = await apiRequest(`/customer-portal/credentials/${encodeURIComponent(customerId)}`);
   if (typeof payload.active !== 'boolean'
-    || (payload.active && (typeof payload.token !== 'string' || payload.token.length < 40))) {
+    || (payload.active && (typeof payload.qrPayload !== 'string' || payload.qrPayload.length < 40))) {
     throw new Error('The server returned an invalid Customer QR status');
   }
   return payload;

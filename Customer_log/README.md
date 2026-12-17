@@ -20,4 +20,6 @@ Set the Vercel project Root Directory to `Customer_log`, Build Command to `npm r
 
 QR credentials are reusable until staff regenerates or revokes them. Regenerating a code invalidates existing sessions for that customer.
 
+The QR URL contains an encrypted credential payload instead of the raw credential. This prevents a casual QR scan from displaying the original token, but the QR remains a bearer credential and should be revoked if it is shared. Downloaded customer QR codes are JPEG images.
+
 Customers can scan the QR with the portal camera view or choose an image from their device. Camera access requires HTTPS (localhost is supported) and browser permission. QR images are decoded locally in the browser and are not uploaded.

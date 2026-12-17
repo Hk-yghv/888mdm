@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import QrSignIn from './QrSignIn';
+import TelegramSignIn from './TelegramSignIn';
 import { getCustomerPortalToken } from './qrToken';
 import {
   getCustomerPortalProfile,
+  getTelegramPortalSession,
   signInWithQr,
   signOutCustomerPortal,
 } from './api';
@@ -721,6 +723,7 @@ function SignInScreen({ error, onInstall, installMessage, onQrDecoded }) {
 }
 
 export default function App() {
+  const isTelegramMiniApp = Boolean(window.Telegram?.WebApp?.initData);
   const [profile, setProfile] = useState(null);
   const [activeTab, setActiveTab] = useState('home');
   const [selectedContractId, setSelectedContractId] = useState('');
@@ -744,6 +747,19 @@ export default function App() {
     setError('');
   }, []);
 
+  const handleTelegramAuthenticated = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      await loadProfile();
+    } catch (requestError) {
+      setProfile(null);
+      setError(requestError.message || 'មិនអាចបើក Mini App បានទេ។');
+    } finally {
+      setLoading(false);
+    }
+  }, [loadProfile]);
+
   const handleQrDecoded = useCallback(async (value) => {
     try {
       const token = getCustomerPortalToken(value);
@@ -761,19 +777,32 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    const token = new URLSearchParams(window.location.search).get('token');
-    if (token) window.history.replaceState(null, '', import.meta.env.BASE_URL);
+    if (isTelegramMiniApp) {
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
+    }
+    const qrPayload = isTelegramMiniApp
+      ? ''
+      : (() => {
+        const params = new URLSearchParams(window.location.search);
+        return params.get('qr') || params.get('token') || '';
+      })();
+    if (qrPayload) window.history.replaceState(null, '', import.meta.env.BASE_URL);
 
     const load = async () => {
       setLoading(true);
       setError('');
       try {
-        if (token) await signInWithQr(token);
+        if (isTelegramMiniApp) {
+          const session = await getTelegramPortalSession();
+          if (!session.authenticated) return;
+        }
+        if (qrPayload) await signInWithQr(qrPayload);
         await loadProfile();
       } catch (requestError) {
         if (active) {
           setProfile(null);
-          setError(requestError.status === 401 && !token
+          setError(requestError.status === 401 && !qrPayload
             ? ''
             : requestError.message || 'Could not load your Customer Portal');
         }
@@ -783,7 +812,7 @@ export default function App() {
     };
     load();
     return () => { active = false; };
-  }, [loadProfile]);
+  }, [isTelegramMiniApp, loadProfile]);
 
   const rows = useMemo(() => getScheduleRows(profile?.contracts || []), [profile]);
   const events = useMemo(() => getPaymentEvents(profile?.contracts || []), [profile]);
@@ -818,6 +847,14 @@ export default function App() {
     return <main className="loading-screen"><span className="loader" />កំពុងផ្ទុកគណនី…</main>;
   }
   if (!profile) {
+    if (isTelegramMiniApp) {
+      return (
+        <TelegramSignIn
+          error={error}
+          onAuthenticated={handleTelegramAuthenticated}
+        />
+      );
+    }
     return (
       <SignInScreen
         error={error}
