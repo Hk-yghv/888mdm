@@ -14,6 +14,7 @@ import { buildRedeemListFilter, parseContractListQuery } from '../utils/contract
 import { sortRedeemedContracts } from '../utils/redeemSort.js';
 import { nextSequenceValue, releaseSequenceValue } from '../utils/sequence.js';
 import { prepareActivatedScheduleEdit } from '../utils/activatedScheduleEdit.js';
+import { getActivatedContractEditFields } from '../utils/activatedContractEdit.js';
 import { validateContractActionDates } from '../utils/contractActionDates.js';
 import { validatePaymentCheckDateTime } from '../utils/paymentCheckDates.js';
 import { getReceiptYearSuffix } from '../utils/receiptIdentifiers.js';
@@ -110,50 +111,6 @@ async function getRedeemedContracts(filter, pagination) {
     totalCount,
   };
 }
-
-const ACTIVATED_EDITABLE_DATA_FIELDS = [
-  'nameEn',
-  'nameKh',
-  'gender',
-  'dob',
-  'phones',
-  'idType',
-  'idTypeId',
-  'idNumber',
-  'idCardValidFrom',
-  'idCardExpiredDate',
-  'relativePhones',
-  'currentProvince',
-  'currentDistrict',
-  'currentCommune',
-  'currentVillage',
-  'currentStreet',
-  'currentHouse',
-  'permanentProvince',
-  'permanentDistrict',
-  'permanentCommune',
-  'permanentVillage',
-  'permanentStreet',
-  'permanentHouse',
-  'birthProvince',
-  'birthDistrict',
-  'birthCommune',
-  'birthVillage',
-  'birthStreet',
-  'birthHouse',
-  'deviceModel',
-  'modelId',
-  'color',
-  'colorId',
-  'version',
-  'capacity',
-  'modelNumber',
-  'modelNumberId',
-  'capacityId',
-  'serialNumber',
-  'imei',
-  'historyService',
-];
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -821,44 +778,10 @@ router.patch('/:id', async (req, res, next) => {
       if (currentContract.termination?.status === 'Pending Terminate') {
         return res.status(409).json({ message: 'A contract pending termination cannot be edited' });
       }
-      const editableFields = ACTIVATED_EDITABLE_DATA_FIELDS
-        .filter((field) => Object.prototype.hasOwnProperty.call(data, field));
-      if (!editableFields.length) {
+      const activatedFields = getActivatedContractEditFields(data);
+      if (!Object.keys(activatedFields).length) {
         return res.status(400).json({ message: 'No editable customer or device information was provided' });
       }
-      for (const field of editableFields) {
-        const value = data[field];
-        const isValidValue = field === 'phones'
-          ? Array.isArray(value) && value.every((phone) => typeof phone === 'string')
-          : field === 'relativePhones'
-            ? Array.isArray(value) && value.every((relative) => (
-              typeof relative === 'string'
-              || (relative && typeof relative === 'object' && !Array.isArray(relative)
-                && ['name', 'phone', 'relationship'].every((key) => typeof relative[key] === 'string'))
-            ))
-            : typeof value === 'string';
-        if (!isValidValue) {
-          return res.status(400).json({ message: `${field} has an invalid value` });
-        }
-      }
-      const activatedFields = Object.fromEntries(
-        editableFields.map((field) => [
-          `data.${field}`,
-          field === 'relativePhones'
-            ? data[field].map((relative) => (
-              typeof relative === 'string'
-                ? relative.trim()
-                : {
-                  name: relative.name.trim(),
-                  phone: relative.phone.trim(),
-                  relationship: relative.relationship.trim(),
-                }
-            ))
-            : Array.isArray(data[field])
-              ? data[field].map((value) => value.trim())
-              : data[field].trim(),
-        ]),
-      );
       const updatedActivated = await Contract.findOneAndUpdate(
         {
           _id: req.params.id,
