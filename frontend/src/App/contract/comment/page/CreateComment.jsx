@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FaArrowLeft, FaCheck, FaPlus } from 'react-icons/fa';
 import { MdClose, MdKeyboardArrowDown } from 'react-icons/md';
 import { applyContractAction, listContracts } from '../../../../services/contracts';
@@ -44,6 +44,12 @@ const toIsoDate = (value) => {
 
 const getCustomerName = (contract) => contract.data?.nameEn || contract.data?.nameKh || '';
 
+const getContractValues = (contract) => ({
+    customerName: getCustomerName(contract),
+    contractNumber: formatContractNumber(contract.contractNumber),
+    customerId: contract.data?.customerId || '',
+});
+
 const expirationOptions = [
     { value: 'oneDay', label: '1 day' },
     { value: 'custom', label: 'Custom expiration date' },
@@ -52,6 +58,8 @@ const expirationOptions = [
 
 const CreateComment = () => {
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
+    const requestedContractId = searchParams.get('contractId') || '';
     const canPerform = usePageActionPermissions('/contract/comment/create');
     const dropdownRef = useRef(null);
     const expirationDropdownRef = useRef(null);
@@ -94,6 +102,16 @@ const CreateComment = () => {
     }, []);
 
     useEffect(() => {
+        if (isLoading || !requestedContractId) return;
+        const contract = contracts.find((item) => String(item._id) === requestedContractId);
+        if (!contract) return;
+        setSelectedContract(contract);
+        setValues(getContractValues(contract));
+        setActiveField('');
+        setError('');
+    }, [contracts, isLoading, requestedContractId]);
+
+    useEffect(() => {
         const handleClickOutside = (event) => {
             if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
                 setActiveField('');
@@ -132,11 +150,7 @@ const CreateComment = () => {
 
     const chooseContract = (contract) => {
         setSelectedContract(contract);
-        setValues({
-            customerName: getCustomerName(contract),
-            contractNumber: formatContractNumber(contract.contractNumber),
-            customerId: contract.data?.customerId || '',
-        });
+        setValues(getContractValues(contract));
         setActiveField('');
         setError('');
     };

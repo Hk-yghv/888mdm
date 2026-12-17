@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { FaCalendarAlt, FaSearch } from 'react-icons/fa';
+import { FaCalendarAlt, FaCommentDots, FaSearch } from 'react-icons/fa';
 import { CiMenuKebab } from 'react-icons/ci';
 import { MdKeyboardArrowDown, MdKeyboardArrowLeft, MdKeyboardArrowRight, MdOutlinePayments, MdOutlineWarningAmber } from 'react-icons/md';
 import { HiMiniCalendarDateRange } from 'react-icons/hi2';
@@ -178,7 +178,7 @@ const filterRowsByTab = (rows, tabId) => rows.filter((item) => {
     return false;
 });
 
-function InstallmentActionsMenu({ onAction, canPerform }) {
+function InstallmentActionsMenu({ onAction, canPerform, canComment, isOverdue }) {
     const [open, setOpen] = useState(false);
     const [rendered, setRendered] = useState(false);
     const [closing, setClosing] = useState(false);
@@ -221,8 +221,13 @@ function InstallmentActionsMenu({ onAction, canPerform }) {
         ['Repayment Schedule', <MdOutlinePayments className="text-sm text-blue-600" />, 'repayment', 'repayment'],
         ['Penalty for Non-Compliance', <MdOutlineWarningAmber className="text-sm text-amber-600" />, 'penalty', 'penalty'],
         ['Payment Schedule', <HiMiniCalendarDateRange className="text-sm text-green-600" />, 'schedule', 'payment_schedule'],
+        ['Comment', <FaCommentDots className="text-sm text-violet-600" />, 'comment', 'comment'],
     ];
-    const visibleItems = items.filter(([, , , permission]) => canPerform(permission));
+    const visibleItems = items.filter(([, , , permission]) => (
+        permission === 'comment'
+            ? isOverdue && canComment('comment')
+            : canPerform(permission)
+    ));
     if (!visibleItems.length) return null;
 
     return (
@@ -271,6 +276,7 @@ export default function Installment() {
         TABS,
         'all',
     );
+    const canComment = usePageActionPermissions('/contract/comment/create');
     const [search, setSearch] = useState(() => requestedSearch || '');
     const [itemsPerPage, setItemsPerPage] = useState(10);
     const [currentPage, setCurrentPage] = useState(1);
@@ -551,9 +557,15 @@ export default function Installment() {
                                         <td className="px-2 py-2 text-center">
                                             <InstallmentActionsMenu
                                                 canPerform={canPerform}
+                                                canComment={canComment}
+                                                isOverdue={item.dueStatus === 'Overdue'}
                                                 onAction={(action) => {
                                                     if (action === 'schedule') {
                                                         navigate(`/contract/activate/payment_schedule/${encodeURIComponent(contract._id)}?source=installment&month=${item.installment}`);
+                                                        return;
+                                                    }
+                                                    if (action === 'comment') {
+                                                        navigate(`/contract/comment/create?contractId=${encodeURIComponent(contract._id)}`);
                                                         return;
                                                     }
                                                     setSelectedAction({ item, mode: action });
