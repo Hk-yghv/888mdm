@@ -15,6 +15,7 @@ import { sortRedeemedContracts } from '../utils/redeemSort.js';
 import { nextSequenceValue, releaseSequenceValue } from '../utils/sequence.js';
 import { prepareActivatedScheduleEdit } from '../utils/activatedScheduleEdit.js';
 import { getActivatedContractEditFields } from '../utils/activatedContractEdit.js';
+import { getSavedCustomerTelegramIdentity } from '../utils/customerTelegramIdentity.js';
 import { validateContractActionDates } from '../utils/contractActionDates.js';
 import { validatePaymentCheckDateTime } from '../utils/paymentCheckDates.js';
 import { getReceiptYearSuffix } from '../utils/receiptIdentifiers.js';
@@ -742,6 +743,18 @@ router.post('/', async (req, res, next) => {
         return res.status(409).json({ message: 'Customer ID is already in use; generate a new ID and try again' });
       }
     }
+    const previousCustomerContracts = await runWithTenantContext({
+      ...getTenantContext(),
+      allSubBrands: true,
+      availableSubBrandIds: (req.availableSubBrandIds || []).map(String),
+    }, () => Contract.find({ 'data.customerId': contractData.customerId })
+      .select('data.telegramUid data.telegramPhone')
+      .sort({ updatedAt: -1, createdAt: -1, _id: -1 })
+      .lean()
+      .exec());
+    const savedTelegramIdentity = getSavedCustomerTelegramIdentity(previousCustomerContracts);
+    if (savedTelegramIdentity) Object.assign(contractData, savedTelegramIdentity);
+
     const contract = await Contract.create({
       data: contractData,
       createBy: creator,

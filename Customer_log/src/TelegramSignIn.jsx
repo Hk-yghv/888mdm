@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import QrScanner from 'qr-scanner';
+import Icon from './Icon';
 import { getCustomerPortalToken } from './qrToken';
 import {
   cancelTelegramCustomer,
@@ -118,7 +119,7 @@ export default function TelegramSignIn({ error: initialError = '', onAuthenticat
   return (
     <main className="sign-in-screen">
       <section className="sign-in-card telegram-sign-in-card">
-        <div className="portal-mark" aria-hidden="true">C</div>
+        <div className="portal-mark"><Icon name="customer" size={29} /></div>
         <p className="eyebrow">CUSTOMER MINI APP</p>
         <h1>ចូលគណនីអតិថិជន</h1>
         {!candidate && (

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from 'react-dom';
 import QrSignIn from './QrSignIn';
 import TelegramSignIn from './TelegramSignIn';
+import Icon from './Icon';
 import { getCustomerPortalToken } from './qrToken';
 import {
   getCustomerPortalProfile,
@@ -15,12 +16,12 @@ import khmerAmountWords from '../../frontend/src/App/installment/Recipt/utils/kh
 import formatDateTime from '../../frontend/src/App/contract/utils/formatDateTime.js';
 
 const TABS = [
-  { id: 'home', icon: '⌂', label: 'ទំព័រដើម' },
-  { id: 'profile', icon: '♙', label: 'ប្រវត្តិរូប' },
-  { id: 'schedule', icon: '▦', label: 'កាលវិភាគ' },
-  { id: 'history', icon: '↻', label: 'ប្រវត្តិ' },
-  { id: 'contracts', icon: '▤', label: 'កិច្ចសន្យា' },
-  { id: 'devices', icon: '▣', label: 'ឧបករណ៍' },
+  { id: 'home', icon: 'home', label: 'ទំព័រដើម' },
+  { id: 'profile', icon: 'user', label: 'ប្រវត្តិរូប' },
+  { id: 'schedule', icon: 'calendar', label: 'កាលវិភាគ' },
+  { id: 'history', icon: 'history', label: 'ប្រវត្តិ' },
+  { id: 'contracts', icon: 'contract', label: 'កិច្ចសន្យា' },
+  { id: 'devices', icon: 'device', label: 'ឧបករណ៍' },
 ];
 
 function formatAmount(value) {
@@ -293,9 +294,9 @@ function HomeView({ customer, contracts, rows, events, onNavigate }) {
       <section className="quick-links" aria-label="Customer information">
         {TABS.slice(1).map((tab) => (
           <button type="button" key={tab.id} className="quick-link" onClick={() => onNavigate(tab.id)}>
-            <span className="quick-icon" aria-hidden="true">{tab.icon}</span>
+            <span className="quick-icon"><Icon name={tab.icon} size={18} /></span>
             <span>{tab.label}</span>
-            <span className="quick-arrow" aria-hidden="true">›</span>
+            <span className="quick-arrow"><Icon name="chevronRight" size={16} /></span>
           </button>
         ))}
       </section>
@@ -674,7 +675,7 @@ function DevicesView({ contracts }) {
         <div className="record-list">
           {contracts.slice().reverse().map((contract) => (
             <article key={contract.id} className="device-card">
-              <div className="device-icon" aria-hidden="true">▣</div>
+              <div className="device-icon"><Icon name="device" size={21} /></div>
               <div className="device-content">
                 <p className="record-title">{contract.data.deviceModel || contract.data.product || 'Device'}</p>
                 <p className="muted">{contract.contractNumber || 'Contract'} · {contractStatusLabel(contract)}</p>
@@ -707,7 +708,7 @@ function SignInScreen({ error, onInstall, installMessage, onQrDecoded }) {
   return (
     <main className="sign-in-screen">
       <div className="sign-in-card">
-        <div className="portal-mark" aria-hidden="true">C</div>
+        <div className="portal-mark"><Icon name="customer" size={29} /></div>
         <p className="eyebrow">CUSTOMER PORTAL</p>
         <h1>ចូលដោយស្កេន QR Code</h1>
         <p className="muted">ប្រើកាមេរ៉ាស្កេន QR ឬជ្រើសរូប QR ពីទូរស័ព្ទរបស់អ្នក។</p>
@@ -897,10 +898,13 @@ export default function App() {
     <div className="portal-shell">
       <header className="top-bar">
         <div className="brand-lockup">
-          <span className="portal-mark small" aria-hidden="true">C</span>
+          <span className="portal-mark small"><Icon name="customer" size={20} /></span>
           <span>Customer Portal</span>
         </div>
-        <button type="button" className="sign-out-button" onClick={logout}>Sign out</button>
+        <button type="button" className="sign-out-button" onClick={logout}>
+          <Icon name="logout" size={16} />
+          <span>Sign out</span>
+        </button>
       </header>
 
       <main className="portal-content">
@@ -920,7 +924,7 @@ export default function App() {
             }}
             aria-current={activeTab === tab.id ? 'page' : undefined}
           >
-            <span className="nav-icon" aria-hidden="true">{tab.icon}</span>
+            <span className="nav-icon"><Icon name={tab.icon} size={20} /></span>
             <span>{tab.label}</span>
           </button>
         ))}

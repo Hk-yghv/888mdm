@@ -65,6 +65,7 @@ html { scroll-behavior: smooth; }
 }
 .portal-mark.small { width: 34px; height: 34px; border-radius: 11px; font-size: 17px; }
 .sign-out-button, .text-button { border: 0; background: transparent; color: #5b21b6; font-size: 13px; font-weight: 700; }
+.sign-out-button { display: flex; align-items: center; gap: 5px; }
 
 .portal-content { width: min(100% - 24px, 680px); margin: 16px auto 28px; }
 .portal-content > * { animation: rise-in .48s cubic-bezier(.2, .75, .25, 1) both; }
@@ -192,9 +193,9 @@ html { scroll-behavior: smooth; }
   animation: slide-in-bottom .4s cubic-bezier(.2, .75, .25, 1) both;
 }
 .nav-item { display: grid; justify-items: center; gap: 3px; border: 0; background: transparent; color: #858b99; font-size: 9px; font-weight: 650; transition: color .18s ease, transform .18s ease; }
-.nav-icon { font-size: 20px; line-height: 1.1; }
+.nav-icon { display: grid; width: 25px; height: 25px; place-items: center; border-radius: 9px; transition: background .18s ease, transform .18s ease; }
 .nav-item-active { color: #5b21b6; }
-.nav-item-active .nav-icon { transform: translateY(-1px) scale(1.08); }
+.nav-item-active .nav-icon { transform: translateY(-1px); background: #f3e8ff; }
 
 .loading-screen, .sign-in-screen { position: relative; isolation: isolate; overflow: hidden; display: grid; min-height: 100vh; place-items: center; padding: 24px; background: radial-gradient(ellipse at 18% 18%, rgb(221 214 254 / 55%), transparent 42%), radial-gradient(ellipse at 88% 82%, rgb(224 231 255 / 75%), transparent 42%), #f8fafc; text-align: center; }
 .sign-in-screen::before, .sign-in-screen::after { position: absolute; z-index: -1; width: 220px; aspect-ratio: 1; border-radius: 50%; content: ""; filter: blur(2px); pointer-events: none; }
