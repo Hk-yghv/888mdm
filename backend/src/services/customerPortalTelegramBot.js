@@ -67,6 +67,16 @@ async function sendLoginButton(chatId, text = 'ចុច Login ដើម្ប�
   });
 }
 
+async function setRestartMenuButton() {
+  return telegramApi('setChatMenuButton', {
+    menu_button: {
+      type: 'web_app',
+      text: 'ចាប់ផ្តើមឡើងវិញ',
+      web_app: { url: getMiniAppUrl() },
+    },
+  });
+}
+
 export async function requestCustomerPortalContact(telegramUserId) {
   return telegramApi('sendMessage', {
     chat_id: telegramUserId,
@@ -187,6 +197,7 @@ export async function startCustomerPortalTelegramBot() {
   getMiniAppUrl();
   if (typeof fetch !== 'function') throw new Error('Node.js fetch support is required for the Telegram Mini App bot');
 
+  await setRestartMenuButton();
   await telegramApi('deleteWebhook', { drop_pending_updates: false });
   const bot = await telegramApi('getMe', {});
   console.log(`Customer Portal Telegram Bot enabled: @${bot.username}`);

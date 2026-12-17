@@ -10,6 +10,7 @@ import {
   findEligibleCustomerContracts,
   getContractPhoneNumbers,
   getCustomerPortalTenantContext,
+  matchesCustomerPortalTelegramLink,
   normalizeCustomerPhone,
   summarizeEligibleCustomer,
 } from '../utils/customerPortalEligibility.js';
@@ -253,6 +254,12 @@ router.get('/session', async (req, res, next) => {
     const eligibleContracts = await findEligibleCustomerContracts(link.customerId, scope);
     if (!eligibleContracts.length) {
       return res.json({ authenticated: false, reason: 'not_eligible' });
+    }
+    const hasVerifiedIdentity = eligibleContracts.some((contract) => (
+      matchesCustomerPortalTelegramLink(contract, user.id, link.phone)
+    ));
+    if (!hasVerifiedIdentity) {
+      return res.json({ authenticated: false, reason: 'identity_mismatch' });
     }
     const brand = await Brand.findById(link.brandId).select('_id').lean().exec();
     if (!brand) return res.json({ authenticated: false, reason: 'not_eligible' });

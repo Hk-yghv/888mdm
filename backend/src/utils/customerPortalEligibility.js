@@ -40,7 +40,7 @@ export async function findEligibleCustomerContracts(customerId, scope) {
     ...CUSTOMER_PORTAL_ELIGIBLE_CONTRACT_FILTER,
   };
   const query = () => Contract.find(filter)
-    .select('_id status contractNumber redemption data.customerId data.nameEn data.nameKh data.product data.deviceModel data.phones data.phone data.telephone data.brandId data.subBrandId')
+    .select('_id status contractNumber redemption data.customerId data.nameEn data.nameKh data.product data.deviceModel data.phones data.phone data.telephone data.telegramUid data.telegramPhone data.brandId data.subBrandId')
     .sort({ updatedAt: -1, _id: -1 })
     .lean()
     .exec();
@@ -64,6 +64,16 @@ export function normalizeCustomerPhone(value) {
   const digits = String(value || '').replace(/\D/g, '');
   if (digits.startsWith('855')) return `0${digits.slice(3)}`;
   return digits;
+}
+
+export function matchesCustomerPortalTelegramLink(contract, telegramUserId, phone) {
+  const data = contract?.data || {};
+  const normalizedPhone = normalizeCustomerPhone(phone);
+  return Boolean(normalizedPhone)
+    && String(data.telegramUid || '') === String(telegramUserId)
+    && normalizeCustomerPhone(data.telegramPhone) === normalizedPhone
+    && getContractPhoneNumbers(contract)
+      .some((contractPhone) => normalizeCustomerPhone(contractPhone) === normalizedPhone);
 }
 
 export function summarizeEligibleCustomer(contracts, customerId) {
