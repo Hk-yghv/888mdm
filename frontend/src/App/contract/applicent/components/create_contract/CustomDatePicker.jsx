@@ -31,6 +31,8 @@ const CustomDatePicker = ({
     disabled = false,
     className = '',
     ariaLabel = 'Choose date',
+    isDateDisabled = () => false,
+    getDateClassName = () => '',
 }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [isRendered, setIsRendered] = useState(false);
@@ -437,6 +439,8 @@ const CustomDatePicker = ({
                                         parsed.day === day &&
                                         parsed.month === currentMonth &&
                                         parsed.year === currentYear;
+                                    const dateValue = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                                    const isCustomDisabled = isDateDisabled(dateValue);
                                     const isBeforeMinimum = minimumDate
                                         && (currentYear < minimumDate.year
                                             || (currentYear === minimumDate.year && currentMonth < minimumDate.month)
@@ -448,11 +452,11 @@ const CustomDatePicker = ({
                                             key={`cur-${day}`}
                                             type="button"
                                             onClick={() => handleDateClick(day)}
-                                            disabled={Boolean(isBeforeMinimum)}
-                                            className={`h-7.5 flex items-center justify-center text-xs rounded-lg transition-colors select-none disabled:cursor-not-allowed disabled:text-gray-300 ${
+                                            disabled={Boolean(isBeforeMinimum || isCustomDisabled)}
+                                            className={`h-7.5 flex items-center justify-center text-xs rounded-lg transition-colors select-none disabled:cursor-not-allowed disabled:text-gray-300 ${getDateClassName(dateValue)} ${
                                                 isSelected
                                                     ? 'bg-blue-600 text-white font-bold shadow-sm'
-                                                    : isBeforeMinimum ? 'text-gray-300' : 'cursor-pointer hover:bg-blue-50 text-gray-700'
+                                                    : isBeforeMinimum ? 'text-gray-300' : isCustomDisabled ? 'text-gray-700' : 'cursor-pointer hover:bg-blue-50 text-gray-700'
                                             }`}
                                         >
                                             {day}

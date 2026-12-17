@@ -218,6 +218,9 @@ export default function ReportDaily() {
     const [entriesLoading, setEntriesLoading] = useState(false);
     const [entriesError, setEntriesError] = useState('');
     const [refreshVersion, setRefreshVersion] = useState(0);
+    const [reportDates, setReportDates] = useState([]);
+    const [reportDatesLoading, setReportDatesLoading] = useState(true);
+    const [reportDatesError, setReportDatesError] = useState('');
     const [formData, setFormData] = useState(() => createEmptyForm('stock'));
     const [editingEntry, setEditingEntry] = useState(null);
     const [isFormOpen, setIsFormOpen] = useState(false);
@@ -240,7 +243,9 @@ export default function ReportDaily() {
     } = useContractList('all', undefined, true);
 
     const dateFilter = dateFilters[activeTab] || getCurrentMonthRange();
+    const today = getToday();
     const groups = REPORT_GROUPS[activeTab] || [];
+    const reportDateSet = useMemo(() => new Set(reportDates), [reportDates]);
     const fields = useMemo(() => groups.flatMap((group) => [
         { key: group.countKey, label: `${group.title} · ចំនួនអតិថិជន`, kind: 'count' },
         ...(group.amountKey
@@ -300,6 +305,26 @@ export default function ReportDaily() {
             isCurrent = false;
         };
     }, [activeTab, dateFilter.fromDate, dateFilter.toDate, refreshVersion]);
+
+    useEffect(() => {
+        if (!activeTab) return undefined;
+        let isCurrent = true;
+        setReportDatesLoading(true);
+        setReportDatesError('');
+        listDailyReports(activeTab)
+            .then((result) => {
+                if (isCurrent) setReportDates(result.map((entry) => entry.date));
+            })
+            .catch((error) => {
+                if (isCurrent) setReportDatesError(error.message || 'Could not load Daily Report dates');
+            })
+            .finally(() => {
+                if (isCurrent) setReportDatesLoading(false);
+            });
+        return () => {
+            isCurrent = false;
+        };
+    }, [activeTab, refreshVersion]);
 
     useEffect(() => {
         const handleBrandChange = () => {
@@ -406,6 +431,14 @@ export default function ReportDaily() {
         event.preventDefault();
         if (!formData.date) {
             setFormError('សូមបញ្ចូល Report Date។');
+            return;
+        }
+        if (reportDatesLoading || reportDatesError) {
+            setFormError(reportDatesError || 'កំពុងផ្ទុកកាលបរិច្ឆេទ Report សូមរង់ចាំបន្តិច។');
+            return;
+        }
+        if (reportDateSet.has(formData.date) && formData.date !== editingEntry?.date) {
+            setFormError('ថ្ងៃនេះមាន Report រួចហើយ។ សូមជ្រើសរើសថ្ងៃផ្សេង។');
             return;
         }
         setIsSaving(true);
@@ -653,10 +686,36 @@ export default function ReportDaily() {
                                     valueFormat="iso"
                                     placeholder="DD-MM-YYYY"
                                     ariaLabel="Report Date"
-                                    disabled={isSaving}
+                                    disabled={isSaving || reportDatesLoading || Boolean(reportDatesError)}
+                                    isDateDisabled={(date) => date !== editingEntry?.date && reportDateSet.has(date)}
+                                    getDateClassName={(date) => (
+                                        reportDateSet.has(date)
+                                            ? 'border-2 border-emerald-500'
+                                            : date > today ? 'border-2 border-red-500' : ''
+                                    )}
                                     className="mt-1"
                                 />
                             </label>
+                            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600">
+                                <span className="inline-flex items-center gap-1.5">
+                                    <span aria-hidden="true" className="h-3 w-3 rounded border-2 border-emerald-500" />
+                                    មាន Report រួចហើយ
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                    <span aria-hidden="true" className="h-3 w-3 rounded border-2 border-red-500" />
+                                    ថ្ងៃអនាគត មិនទាន់មាន Report
+                                </span>
+                            </div>
+                            {reportDatesLoading && (
+                                <p role="status" className="mt-2 text-sm text-blue-700">
+                                    កំពុងពិនិត្យកាលបរិច្ឆេទ Report...
+                                </p>
+                            )}
+                            {reportDatesError && (
+                                <p role="alert" className="mt-2 text-sm text-red-600">
+                                    មិនអាចផ្ទុកកាលបរិច្ឆេទ Report បានទេ៖ {reportDatesError}
+                                </p>
+                            )}
                             {!editingEntry && (activeTab === 'redeem' || activeTab === 'lostUnlost') && (
                                 <p role={autofillError ? 'alert' : 'status'} className={`mt-3 text-sm ${autofillError ? 'text-amber-700' : 'text-blue-700'}`}>
                                     {autofillError || (sourceLoading
@@ -698,7 +757,9 @@ export default function ReportDaily() {
                                     type="submit"
                                     disabled={isSaving || (!editingEntry
                                         && (activeTab === 'redeem' || activeTab === 'lostUnlost')
-                                        && sourceLoading)}
+                                        && sourceLoading)
+                                        || reportDatesLoading
+                                        || Boolean(reportDatesError)}
                                     className="rounded-md bg-blue-950 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
                                 >
                                     {isSaving ? 'Saving...' : editingEntry ? 'Save Changes' : 'Create'}
