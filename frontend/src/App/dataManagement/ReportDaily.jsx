@@ -691,7 +691,7 @@ export default function ReportDaily() {
                                     getDateClassName={(date) => (
                                         reportDateSet.has(date)
                                             ? 'border-2 border-emerald-500'
-                                            : date > today ? 'border-2 border-red-500' : ''
+                                            : date < today ? 'border-2 border-red-500' : ''
                                     )}
                                     className="mt-1"
                                 />
@@ -703,7 +703,7 @@ export default function ReportDaily() {
                                 </span>
                                 <span className="inline-flex items-center gap-1.5">
                                     <span aria-hidden="true" className="h-3 w-3 rounded border-2 border-red-500" />
-                                    ថ្ងៃអនាគត មិនទាន់មាន Report
+                                    ថ្ងៃអតីតកាល មិនទាន់មាន Report
                                 </span>
                             </div>
                             {reportDatesLoading && (
