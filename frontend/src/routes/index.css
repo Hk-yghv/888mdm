@@ -599,6 +599,11 @@ table td [class*="line-clamp-"] {
     font-family: 'tacteing';
 }
 
+.date-filter-calendar-option:not(.date-filter-calendar-option--selected):hover {
+    background-color: #f3f4f6;
+    color: #374151;
+}
+
 @media screen {
     html[data-theme="dark"] {
         color-scheme: dark;
@@ -712,6 +717,15 @@ table td [class*="line-clamp-"] {
     html[data-theme="dark"] body [class*="bg-[#fff"],
     html[data-theme="dark"] body [class*="bg-[#FFF"] {
         background-color: #1e293b !important;
+    }
+
+    html[data-theme="dark"] body .date-filter-calendar-option:not(.date-filter-calendar-option--selected):hover {
+        background-color: #334155 !important;
+        color: #f1f5f9 !important;
+    }
+
+    html[data-theme="dark"] body .date-filter-calendar-range {
+        background-color: #334155 !important;
     }
 
     html[data-theme="dark"] #primary-navigation {

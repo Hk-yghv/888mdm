@@ -211,6 +211,8 @@ function getRouteTransition(previousPath, nextPath, navigationType) {
 function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }) {
   const location = useLocation();
   const navigationType = useNavigationType();
+  const isWorkspaceRoute = location.pathname === json.workspace;
+  const [hasVisitedWorkspace, setHasVisitedWorkspace] = useState(isWorkspaceRoute);
   const [slotLocations, setSlotLocations] = useState(() => [location, null]);
   const [activeSlot, setActiveSlot] = useState(0);
   const [transition, setTransition] = useState(null);
@@ -231,6 +233,10 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
     && location.pathname !== json.workspace
     && !dashboardDetailAllowed
     && !canReadRoute(location.pathname, permissions);
+
+  useEffect(() => {
+    if (isWorkspaceRoute) setHasVisitedWorkspace(true);
+  }, [isWorkspaceRoute]);
 
   useEffect(() => {
     if (routeDenied) return undefined;
@@ -309,7 +315,6 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.customerContract.create} element={<Container><CreateCustomerContract /></Container>} />
       <Route path={json.customerContract.edit} element={<Container><CreateCustomerContract /></Container>} />
       <Route path={json.customerContract.view} element={<Container><CustomerContractView /></Container>} />
-      <Route path={json.workspace} element={<Container><Workspace /></Container>} />
       <Route path={json.contract.applicant} element={<Container><Applicant /></Container>} />
       <Route path={json.contract.applicant_create} element={<Container><CreateContract /></Container>} />
       <Route path={json.contract.approval} element={<Container><Approval /></Container>} />
@@ -392,6 +397,16 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
           </div>
         );
       })}
+      {hasVisitedWorkspace && (
+        <div
+          hidden={!isWorkspaceRoute}
+          aria-hidden={!isWorkspaceRoute}
+          inert={!isWorkspaceRoute}
+          className="absolute inset-0 z-10 flex min-w-0"
+        >
+          <Container><Workspace /></Container>
+        </div>
+      )}
     </div>
   );
 }

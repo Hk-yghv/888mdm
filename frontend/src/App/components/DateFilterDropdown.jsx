@@ -503,11 +503,11 @@ const DateFilterDropdown = ({ onFilter, align = 'right', initialRange }) => {
                                             setCurrentMonth(index);
                                             setViewMode('days'); // បើជ្រើសខែគឺឱ្យវាទៅជ្រើសថ្ងៃតែម្តង
                                         }}
-                                        className={`h-11 rounded-lg text-xs font-medium transition cursor-pointer flex items-center justify-center ${isSelectedMonth
-                                            ? 'bg-blue-600 text-white font-bold shadow-sm'
+                                        className={`date-filter-calendar-option h-11 rounded-lg text-xs font-medium transition cursor-pointer flex items-center justify-center ${isSelectedMonth
+                                            ? 'date-filter-calendar-option--selected bg-blue-600 text-white font-bold shadow-sm'
                                             : isCurrentActualMonth
-                                                ? 'border border-blue-500 text-blue-600 font-semibold hover:bg-blue-50'
-                                                : 'hover:bg-blue-50 hover:text-blue-600 text-gray-700 bg-gray-50'
+                                                ? 'border border-blue-500 text-blue-600 font-semibold'
+                                                : 'text-gray-700 bg-gray-50'
                                             }`}
                                     >
                                         {name.slice(0, 3)}
@@ -532,11 +532,11 @@ const DateFilterDropdown = ({ onFilter, align = 'right', initialRange }) => {
                                             setCurrentYear(year);
                                             setViewMode('months'); // តែបើជ្រើសឆ្នាំហើយគឺវាត្រូវឱ្យជ្រើសខែហើយបានទៅថ្ងៃតាមក្រោយ
                                         }}
-                                        className={`h-11 rounded-lg text-xs font-medium transition cursor-pointer flex items-center justify-center ${isSelectedYear
-                                            ? 'bg-blue-600 text-white font-bold shadow-sm'
+                                        className={`date-filter-calendar-option h-11 rounded-lg text-xs font-medium transition cursor-pointer flex items-center justify-center ${isSelectedYear
+                                            ? 'date-filter-calendar-option--selected bg-blue-600 text-white font-bold shadow-sm'
                                             : isCurrentActualYear
-                                                ? 'border border-blue-500 text-blue-600 font-semibold hover:bg-blue-50'
-                                                : 'hover:bg-blue-50 hover:text-blue-600 text-gray-700 bg-gray-50'
+                                                ? 'border border-blue-500 text-blue-600 font-semibold'
+                                                : 'text-gray-700 bg-gray-50'
                                             }`}
                                     >
                                         {year}
@@ -578,16 +578,16 @@ const DateFilterDropdown = ({ onFilter, align = 'right', initialRange }) => {
                                     const inRange = isInRange(dateObj);
                                     const isTodayDate = isSameDay(dateObj, today);
 
-                                    let cellStyle = 'hover:bg-blue-50 text-gray-700 rounded-lg';
+                                    let cellStyle = 'text-gray-700 rounded-lg';
 
                                     if (isStart && isEnd) {
-                                        cellStyle = 'bg-blue-600 text-white font-bold rounded-lg shadow-sm';
+                                        cellStyle = 'date-filter-calendar-option--selected bg-blue-500 text-white font-bold rounded-lg shadow-sm';
                                     } else if (isStart) {
-                                        cellStyle = 'bg-blue-600 text-white font-bold rounded-l-lg rounded-r-none shadow-sm';
+                                        cellStyle = 'date-filter-calendar-option--selected bg-blue-500 text-white font-bold rounded-l-lg rounded-r-none shadow-sm';
                                     } else if (isEnd) {
-                                        cellStyle = 'bg-blue-600 text-white font-bold rounded-r-lg rounded-l-none shadow-sm';
+                                        cellStyle = 'date-filter-calendar-option--selected bg-blue-500 text-white font-bold rounded-r-lg rounded-l-none shadow-sm';
                                     } else if (inRange) {
-                                        cellStyle = 'bg-blue-100 text-blue-900 rounded-none';
+                                        cellStyle = 'date-filter-calendar-range bg-blue-50 text-blue-900 rounded-none';
                                     } else if (isTodayDate) {
                                         cellStyle = 'border border-blue-500 font-bold text-blue-600 rounded-lg';
                                     }
@@ -599,7 +599,7 @@ const DateFilterDropdown = ({ onFilter, align = 'right', initialRange }) => {
                                             onClick={() => handleDateClick(day)}
                                             onMouseEnter={() => setHoverDate(dateObj)}
                                             onMouseLeave={() => setHoverDate(null)}
-                                            className={`h-8 flex items-center justify-center text-xs transition-colors cursor-pointer select-none ${cellStyle}`}
+                                            className={`date-filter-calendar-option h-8 flex items-center justify-center text-xs transition-colors cursor-pointer select-none ${cellStyle}`}
                                         >
                                             {day}
                                         </button>
