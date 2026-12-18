@@ -10,7 +10,6 @@ import {
     FaHandHoldingUsd,
     FaMobileAlt,
     FaRedoAlt,
-    FaReceipt,
     FaSyncAlt,
     FaUsers,
     FaWallet,
@@ -18,13 +17,13 @@ import {
 import DateFilterDropdown from '../components/DateFilterDropdown';
 import CustomSelect from '../contract/applicent/components/create_contract/CustomSelect';
 import { getDashboardContracts } from '../../services/dashboard';
-import { listAccountingTransactions } from '../../services/accountingTransactions';
 import { listTargets } from '../../services/targets';
 import Route from '../../routes/Routes.json';
 import {
     buildContractBarSeries,
     buildDashboardMetrics,
     buildDeviceModelGroups,
+    buildDeviceModelPawnPriceGroups,
     getCambodiaDate,
 } from '../../utils/dashboardMetrics';
 import { usePageActionPermissions } from '../../utils/pageTabPermissions';
@@ -162,74 +161,6 @@ function MetricCard({ card, value, index, loading, onOpen }) {
                 <span className={`metric-dot dot-tone-${card.tone}`} aria-hidden="true" />
             </div>
         </article>
-    );
-}
-
-function formatTransactionMoney(value, currency = 'USD') {
-    const amount = Number(value || 0);
-    if (currency === 'KHR') {
-        return `៛${amount.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
-    }
-    return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-function DashboardTransactionsList({ entries, loading, error, filterLabel }) {
-    return (
-        <section className="chart-card dashboard-transactions-card dashboard-enter">
-            <ChartHeading
-                icon={FaReceipt}
-                title="# Transactions"
-                subtitle={filterLabel}
-                iconClass="green-icon"
-                rightSlot={!loading && !error
-                    ? <span className="dashboard-transaction-total">{formatCount(entries.length)} total</span>
-                    : null}
-            />
-            {error ? (
-                <p role="alert" className="dashboard-alert">
-                    មិនអាចទាញយក Transactions បាន៖ {error}
-                </p>
-            ) : loading ? (
-                <p role="status" className="dashboard-transactions-message">កំពុងផ្ទុក Transactions...</p>
-            ) : entries.length === 0 ? (
-                <p className="dashboard-transactions-message">មិនមាន Transactions ក្នុងលក្ខខណ្ឌស្វែងរកនេះទេ។</p>
-            ) : (
-                <div className="dashboard-transactions-scroll">
-                    {entries.map((entry, index) => (
-                        <article className="dashboard-transaction-item" key={entry._id || entry.receiptNumber}>
-                            <div className="dashboard-transaction-main">
-                                <span className="dashboard-transaction-index">#{index + 1}</span>
-                                <strong className="dashboard-transaction-receipt">{entry.receiptNumber || '—'}</strong>
-                                <span className={`dashboard-transaction-type ${
-                                    entry.type === 'income' ? 'income' : 'expense'
-                                }`}>
-                                    {entry.type === 'income'
-                                        ? <FaArrowDown aria-hidden="true" />
-                                        : <FaArrowUp aria-hidden="true" />}
-                                    {entry.type === 'income' ? 'Income' : 'Expense'}
-                                </span>
-                                <strong className={`dashboard-transaction-amount ${
-                                    entry.type === 'income' ? 'dashboard-transaction-income' : 'dashboard-transaction-expense'
-                                }`}>
-                                    {entry.type === 'income' ? '+' : '−'}
-                                    {formatTransactionMoney(entry.amount, entry.currency || 'USD')}
-                                </strong>
-                            </div>
-                            <p className="dashboard-transaction-accounts">
-                                {entry.fromAccount || entry.customer || '—'} <span aria-hidden="true">→</span> {entry.toAccount || '—'}
-                                <span className="dashboard-transaction-time">{entry.time || '—'}</span>
-                            </p>
-                            {(entry.description || entry.reference) && (
-                                <div className="dashboard-transaction-meta">
-                                    {entry.description && <span title={entry.description}>Description: {entry.description}</span>}
-                                    {entry.reference && <span title={entry.reference}>Reference: {entry.reference}</span>}
-                                </div>
-                            )}
-                        </article>
-                    ))}
-                </div>
-            )}
-        </section>
     );
 }
 
@@ -649,6 +580,102 @@ function StatusDonut({ groups }) {
     );
 }
 
+function DeviceModelPawnPriceChart({ groups, loading, error }) {
+    const totalRequests = groups.reduce((sum, group) => sum + group.count, 0);
+    const pricedGroups = groups.filter((group) => group.priceCount > 0);
+    const highestPawnPrice = pricedGroups.length
+        ? Math.max(...pricedGroups.map((group) => group.maxPrice))
+        : null;
+    const lowestPawnPrice = pricedGroups.length
+        ? Math.min(...pricedGroups.map((group) => group.minPrice))
+        : null;
+    const highestPriceModels = pricedGroups.filter((group) => group.maxPrice === highestPawnPrice);
+    const lowestPriceModels = pricedGroups.filter((group) => group.minPrice === lowestPawnPrice);
+    const describeModels = (models) => models.length > 1
+        ? `${models[0].label} +${models.length - 1}`
+        : models[0]?.label || '—';
+
+    return (
+        <section className="chart-card dashboard-panel dashboard-model-requests dashboard-enter">
+            <ChartHeading
+                icon={FaMobileAlt}
+                title="Pawn Price តាម Model Device"
+                subtitle="តម្លៃ Pawn Price ទាបបំផុត និងខ្ពស់បំផុត · គ្រប់ស្ថានភាព · គ្រប់ពេល"
+                iconClass="orange-icon"
+                rightSlot={<span className="device-request-total">{formatCount(totalRequests)} សំណើសរុប</span>}
+            />
+            {error ? (
+                <p role="alert" className="dashboard-alert">មិនអាចទាញយកទិន្នន័យ Model Device បាន៖ {error}</p>
+            ) : loading ? (
+                <p role="status" className="device-request-message">កំពុងផ្ទុកទិន្នន័យ Model Device...</p>
+            ) : groups.length === 0 ? (
+                <p className="model-empty-state">មិនមានទិន្នន័យ Model Device ទេ។</p>
+            ) : (
+                <>
+                    <div className="device-request-highlights">
+                        <div className="device-request-highlight most-requested">
+                            <span>Pawn Price ខ្ពស់បំផុត</span>
+                            <strong title={highestPriceModels.map((group) => group.label).join(', ')}>
+                                {describeModels(highestPriceModels)}
+                            </strong>
+                            <b>{highestPawnPrice === null ? '—' : money(highestPawnPrice)}</b>
+                        </div>
+                        <div className="device-request-highlight least-requested">
+                            <span>Pawn Price ទាបបំផុត</span>
+                            <strong title={lowestPriceModels.map((group) => group.label).join(', ')}>
+                                {describeModels(lowestPriceModels)}
+                            </strong>
+                            <b>{lowestPawnPrice === null ? '—' : money(lowestPawnPrice)}</b>
+                        </div>
+                    </div>
+                    <div className="device-request-list" role="list" aria-label="Pawn Price ranges by device model">
+                        {groups.map((group, index) => {
+                            const hasPrice = group.priceCount > 0;
+                            const isHighestPrice = group.maxPrice === highestPawnPrice && hasPrice;
+                            const isLowestPrice = group.minPrice === lowestPawnPrice && hasPrice;
+                            const left = hasPrice && highestPawnPrice > 0
+                                ? `${(group.minPrice / highestPawnPrice) * 100}%`
+                                : '0%';
+                            const width = hasPrice && highestPawnPrice > 0
+                                ? `${((group.maxPrice - group.minPrice) / highestPawnPrice) * 100}%`
+                                : '0%';
+                            return (
+                                <div className="device-request-row" key={group.id} role="listitem">
+                                    <div className="device-request-row-heading">
+                                        <span className="device-request-name">
+                                            <span className="device-request-rank">#{index + 1}</span>
+                                            <strong>{group.label}</strong>
+                                        </span>
+                                        <span className="device-price-values">
+                                            {hasPrice
+                                                ? <>
+                                                    <span>ទាប <b>{money(group.minPrice)}</b></span>
+                                                    <span>ខ្ពស់ <b>{money(group.maxPrice)}</b></span>
+                                                </>
+                                                : <em>មិនមាន Pawn Price</em>}
+                                        </span>
+                                    </div>
+                                    <div className="device-request-track device-price-track">
+                                        <span
+                                            className={`device-request-fill device-price-range ${
+                                                isHighestPrice ? 'is-most-requested' : isLowestPrice ? 'is-least-requested' : ''
+                                            }`}
+                                            style={{ left, width, minWidth: hasPrice ? '4px' : '0' }}
+                                        />
+                                    </div>
+                                    <span className="device-request-sample-count">
+                                        Pawn Price មាន {formatCount(group.priceCount)} ក្នុង {formatCount(group.count)} សំណើ
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </>
+            )}
+        </section>
+    );
+}
+
 function buildPieSlicePath(cx, cy, radius, startAngle, endAngle) {
     const pointAt = (angle) => {
         const radians = (angle * Math.PI) / 180;
@@ -657,9 +684,9 @@ function buildPieSlicePath(cx, cy, radius, startAngle, endAngle) {
             y: cy + radius * Math.sin(radians),
         };
     };
-    const span = endAngle - startAngle;
     const start = pointAt(startAngle);
     const end = pointAt(endAngle);
+    const span = endAngle - startAngle;
     if (span >= 359.999) {
         const middle = pointAt(startAngle + 180);
         return `M ${cx} ${cy} L ${start.x} ${start.y} A ${radius} ${radius} 0 1 1 ${middle.x} ${middle.y} A ${radius} ${radius} 0 1 1 ${end.x} ${end.y} Z`;
@@ -667,164 +694,102 @@ function buildPieSlicePath(cx, cy, radius, startAngle, endAngle) {
     return `M ${cx} ${cy} L ${start.x} ${start.y} A ${radius} ${radius} 0 ${span > 180 ? 1 : 0} 1 ${end.x} ${end.y} Z`;
 }
 
-function DeviceModelPie({ groups, statusFilter, onStatusFilterChange }) {
-    const total = groups.reduce((sum, group) => sum + group.count, 0);
+function DeviceModelCountChart({ groups, statusFilter, onStatusFilterChange, loading, error }) {
+    const totalDevices = groups.reduce((sum, group) => sum + group.count, 0);
     const [hoveredId, setHoveredId] = useState(null);
-    let startAngle = -90;
-
     useEffect(() => {
         setHoveredId(null);
     }, [groups]);
+    let startAngle = -90;
+    const slices = groups.filter(({ count }) => count > 0).map((group) => {
+        const span = totalDevices > 0 ? (group.count / totalDevices) * 360 : 0;
+        const slice = {
+            ...group,
+            path: buildPieSlicePath(100, 100, 88, startAngle, startAngle + span),
+            percentage: totalDevices > 0 ? (group.count / totalDevices) * 100 : 0,
+        };
+        startAngle += span;
+        return slice;
+    });
 
     return (
-        <section className="chart-card dashboard-panel dashboard-enter" style={{ animationDelay: '360ms' }}>
+        <section className="chart-card dashboard-panel dashboard-device-count dashboard-enter">
             <ChartHeading
                 icon={FaMobileAlt}
-                title="ម៉ូដែលទូរស័ព្ទ"
-                subtitle="Phone models by contract status"
-                iconClass="orange-icon"
+                title="ចំនួន Device តាម Model"
+                subtitle="Device count by model"
+                iconClass="blue-icon"
                 rightSlot={(
-                    <CustomSelect
-                        value={statusFilter}
-                        onChange={onStatusFilterChange}
-                        options={[
-                            { value: 'activated', label: 'Activated' },
-                            { value: 'all', label: 'ទាំងអស់ (Activated + Redeem)' },
-                        ]}
-                        ariaLabel="Filter phone models by contract status"
-                        className="device-model-filter"
-                    />
+                    <div className="device-count-controls">
+                        <span className="device-count-total">{formatCount(totalDevices)} Devices</span>
+                        <CustomSelect
+                            value={statusFilter}
+                            onChange={onStatusFilterChange}
+                            options={[
+                                { value: 'all', label: 'ទាំងអស់' },
+                                { value: 'activated', label: 'Activated' },
+                                { value: 'redeem', label: 'Redeem' },
+                            ]}
+                            ariaLabel="Filter device count by contract status"
+                            className="device-count-filter"
+                        />
+                    </div>
                 )}
             />
-            <div className="donut-layout">
-                <svg className="device-model-pie-chart" viewBox="0 0 180 180" role="img" aria-label="Phone models by contract count">
-                    {groups.filter(({ count }) => count > 0).map((group) => {
-                        const span = total > 0 ? (group.count / total) * 360 : 0;
-                        const endAngle = startAngle + span;
-                        const isHovered = hoveredId === group.id;
-                        const isDimmed = hoveredId !== null && !isHovered;
-                        const segment = (
+            {error ? (
+                <p role="alert" className="dashboard-alert">មិនអាចទាញយកចំនួន Device បាន៖ {error}</p>
+            ) : loading ? (
+                <p role="status" className="device-request-message">កំពុងផ្ទុកចំនួន Device...</p>
+            ) : groups.length === 0 ? (
+                <p className="model-empty-state">មិនមានទិន្នន័យ Device ក្នុងស្ថានភាពនេះទេ។</p>
+            ) : (
+                <div className="device-count-pie-layout">
+                    <svg
+                        className="device-count-pie"
+                        viewBox="0 0 200 200"
+                        role="img"
+                        aria-label="Device count distribution by model"
+                    >
+                        {slices.map((slice) => (
                             <path
-                                key={group.id}
-                                d={buildPieSlicePath(90, 90, 78, startAngle, endAngle)}
-                                className={`device-model-pie-slice ${isHovered ? 'is-hovered' : ''} ${isDimmed ? 'is-dimmed' : ''}`}
-                                fill={group.color}
-                                onMouseEnter={() => setHoveredId(group.id)}
+                                key={slice.id}
+                                d={slice.path}
+                                fill={slice.color}
+                                className={`device-count-pie-slice ${hoveredId === slice.id ? 'is-hovered' : ''} ${
+                                    hoveredId !== null && hoveredId !== slice.id ? 'is-dimmed' : ''
+                                }`}
+                                onMouseEnter={() => setHoveredId(slice.id)}
                                 onMouseLeave={() => setHoveredId(null)}
                             >
-                                <title>{`${group.label}: ${formatCount(group.count)} (${Math.round((group.count / total) * 100)}%)`}</title>
+                                <title>
+                                    {`${slice.label}: ${formatCount(slice.count)} (${slice.percentage.toFixed(1)}%)`}
+                                </title>
                             </path>
-                        );
-                        startAngle = endAngle;
-                        return segment;
-                    })}
-                </svg>
-                {groups.length > 0 ? (
-                    <div className="chart-legend-list model-legend-list">
+                        ))}
+                    </svg>
+                    <div className="device-count-pie-legend" role="list" aria-label="Device counts by model">
                         {groups.map((group) => {
-                            const percent = total > 0 ? Math.round((group.count / total) * 100) : 0;
-                            const isHovered = hoveredId === group.id;
+                            const percentage = totalDevices > 0 ? (group.count / totalDevices) * 100 : 0;
                             return (
                                 <div
-                                    className={`chart-legend-card ${isHovered ? 'is-active' : ''}`}
+                                    className={`device-count-pie-legend-item ${
+                                        hoveredId === group.id ? 'is-hovered' : ''
+                                    }`}
                                     key={group.id}
+                                    role="listitem"
                                     onMouseEnter={() => setHoveredId(group.id)}
                                     onMouseLeave={() => setHoveredId(null)}
                                 >
-                                    <div className="chart-legend-row">
-                                        <span className="chart-legend-name">
-                                            <i className="chart-legend-swatch" style={{ backgroundColor: group.color }} />
-                                            {group.label}
-                                        </span>
-                                        <strong>{formatCount(group.count)}</strong>
-                                    </div>
-                                    <div className="legend-mini-bar">
-                                        <span
-                                            className="legend-mini-fill"
-                                            style={{ width: `${percent}%`, backgroundColor: group.color }}
-                                        />
-                                    </div>
+                                    <span className="device-count-pie-swatch" style={{ backgroundColor: group.color }} />
+                                    <span className="device-count-pie-model" title={group.label}>{group.label}</span>
+                                    <strong>{formatCount(group.count)}</strong>
+                                    <span className="device-count-pie-percentage">{percentage.toFixed(1)}%</span>
                                 </div>
                             );
                         })}
                     </div>
-                ) : (
-                    <p className="model-empty-state">មិនមានទិន្នន័យម៉ូដែលទូរស័ព្ទក្នុងស្ថានភាពនេះទេ។</p>
-                )}
-            </div>
-        </section>
-    );
-}
-
-function pointOnArc(cx, cy, radius, angle) {
-    const radians = (angle * Math.PI) / 180;
-    return { x: cx + radius * Math.cos(radians), y: cy - radius * Math.sin(radians) };
-}
-
-function DeviceGauge({ groups }) {
-    const total = groups.reduce((sum, group) => sum + group.count, 0);
-    const radius = 78;
-    const [hoveredId, setHoveredId] = useState(null);
-    let consumed = 0;
-
-    const hoveredGroup = groups.find((group) => group.id === hoveredId) || null;
-    const centerCount = hoveredGroup ? hoveredGroup.count : total;
-    const centerPct = hoveredGroup && total > 0 ? Math.round((hoveredGroup.count / total) * 100) : null;
-    const centerLabel = hoveredGroup ? `${hoveredGroup.label} (${centerPct}%)` : 'Devices';
-
-    return (
-        <section className="chart-card dashboard-panel dashboard-enter" style={{ animationDelay: '300ms' }}>
-            <ChartHeading
-                icon={FaMobileAlt}
-                title="ស្ថានភាពឧបករណ៍"
-                subtitle="Device enrollment status · Current"
-                iconClass="orange-icon"
-            />
-            <div className="device-gauge-wrap">
-                <svg viewBox="0 0 240 150" role="img" aria-label="Device enrollment status">
-                    <path d="M 42 126 A 78 78 0 0 1 198 126" className="gauge-track" />
-                    {groups.filter(({ count }) => count > 0).map((group) => {
-                        const span = total > 0 ? (group.count / total) * 180 : 0;
-                        const start = pointOnArc(120, 126, radius, 180 - consumed);
-                        const end = pointOnArc(120, 126, radius, 180 - consumed - span);
-                        const path = `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${span > 180 ? 1 : 0} 1 ${end.x} ${end.y}`;
-                        consumed += span;
-                        const isHovered = hoveredId === group.id;
-                        const isDimmed = hoveredId !== null && !isHovered;
-                        return (
-                            <path
-                                key={group.id}
-                                d={path}
-                                pathLength="1"
-                                className={`gauge-segment gauge-segment-animated ${isHovered ? 'is-hovered' : ''} ${isDimmed ? 'is-dimmed' : ''}`}
-                                stroke={group.color}
-                                onMouseEnter={() => setHoveredId(group.id)}
-                                onMouseLeave={() => setHoveredId(null)}
-                            >
-                                <title>{`${group.label}: ${formatCount(group.count)}`}</title>
-                            </path>
-                        );
-                    })}
-                    <text x="120" y="98" textAnchor="middle" className="gauge-total">{formatCount(centerCount)}</text>
-                    <text x="120" y="118" textAnchor="middle" className="gauge-caption">{centerLabel}</text>
-                </svg>
-                <div className="device-legend">
-                    {groups.map((group) => (
-                        <div
-                            className={`device-legend-item ${hoveredId === group.id ? 'is-active' : ''}`}
-                            key={group.id}
-                            onMouseEnter={() => setHoveredId(group.id)}
-                            onMouseLeave={() => setHoveredId(null)}
-                        >
-                            <span className="chart-legend-name">
-                                <i className="chart-legend-swatch" style={{ backgroundColor: group.color }} />
-                                {group.label}
-                            </span>
-                            <strong>{formatCount(group.count)}</strong>
-                        </div>
-                    ))}
                 </div>
-            </div>
+            )}
         </section>
     );
 }
@@ -1262,9 +1227,6 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
     const [contracts, setContracts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
-    const [dashboardTransactions, setDashboardTransactions] = useState([]);
-    const [dashboardTransactionsLoading, setDashboardTransactionsLoading] = useState(true);
-    const [dashboardTransactionsError, setDashboardTransactionsError] = useState('');
     const [dashboardTargets, setDashboardTargets] = useState([]);
     const [dashboardTargetsLoading, setDashboardTargetsLoading] = useState(true);
     const [dashboardTargetsError, setDashboardTargetsError] = useState('');
@@ -1274,7 +1236,7 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
     const [barMetricMode, setBarMetricMode] = useState('count');
     const [moneyFlowGranularity, setMoneyFlowGranularity] = useState('month');
     const [moneyFlowChartMode, setMoneyFlowChartMode] = useState('both');
-    const [deviceModelStatusFilter, setDeviceModelStatusFilter] = useState('activated');
+    const [deviceCountStatusFilter, setDeviceCountStatusFilter] = useState('all');
     const [refreshing, setRefreshing] = useState(false);
     const today = getCambodiaDate();
 
@@ -1309,33 +1271,6 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
             controller.abort();
         };
     }, [refreshVersion]);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        let isCurrent = true;
-        setDashboardTransactionsLoading(true);
-        setDashboardTransactionsError('');
-        listAccountingTransactions({
-            ...(range.isAll ? {} : { fromDate: range.start, toDate: range.end }),
-            signal: controller.signal,
-        })
-            .then((entries) => {
-                if (isCurrent) setDashboardTransactions(entries);
-            })
-            .catch((requestError) => {
-                if (isCurrent && !controller.signal.aborted) {
-                    setDashboardTransactions([]);
-                    setDashboardTransactionsError(requestError.message || 'Could not load transactions');
-                }
-            })
-            .finally(() => {
-                if (isCurrent) setDashboardTransactionsLoading(false);
-            });
-        return () => {
-            isCurrent = false;
-            controller.abort();
-        };
-    }, [refreshVersion, range]);
 
     useEffect(() => {
         if (!canReadTargets) {
@@ -1378,9 +1313,14 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
         [contracts, range, barGranularity, today, metrics.dailyFinancialTotals],
     );
 
-    const deviceModelGroups = useMemo(
-        () => buildDeviceModelGroups(contracts, deviceModelStatusFilter),
-        [contracts, deviceModelStatusFilter],
+    const deviceModelPawnPriceGroups = useMemo(
+        () => buildDeviceModelPawnPriceGroups(contracts),
+        [contracts],
+    );
+
+    const deviceModelCountGroups = useMemo(
+        () => buildDeviceModelGroups(contracts, deviceCountStatusFilter),
+        [contracts, deviceCountStatusFilter],
     );
 
     const handleDateFilter = ({ start, end }) => {
@@ -1538,11 +1478,17 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
                 </div>
 
                 <div className="dashboard-bottom-grid">
-                    <DeviceGauge groups={metrics.deviceGroups} />
-                    <DeviceModelPie
-                        groups={deviceModelGroups}
-                        statusFilter={deviceModelStatusFilter}
-                        onStatusFilterChange={setDeviceModelStatusFilter}
+                    <DeviceModelPawnPriceChart
+                        groups={deviceModelPawnPriceGroups}
+                        loading={loading}
+                        error={error}
+                    />
+                    <DeviceModelCountChart
+                        groups={deviceModelCountGroups}
+                        statusFilter={deviceCountStatusFilter}
+                        onStatusFilterChange={setDeviceCountStatusFilter}
+                        loading={loading}
+                        error={error}
                     />
                     <aside className="detail-card dashboard-summary-card dashboard-enter" style={{ animationDelay: '400ms' }}>
                         <div className="summary-card-heading">
@@ -1594,15 +1540,6 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
                         <p className="dashboard-note">Outstanding និង Lost Mode គិតតាមស្ថានភាពបច្ចុប្បន្ន។</p>
                     </aside>
                 </div>
-
-                <DashboardTransactionsList
-                    entries={dashboardTransactions}
-                    loading={dashboardTransactionsLoading}
-                    error={dashboardTransactionsError}
-                    filterLabel={range.isAll
-                        ? 'All transactions · All time'
-                        : `Transactions · ${range.start} — ${range.end}`}
-                />
 
                 {canReadTargets && (
                     <TargetProgressCard

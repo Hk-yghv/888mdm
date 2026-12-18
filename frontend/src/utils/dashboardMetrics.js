@@ -636,15 +636,11 @@ export function buildDashboardMetrics(
     };
 }
 
-export function buildDeviceModelGroups(contracts, statusFilter = 'all') {
-    const redeemedStatuses = new Set(['pending_redeem', 'pending_unenrole', 'redeemed']);
+function buildDeviceModelGroupsFromContracts(contracts, includeContract) {
     const countsByModel = new Map();
 
     (Array.isArray(contracts) ? contracts : []).forEach((contract) => {
-        const status = String(contract?.status || '').trim().toLowerCase();
-        if (statusFilter === 'activated' ? status !== 'activated' : !(
-            status === 'activated' || redeemedStatuses.has(status)
-        )) return;
+        if (!includeContract(contract)) return;
 
         const modelValue = contract?.data?.deviceModel || contract?.data?.model;
         if (typeof modelValue !== 'string' || !modelValue.trim()) return;
@@ -665,6 +661,52 @@ export function buildDeviceModelGroups(contracts, statusFilter = 'all') {
         color: DEVICE_MODEL_COLORS[index % DEVICE_MODEL_COLORS.length],
         percent: total > 0 ? (model.count / total) * 100 : 0,
     }));
+}
+
+export function buildDeviceModelGroups(contracts, statusFilter = 'all') {
+    const redeemedStatuses = new Set(['pending_redeem', 'pending_unenrole', 'redeemed']);
+    return buildDeviceModelGroupsFromContracts(contracts, (contract) => {
+        const status = String(contract?.status || '').trim().toLowerCase();
+        if (statusFilter === 'activated') return status === 'activated';
+        if (statusFilter === 'redeem') {
+            return redeemedStatuses.has(status) && !isRenewalMarkedContract(contract);
+        }
+        return true;
+    });
+}
+
+export function buildDeviceModelPawnPriceGroups(contracts) {
+    const groupsByModel = new Map();
+
+    (Array.isArray(contracts) ? contracts : []).forEach((contract) => {
+        const modelValue = contract?.data?.deviceModel || contract?.data?.model;
+        if (typeof modelValue !== 'string' || !modelValue.trim()) return;
+
+        const label = modelValue.trim();
+        const id = label.toLocaleLowerCase();
+        const group = groupsByModel.get(id) || {
+            id,
+            label,
+            count: 0,
+            priceCount: 0,
+            minPrice: null,
+            maxPrice: null,
+        };
+        group.count += 1;
+
+        const pawnPrice = amount(contract?.data?.pawnPrice);
+        if (pawnPrice > 0) {
+            group.priceCount += 1;
+            group.minPrice = group.minPrice === null ? pawnPrice : Math.min(group.minPrice, pawnPrice);
+            group.maxPrice = group.maxPrice === null ? pawnPrice : Math.max(group.maxPrice, pawnPrice);
+        }
+        groupsByModel.set(id, group);
+    });
+
+    return Array.from(groupsByModel.values()).sort((left, right) => (
+        (right.maxPrice ?? -Infinity) - (left.maxPrice ?? -Infinity)
+        || left.label.localeCompare(right.label)
+    ));
 }
 
 export function buildContractBarSeries(

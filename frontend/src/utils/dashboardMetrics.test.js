@@ -4,6 +4,7 @@ import {
     buildContractBarSeries,
     buildDashboardMetrics,
     buildDeviceModelGroups,
+    buildDeviceModelPawnPriceGroups,
 } from './dashboardMetrics.js';
 
 const contracts = [
@@ -183,7 +184,7 @@ test('groups money-flow values by the selected day, month, or year period', () =
     ]);
 });
 
-test('groups phone models for Activated only or Activated and Redeem contracts', () => {
+test('groups device counts across all statuses or filters Activated and Redeem separately', () => {
     const modelContracts = [
         { status: 'activated', data: { deviceModel: 'Phone A' } },
         { status: 'activated', data: { deviceModel: 'phone a' } },
@@ -191,18 +192,49 @@ test('groups phone models for Activated only or Activated and Redeem contracts',
         { status: 'pending_unenrole', data: { deviceModel: 'Phone B' } },
         { status: 'pending_redeem', data: { deviceModel: 'Phone C' } },
         { status: 'terminated', data: { deviceModel: 'Phone D' } },
+        { status: 'rejected', data: { deviceModel: 'Phone G' } },
+        { status: 'applicant', data: { deviceModel: 'Phone E' } },
+        { status: 'redeemed', redemption: { type: 'Renew' }, data: { deviceModel: 'Phone F' } },
         { status: 'activated', data: { deviceModel: '' } },
     ];
 
     assert.deepEqual(buildDeviceModelGroups(modelContracts, 'activated').map(({ label, count }) => (
         [label, count]
     )), [['Phone A', 2]]);
+    assert.deepEqual(buildDeviceModelGroups(modelContracts, 'redeem').map(({ label, count }) => (
+        [label, count]
+    )), [
+        ['Phone B', 2],
+        ['Phone C', 1],
+    ]);
     assert.deepEqual(buildDeviceModelGroups(modelContracts, 'all').map(({ label, count }) => (
         [label, count]
     )), [
         ['Phone A', 2],
         ['Phone B', 2],
         ['Phone C', 1],
+        ['Phone D', 1],
+        ['Phone E', 1],
+        ['Phone F', 1],
+        ['Phone G', 1],
+    ]);
+});
+
+test('aggregates Pawn Price ranges per model across every contract status', () => {
+    const modelContracts = [
+        { status: 'activated', data: { deviceModel: 'Model A', pawnPrice: '$200' } },
+        { status: 'rejected', data: { deviceModel: 'model a', pawnPrice: '150' } },
+        { status: 'redeemed', data: { deviceModel: 'Model B', pawnPrice: '300' } },
+        { status: 'terminated', data: { deviceModel: 'Model B', pawnPrice: '' } },
+        { status: 'applicant', data: { deviceModel: 'Model C' } },
+    ];
+
+    assert.deepEqual(buildDeviceModelPawnPriceGroups(modelContracts).map(({
+        label, count, priceCount, minPrice, maxPrice,
+    }) => [label, count, priceCount, minPrice, maxPrice]), [
+        ['Model B', 2, 1, 300, 300],
+        ['Model A', 2, 2, 150, 200],
+        ['Model C', 1, 0, null, null],
     ]);
 });
 
