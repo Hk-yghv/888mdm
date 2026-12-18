@@ -599,6 +599,16 @@ table td [class*="line-clamp-"] {
     font-family: 'tacteing';
 }
 
+.khmer-calendar-page {
+    --app-bg: #f4f6f8;
+    --app-card: #fff;
+    --app-border: #dbe3e8;
+}
+
+.khmer-calendar-day:not([aria-pressed="true"]):hover {
+    background-color: #f8fafc;
+}
+
 .date-filter-calendar-option:not(.date-filter-calendar-option--selected):hover {
     background-color: #f3f4f6;
     color: #374151;
@@ -612,6 +622,16 @@ table td [class*="line-clamp-"] {
     html[data-theme="dark"] body {
         background: #0f172a;
         color: #e2e8f0;
+    }
+
+    html[data-theme="dark"] .khmer-calendar-page {
+        --app-bg: #0f172a;
+        --app-card: #1e293b;
+        --app-border: #334155;
+    }
+
+    html[data-theme="dark"] .khmer-calendar-page .khmer-calendar-day:not([aria-pressed="true"]):hover {
+        background-color: #273449 !important;
     }
 
     html[data-theme="dark"] body,

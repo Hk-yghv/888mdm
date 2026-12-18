@@ -446,7 +446,7 @@ const KhmerCalendarPage = ({ session }) => {
     };
 
     return (
-        <main className="flex h-[calc(100dvh-52px)] max-h-[calc(100dvh-52px)] min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden bg-[var(--app-bg,#f4f6f8)] p-3 sm:p-4">
+        <main className="khmer-calendar-page flex h-[calc(100dvh-52px)] max-h-[calc(100dvh-52px)] min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden bg-[var(--app-bg,#f4f6f8)] p-3 sm:p-4">
             <header className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-3">
                     <div>
@@ -495,7 +495,7 @@ const KhmerCalendarPage = ({ session }) => {
                                     onClick={() => handleSelectDate(date)}
                                     aria-label={`${dateKey}${dueCount ? `, ${dueCount} ${t('calendarDue')}` : ''}${contractCustomerCount ? `, ${contractCustomerCount} ${t('calendarContractCustomers')}` : ''}${dayOffCount ? `, ${dayOffCount} ${t('calendarDayOffMembers')}` : ''}`}
                                     aria-pressed={isSelected}
-                                    className={`relative min-h-0 overflow-hidden border-b border-r border-[var(--app-border,#e2e8f0)] p-1 text-left transition-colors sm:p-2 ${isSelected ? 'bg-emerald-50 ring-2 ring-inset ring-emerald-600' : 'hover:bg-slate-50'} ${!inMonth ? 'bg-slate-50/70' : ''}`}
+                                    className={`khmer-calendar-day relative min-h-0 overflow-hidden border-b border-r border-[var(--app-border,#e2e8f0)] p-1 text-left transition-colors sm:p-2 ${isSelected ? 'bg-emerald-50 ring-2 ring-inset ring-emerald-600' : ''} ${!inMonth ? 'bg-slate-50/70' : ''}`}
                                 >
                                     <div className="flex items-start justify-between gap-1">
                                         <span className={`flex h-6 min-w-6 items-center justify-center text-xs font-bold ${isToday ? 'bg-emerald-700 text-white' : dayHolidays.length ? 'text-rose-700' : inMonth ? 'text-slate-800' : 'text-slate-400'}`}>
