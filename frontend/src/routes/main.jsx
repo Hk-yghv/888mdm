@@ -12,6 +12,9 @@ window.addEventListener("vite:preloadError", (event) => {
 
 document.title = __APP_NAME__;
 
+const savedColorTheme = localStorage.getItem("color-theme");
+document.documentElement.dataset.theme = savedColorTheme === "dark" ? "dark" : "light";
+
 localStorage.setItem("website_version", __WEBSITE_VERSION__);
 
 if ("serviceWorker" in navigator) {

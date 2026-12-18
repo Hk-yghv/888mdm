@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { FaArrowLeft, FaChartLine, FaChevronDown } from 'react-icons/fa';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getDashboardContracts } from '../../services/dashboard';
+import Route from '../../routes/Routes.json';
 import {
     buildDashboardMetrics,
     getCambodiaDate,
@@ -78,6 +79,7 @@ export default function DashboardDetail() {
             ? { isAll: false, start, end }
             : { isAll: true };
     }, [searchParams]);
+    const dashboardUrl = `${Route.dashboard}${searchParams.toString() ? `?${searchParams}` : ''}`;
 
     useEffect(() => {
         const controller = new AbortController();
@@ -123,7 +125,7 @@ export default function DashboardDetail() {
         return (
             <main className="dashboard-root">
                 <div className="dashboard-content dashboard-detail-empty">
-                    <button type="button" className="dashboard-detail-back" onClick={() => navigate('/dashboard')}>
+                    <button type="button" className="dashboard-detail-back" onClick={() => navigate(dashboardUrl)}>
                         <FaArrowLeft aria-hidden="true" /> ត្រឡប់ទៅ Dashboard
                     </button>
                     <p role="alert" className="dashboard-alert">Metric មិនត្រឹមត្រូវទេ។</p>
@@ -138,7 +140,7 @@ export default function DashboardDetail() {
             <div className="dashboard-ambient-glow glow-right" aria-hidden="true" />
             <div className="dashboard-content">
                 <header className="dashboard-detail-header detail-card">
-                    <button type="button" className="dashboard-detail-back" onClick={() => navigate('/dashboard')}>
+                    <button type="button" className="dashboard-detail-back" onClick={() => navigate(dashboardUrl)}>
                         <FaArrowLeft aria-hidden="true" /> ត្រឡប់ទៅ Dashboard
                     </button>
                     <div className="dashboard-detail-title">

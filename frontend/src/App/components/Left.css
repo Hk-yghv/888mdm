@@ -27,6 +27,18 @@
     overflow: hidden;
 }
 
+#primary-navigation .sidebar-submenu-link,
+#primary-navigation .sidebar-submenu-link:hover,
+#primary-navigation .sidebar-submenu-link.is-active {
+    background: transparent;
+    box-shadow: none;
+}
+
+#primary-navigation .sidebar-submenu-link.is-active > li {
+    border-left-color: #2563eb;
+    font-weight: 700;
+}
+
 .sidebar-dropdown.is-open .sidebar-dropdown__inner a {
     animation: sidebar-menu-item-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

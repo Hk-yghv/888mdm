@@ -780,3 +780,40 @@
         overflow: visible;
     }
 }
+
+@media screen {
+    html[data-theme="dark"] .org-chart-workspace {
+        border-color: #334155;
+        background-color: #0f172a;
+        background-image: radial-gradient(#334155 1px, transparent 1px);
+    }
+
+    html[data-theme="dark"] .org-chart-print-area,
+    html[data-theme="dark"] .org-chart-member,
+    html[data-theme="dark"] .org-chart-actions-menu,
+    html[data-theme="dark"] .org-chart-toolbar {
+        border-color: #475569;
+        background: #1e293b;
+    }
+
+    html[data-theme="dark"] .org-role-pill:not([data-depth="0"]),
+    html[data-theme="dark"] .org-chart-photo,
+    html[data-theme="dark"] .org-collapse-btn {
+        border-color: #475569;
+        background: #334155;
+    }
+
+    html[data-theme="dark"] .org-role-count {
+        background: rgba(15, 23, 42, 0.8);
+    }
+
+    html[data-theme="dark"] .org-chart-actions-menu button:hover,
+    html[data-theme="dark"] .org-toolbar-btn:hover:not(:disabled),
+    html[data-theme="dark"] .org-toolbar-icon-btn:hover:not(:disabled) {
+        background: #334155;
+    }
+
+    html[data-theme="dark"] .org-chart-actions-menu button.is-danger:hover {
+        background: #4c1d32;
+    }
+}

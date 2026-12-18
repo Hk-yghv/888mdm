@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { FaBuilding, FaCodeBranch, FaFileExcel, FaFolderOpen, FaSignOutAlt, FaSyncAlt, FaUserCircle } from 'react-icons/fa';
+import { FaBuilding, FaCodeBranch, FaFileExcel, FaFolderOpen, FaMoon, FaSignOutAlt, FaSun, FaSyncAlt, FaUserCircle } from 'react-icons/fa';
 import { FaAnglesLeft, FaAnglesRight } from 'react-icons/fa6';
 import './Header.css';
 import Route from '../../routes/Routes.json';
@@ -44,6 +44,7 @@ const Header = ({
     const headerRef = useRef(null);
     const logoutCloseTimer = useRef(null);
     const [openMenu, setOpenMenu] = useState('');
+    const [isDarkMode, setIsDarkMode] = useState(() => document.documentElement.dataset.theme === 'dark');
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const [logoutConfirmClosing, setLogoutConfirmClosing] = useState(false);
     const [addressSyncStatus, setAddressSyncStatus] = useState(null);
@@ -79,6 +80,13 @@ const Header = ({
     const selectedSubBrandLabel = selectedSubBrandId === 'all'
         ? 'All'
         : selectedSubBrand?.name || 'Select Subbrand';
+
+    const toggleColorTheme = () => {
+        const nextTheme = isDarkMode ? 'light' : 'dark';
+        setIsDarkMode(nextTheme === 'dark');
+        document.documentElement.dataset.theme = nextTheme;
+        localStorage.setItem('color-theme', nextTheme);
+    };
 
     useEffect(() => {
         if (isVisible) return;
@@ -512,6 +520,16 @@ const Header = ({
                         )}
                     </div>
                 )}
+                <button
+                    type="button"
+                    onClick={toggleColorTheme}
+                    aria-label={`Switch to ${isDarkMode ? 'light' : 'dark'} mode`}
+                    aria-pressed={isDarkMode}
+                    title={`Switch to ${isDarkMode ? 'light' : 'dark'} mode`}
+                    className="header-action"
+                >
+                    {isDarkMode ? <FaSun /> : <FaMoon />}
+                </button>
                 <div className="relative ml-1">
                     {!session?.account?.isSuperAdmin ? (
                         <>

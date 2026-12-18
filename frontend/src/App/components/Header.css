@@ -7,6 +7,12 @@
     box-shadow: 0 4px 16px rgba(49, 91, 177, 0.2);
 }
 
+html[data-theme="dark"] .app-header {
+    background: linear-gradient(112deg, #1e293b 0%, #172554 56%, #1e1b4b 100%);
+    border-bottom-color: rgba(148, 163, 184, 0.24);
+    box-shadow: 0 4px 16px rgba(2, 6, 23, 0.42);
+}
+
 .header-brand {
     border-radius: 12px;
     letter-spacing: 0.08em;
@@ -121,6 +127,53 @@
     margin-bottom: 4px;
     border-bottom: 1px solid #e2e8f0;
     padding: 8px 12px 10px;
+}
+
+html[data-theme="dark"] .header-popover {
+    border-color: #334155;
+    background: rgba(15, 23, 42, 0.97);
+}
+
+html[data-theme="dark"] .header-option {
+    color: #cbd5e1;
+}
+
+html[data-theme="dark"] .header-option:hover {
+    background: #1e3a5f;
+    color: #bfdbfe;
+}
+
+html[data-theme="dark"] .header-option.is-selected {
+    background: linear-gradient(90deg, #1e3a5f, #312e51);
+    color: #bfdbfe;
+}
+
+html[data-theme="dark"] .header-option.is-danger:hover {
+    background: #4c1d32;
+    color: #fda4af;
+}
+
+html[data-theme="dark"] .header-profile-summary {
+    border-bottom-color: #334155;
+}
+
+html[data-theme="dark"] .logout-confirm-card {
+    border-color: #334155;
+    background: linear-gradient(160deg, #1e293b 0%, #0f172a 100%);
+}
+
+html[data-theme="dark"] .logout-confirm-card h2 {
+    color: #bfdbfe;
+}
+
+html[data-theme="dark"] .logout-confirm-card p {
+    color: #cbd5e1;
+}
+
+html[data-theme="dark"] .logout-confirm-cancel {
+    border-color: #334155;
+    background: linear-gradient(145deg, #334155, #1e293b);
+    color: #bfdbfe;
 }
 
 .logout-confirm-backdrop {

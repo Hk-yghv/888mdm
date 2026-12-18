@@ -184,18 +184,18 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
         if (ACCOUNTING_MENU_ROUTES.includes(activeRoute)) setAccountingOpen(true);
     }, [activeRoute]);
 
-    const submenuLinkClassName = (isActive) => `group block rounded-xl p-0.5 transition-colors duration-200 motion-reduce:transition-none ${
-        isActive ? 'bg-gradient-to-r from-blue-50 to-indigo-50 shadow-sm ring-1 ring-blue-100' : 'hover:bg-white/70'
+    const submenuLinkClassName = (isActive) => `group sidebar-submenu-link block rounded-xl p-0.5 transition-colors duration-200 motion-reduce:transition-none ${
+        isActive ? 'is-active' : ''
     }`;
     const topLevelClassName = (isActive) => `group mb-1 flex w-full items-center gap-2 rounded-xl border-l-4 p-3 transition-all duration-300 ease-out hover:translate-x-1 hover:shadow-sm motion-reduce:transition-none ${
         isActive
-            ? 'border-blue-600 bg-gradient-to-r from-blue-100 via-indigo-50 to-white font-semibold text-blue-950 shadow-sm'
+            ? 'border-blue-600 font-semibold text-blue-950'
             : 'border-transparent text-blue-950 hover:border-blue-200 hover:bg-white'
     }`;
-    const menuButtonClassName = (isOpen) => `group mb-1 flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-l-4 p-3 text-blue-950 transition-all duration-300 ease-out hover:translate-x-1 hover:shadow-sm motion-reduce:transition-none ${
-        isOpen
-            ? 'border-blue-600 bg-gradient-to-r from-blue-100 via-indigo-50 to-white shadow-sm'
-            : 'border-transparent bg-white/40 hover:border-blue-200 hover:bg-white'
+    const menuButtonClassName = (isActive) => `group mb-1 flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-l-4 p-3 text-blue-950 transition-all duration-300 ease-out hover:translate-x-1 hover:shadow-sm motion-reduce:transition-none ${
+        isActive
+            ? 'border-blue-600 font-semibold'
+            : 'border-transparent hover:border-blue-200'
     }`;
     const dropdownClassName = (isOpen) => `sidebar-dropdown${isOpen ? ' is-open' : ''}`;
 
@@ -205,7 +205,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
             aria-hidden={!isOpen}
             inert={!isOpen}
             className={`relative isolate flex h-[calc(100vh-52px)] shrink-0 flex-col overflow-hidden border-r bg-gradient-to-b from-white via-sky-50 to-white shadow-sm transition-[width] duration-300 ease-in-out motion-reduce:transition-none ${
-                isOpen ? 'w-70 border-blue-100' : 'w-0 border-transparent shadow-none'
+                isOpen ? 'w-76 border-blue-100' : 'w-0 border-transparent shadow-none'
             }`}
         >
 
@@ -230,7 +230,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                 </Link>
 
                 <div className={`mb-1 ${showContractMenu ? '' : 'hidden'}`}>
-                    <button type="button" onClick={() => setContractOpen(!contractOpen)} aria-expanded={contractOpen} className={menuButtonClassName(contractOpen)}>
+                    <button type="button" onClick={() => setContractOpen(!contractOpen)} aria-expanded={contractOpen} className={menuButtonClassName(CONTRACT_MENU_ROUTES.includes(activeRoute))}>
                         <span className="flex gap-2 items-center">
                             <FaFileContract />
                             Contract
@@ -291,7 +291,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                 </Link>
 
                 <div className={`mb-1 ${showCalculatorMenu ? '' : 'hidden'}`}>
-                    <button type="button" onClick={() => setCalculatorOpen(!calculatorOpen)} aria-expanded={calculatorOpen} className={menuButtonClassName(calculatorOpen)}>
+                    <button type="button" onClick={() => setCalculatorOpen(!calculatorOpen)} aria-expanded={calculatorOpen} className={menuButtonClassName(CALCULATOR_MENU_ROUTES.includes(activeRoute))}>
                         <span className="flex items-center gap-2">
                             <MdEventAvailable />
                             Calculator
@@ -329,7 +329,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                 </Link>
 
                 <div className={`mb-1 ${showPrintMenu ? '' : 'hidden'}`}>
-                    <button type="button" onClick={() => setPrintOpen(!printOpen)} aria-expanded={printOpen} className={menuButtonClassName(printOpen)}>
+                    <button type="button" onClick={() => setPrintOpen(!printOpen)} aria-expanded={printOpen} className={menuButtonClassName([Route.print.printID, Route.print.printDocument].includes(activeRoute))}>
                         <span className="flex gap-2 items-center">
                             <LuPrinter />
                             Print
@@ -359,7 +359,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                 </div>
 
                 <div className={`mb-1 ${showInstallmentMenu ? '' : 'hidden'}`}>
-                    <button type="button" onClick={() => setInstallmentOpen((open) => !open)} aria-expanded={installmentOpen} className={menuButtonClassName(installmentOpen)}>
+                    <button type="button" onClick={() => setInstallmentOpen((open) => !open)} aria-expanded={installmentOpen} className={menuButtonClassName(INSTALLMENT_MENU_ROUTES.includes(activeRoute))}>
                         <span className="flex gap-2 items-center">
                             <LuWallet />
                             Installment
@@ -407,7 +407,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                 </div>
 
                 <div className={`mb-1 ${showDeviceCustomerMenu ? '' : 'hidden'}`}>
-                    <button type="button" onClick={() => setDeviceCustomerOpen(!deviceCustomerOpen)} aria-expanded={deviceCustomerOpen} className={menuButtonClassName(deviceCustomerOpen)}>
+                    <button type="button" onClick={() => setDeviceCustomerOpen(!deviceCustomerOpen)} aria-expanded={deviceCustomerOpen} className={menuButtonClassName(activeRoute === Route.deviceCustomer.lostMode)}>
                         <span className="flex gap-2 items-center">
                             <LuMonitorSmartphone />
                             Device Customer
@@ -431,7 +431,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                 </div>
 
                 <div className={`mb-1 ${showReportMenu ? '' : 'hidden'}`}>
-                    <button type="button" onClick={() => setReportOpen(!reportOpen)} aria-expanded={reportOpen} className={menuButtonClassName(reportOpen || REPORT_MENU_ROUTES.includes(activeRoute))}>
+                    <button type="button" onClick={() => setReportOpen(!reportOpen)} aria-expanded={reportOpen} className={menuButtonClassName(REPORT_MENU_ROUTES.includes(activeRoute))}>
                         <span className="flex gap-2 items-center">
                             <LuChartNoAxesCombined />
                             Report
@@ -514,7 +514,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                         type="button"
                         onClick={() => setDataManagementOpen((open) => !open)}
                         aria-expanded={dataManagementOpen}
-                        className={menuButtonClassName(dataManagementOpen)}
+                        className={menuButtonClassName(DATA_MANAGEMENT_MENU_ROUTES.includes(activeRoute))}
                     >
                         <span className="flex items-center gap-2">
                             <LuDatabase />
@@ -563,7 +563,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                         type="button"
                         onClick={() => setAccountingOpen((open) => !open)}
                         aria-expanded={accountingOpen}
-                        className={menuButtonClassName(accountingOpen || ACCOUNTING_MENU_ROUTES.includes(activeRoute))}
+                        className={menuButtonClassName(ACCOUNTING_MENU_ROUTES.includes(activeRoute))}
                     >
                         <span className="flex items-center gap-2">
                             <LuWallet />
@@ -603,7 +603,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                 </div>
 
                 <div className={`mb-1 ${showTeamMenu ? '' : 'hidden'}`}>
-                    <button type="button" onClick={() => setTeamOpen(!teamOpen)} aria-expanded={teamOpen} className={menuButtonClassName(teamOpen)}>
+                    <button type="button" onClick={() => setTeamOpen(!teamOpen)} aria-expanded={teamOpen} className={menuButtonClassName([Route.team.member, Route.team.dayoff, Route.team.organizationalChart, Route.target].includes(activeRoute))}>
                         <span className="flex gap-2 items-center">
                             <FaUser />
                             Team
@@ -646,7 +646,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                 </div>
 
                 <div className={`mb-1 ${showSettingsMenu ? '' : 'hidden'}`}>
-                    <button type="button" onClick={() => setSettingsOpen(!settingsOpen)} aria-expanded={settingsOpen} className={menuButtonClassName(settingsOpen)}>
+                    <button type="button" onClick={() => setSettingsOpen(!settingsOpen)} aria-expanded={settingsOpen} className={menuButtonClassName(SETTINGS_MENU_ROUTES.includes(activeRoute))}>
                         <span className="flex gap-2 items-center">
                             <LuSettings />
                             Settings

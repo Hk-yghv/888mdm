@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
     FaArrowDown,
     FaArrowUp,
@@ -52,6 +52,16 @@ const compactMoney = (value) => {
 };
 
 const formatCount = (value) => Math.round(Number(value || 0)).toLocaleString('en-US');
+
+const getRangeFromSearchParams = (searchParams) => {
+    const start = searchParams.get('start');
+    const end = searchParams.get('end');
+    if (!start || !end || toLocalDateKey(new Date(`${start}T00:00:00`)) !== start
+        || toLocalDateKey(new Date(`${end}T00:00:00`)) !== end) {
+        return { isAll: true };
+    }
+    return { isAll: false, start, end };
+};
 
 const cards = [
     { key: 'principalDisbursed', label: 'ប្រាក់ចេញសរុប', sublabel: 'Total money disbursed', icon: FaHandHoldingUsd, tone: 'blue', color: 'color-blue' },
@@ -1246,6 +1256,7 @@ function CashflowBarChart({ series, onGranularityChange, animationKey }) {
 
 function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
     const canPerformTargetAction = usePageActionPermissions(targetProgressPermissionRoute);
     const canReadTargets = canPerformTargetAction('read');
     const [contracts, setContracts] = useState([]);
@@ -1258,7 +1269,7 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
     const [dashboardTargetsLoading, setDashboardTargetsLoading] = useState(true);
     const [dashboardTargetsError, setDashboardTargetsError] = useState('');
     const [refreshVersion, setRefreshVersion] = useState(0);
-    const [range, setRange] = useState({ isAll: true });
+    const [range, setRange] = useState(() => getRangeFromSearchParams(searchParams));
     const [barGranularity, setBarGranularity] = useState('auto');
     const [barMetricMode, setBarMetricMode] = useState('count');
     const [moneyFlowGranularity, setMoneyFlowGranularity] = useState('month');
@@ -1376,12 +1387,14 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
         if (!start) {
             setBarGranularity('auto');
             setRange({ isAll: true });
+            setSearchParams({}, { replace: true });
             return;
         }
         const startKey = toLocalDateKey(start);
         const endKey = toLocalDateKey(end || start);
         setBarGranularity('auto');
         setRange({ isAll: false, start: startKey, end: endKey });
+        setSearchParams({ start: startKey, end: endKey }, { replace: true });
     };
 
     const refreshData = () => {
@@ -1456,6 +1469,7 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
                                 onClick={() => {
                                     setBarGranularity('auto');
                                     setRange({ isAll: true });
+                                    setSearchParams({}, { replace: true });
                                 }}
                                 aria-pressed={range.isAll}
                             >
