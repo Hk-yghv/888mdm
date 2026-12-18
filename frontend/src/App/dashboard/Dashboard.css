@@ -1389,7 +1389,7 @@
 }
 
 .device-count-pie {
-    width: min(52%, 190px);
+    width: min(44%, 175px);
     min-width: 120px;
     flex: 0 0 auto;
     overflow: visible;
@@ -1447,9 +1447,9 @@
 }
 
 .device-count-pie-model {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
 }
 
 .device-count-pie-legend-item strong {
@@ -1992,7 +1992,7 @@
 
 .dashboard-bottom-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(240px, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) minmax(220px, 0.85fr);
     gap: 12px;
     margin-bottom: 14px;
 }
