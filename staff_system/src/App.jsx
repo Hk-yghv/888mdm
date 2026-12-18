@@ -166,7 +166,10 @@ function AppShell() {
       ? sessionData.brands
       : sessionData.brand ? [sessionData.brand] : [];
     const activeBrandId = getId(brands[0]);
-    const activeSubBrandId = getId(getBrandSubBrands(sessionData, activeBrandId)[0]);
+    const activeSubBrands = getBrandSubBrands(sessionData, activeBrandId);
+    const activeSubBrandId = activeSubBrands.length > 1
+      ? 'all'
+      : getId(activeSubBrands[0]);
     setCurrentBrandContext(activeBrandId, activeSubBrandId, brands[0]?.name || '');
     setSession(sessionData);
     setSelectedBrandId(activeBrandId);
@@ -290,9 +293,11 @@ function AppShell() {
       || !session.brands?.some((brand) => getId(brand) === brandId)) return;
     const subBrandIds = getBrandSubBrands(session, brandId).map(getId);
     const savedSubBrandId = subBrandSelectionByBrand[brandId];
-    const activeSubBrandId = savedSubBrandId === 'all' && subBrandIds.length
-      ? 'all'
-      : subBrandIds.includes(savedSubBrandId) ? savedSubBrandId : subBrandIds[0] || '';
+    const activeSubBrandId = subBrandIds.includes(savedSubBrandId)
+      ? savedSubBrandId
+      : savedSubBrandId === 'all' && subBrandIds.length > 1
+        ? 'all'
+        : subBrandIds.length > 1 ? 'all' : subBrandIds[0] || '';
     const activeBrand = session.brands.find((brand) => getId(brand) === brandId);
     setCurrentBrandContext(brandId, activeSubBrandId, activeBrand?.name || '');
     setSubBrandSelectionByBrand((current) => ({ ...current, [brandId]: activeSubBrandId }));
