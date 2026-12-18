@@ -37,6 +37,10 @@ const currentTime = () => {
 const isLost = (value) => ['LostMode', 'Lost Mode'].includes(value);
 
 const getCustomerName = (nameEn, nameKh) => [nameEn, nameKh].filter(Boolean).join(' / ') || '—';
+const getDescriptionPreview = (description, data) => String(description || '').replace(
+    /\{(name_km|name_en)\}/gi,
+    (_placeholder, key) => String(data[key.toLowerCase() === 'name_km' ? 'nameKh' : 'nameEn'] || ''),
+);
 const formatMoney = (value) => `$${Number(value || 0).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -501,7 +505,7 @@ const LostMode = () => {
                                     )}
                                     {selectedSetting && (
                                         <div className="mt-2 rounded border border-gray-200 bg-white p-3 text-xs text-gray-600">
-                                            <p><strong>Description template:</strong> {selectedSetting.description}</p>
+                                            <p><strong>Description preview:</strong> {getDescriptionPreview(selectedSetting.description, selectedData)}</p>
                                             <p className="mt-1"><strong>Phone Number:</strong> {selectedSetting.phoneNumber}</p>
                                         </div>
                                     )}
