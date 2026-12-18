@@ -174,6 +174,8 @@ test('exposes only action permissions supported by each page and tab', () => {
     assert.deepEqual(getPagePermissionActions('/customer'), ['portal_qr']);
     assert.deepEqual(getPagePermissionActions('/customer-contract'), ['create', 'edit', 'delete', 'print']);
     assert.deepEqual(getPagePermissionActions('/target'), ['create', 'edit', 'delete']);
+    assert.deepEqual(getPagePermissionActions('/report/customer-late/list'), ['export']);
+    assert.deepEqual(getPagePermissionActions('/report/installment/list'), ['export']);
     assert.deepEqual(getPagePermissionActions('/settings/role/list'), ['create', 'edit', 'delete']);
     assert.deepEqual(getPagePermissionActions('/accounting/transactions'), ['create', 'edit', 'delete']);
     assert.deepEqual(getPagePermissionActions('/contract/applicant/applicant_list'), [

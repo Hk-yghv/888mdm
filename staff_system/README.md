@@ -1,6 +1,6 @@
 # Staff System
 
-This mobile-first React app reuses the SYSTEM MDM Dashboard and the Paid/Redeem/Renew, Stock Pawn, and Lost/Unlost reports. Authentication uses the existing Account username/password flow and optional Telegram two-factor verification.
+This mobile-first React app reuses the SYSTEM MDM Dashboard and the Paid/Redeem/Renew, Stock Pawn, Lost/Unlost, Customer Comment, Customer Late, and Installment reports. Authentication uses the existing Account username/password flow and optional Telegram two-factor verification.
 
 ## Local development
 

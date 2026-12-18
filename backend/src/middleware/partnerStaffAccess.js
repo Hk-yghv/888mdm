@@ -8,6 +8,8 @@ const STAFF_SYSTEM_PAGES = new Set([
   '/report/stock-pawn/list',
   '/report/lost-unlost/list',
   '/report/customer-comment/list',
+  '/report/customer-late/list',
+  '/report/installment/list',
   '/data_management/event_management',
   '/data_management/report_daily',
   '/team/organizational-chart/list',

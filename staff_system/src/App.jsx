@@ -25,8 +25,10 @@ import Dashboard from '../../frontend/src/App/dashboard/Dashboard.jsx';
 import DashboardDetail from '../../frontend/src/App/dashboard/DashboardDetail.jsx';
 import Login from '../../frontend/src/App/auth/Login.jsx';
 import CustomerCommentReport from '../../frontend/src/App/Report/CustomerCommentReport.jsx';
+import CustomerLateReport from '../../frontend/src/App/Report/CustomerLateReport.jsx';
 import LostUnlostReport from '../../frontend/src/App/Report/LostUnlostReport.jsx';
 import PaidRedeemRenewReport from '../../frontend/src/App/Report/PaidRedeemRenewReport.jsx';
+import ReportInstallMent from '../../frontend/src/App/Report/ReportInstallMent.jsx';
 import StockPawnReport from '../../frontend/src/App/Report/StockPawnReport.jsx';
 import OrganizationalChart from '../../frontend/src/App/teams/page/OrganizationalChart.jsx';
 import EventManagement from '../../frontend/src/App/dataManagement/EventManagement.jsx';
@@ -76,6 +78,18 @@ const PAGES = [
     label: 'Customer Comment',
     icon: FaFileAlt,
     element: <CustomerCommentReport />,
+  },
+  {
+    path: '/report/customer-late/list',
+    label: 'Customer Late',
+    icon: FaFileAlt,
+    element: <CustomerLateReport />,
+  },
+  {
+    path: '/report/installment/list',
+    label: 'Installment',
+    icon: FaFileAlt,
+    element: <ReportInstallMent />,
   },
   {
     path: '/data_management/event_management',
@@ -153,7 +167,7 @@ function AppShell() {
       : sessionData.brand ? [sessionData.brand] : [];
     const activeBrandId = getId(brands[0]);
     const activeSubBrandId = getId(getBrandSubBrands(sessionData, activeBrandId)[0]);
-    setCurrentBrandContext(activeBrandId, activeSubBrandId);
+    setCurrentBrandContext(activeBrandId, activeSubBrandId, brands[0]?.name || '');
     setSession(sessionData);
     setSelectedBrandId(activeBrandId);
     setSelectedSubBrandId(activeSubBrandId);
@@ -279,7 +293,8 @@ function AppShell() {
     const activeSubBrandId = savedSubBrandId === 'all' && subBrandIds.length
       ? 'all'
       : subBrandIds.includes(savedSubBrandId) ? savedSubBrandId : subBrandIds[0] || '';
-    setCurrentBrandContext(brandId, activeSubBrandId);
+    const activeBrand = session.brands.find((brand) => getId(brand) === brandId);
+    setCurrentBrandContext(brandId, activeSubBrandId, activeBrand?.name || '');
     setSubBrandSelectionByBrand((current) => ({ ...current, [brandId]: activeSubBrandId }));
     setSelectedBrandId(brandId);
     setSelectedSubBrandId(activeSubBrandId);
@@ -288,7 +303,8 @@ function AppShell() {
   const selectSubBrand = (subBrandId) => {
     const subBrands = getBrandSubBrands(session, selectedBrandId);
     if (subBrandId !== 'all' && !subBrands.some((subBrand) => getId(subBrand) === subBrandId)) return;
-    setCurrentBrandContext(selectedBrandId, subBrandId);
+    const activeBrand = session?.brands?.find((brand) => getId(brand) === selectedBrandId);
+    setCurrentBrandContext(selectedBrandId, subBrandId, activeBrand?.name || '');
     setSubBrandSelectionByBrand((current) => ({ ...current, [selectedBrandId]: subBrandId }));
     setSelectedSubBrandId(subBrandId);
   };

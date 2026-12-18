@@ -67,6 +67,7 @@
         "reportActivated": "/report/activated/list",
         "reportCustomer": "/report/customer/list",
         "reportCustomerComment": "/report/customer-comment/list",
+        "reportCustomerLate": "/report/customer-late/list",
         "reportInstallment": "/report/installment/list",
         "reportStockPawn": "/report/stock-pawn/list",
         "infoCustomer": "/report/info-customer/list",

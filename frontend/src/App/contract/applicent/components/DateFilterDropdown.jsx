@@ -144,6 +144,17 @@ const DateFilterDropdown = ({ onFilter }) => {
         let s = new Date(now);
         let e = new Date(now);
 
+        if (type === 'all') {
+            setStartDate(null);
+            setEndDate(null);
+            setActiveField('from');
+            setViewMode('days');
+            setAppliedRange({ start: null, end: null });
+            setIsOpen(false);
+            onFilter?.({ start: null, end: null });
+            return;
+        }
+
         if (type === 'today') {
             s = new Date(now.getFullYear(), now.getMonth(), now.getDate());
             e = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -155,9 +166,6 @@ const DateFilterDropdown = ({ onFilter }) => {
         } else if (type === 'this_month') {
             s = new Date(now.getFullYear(), now.getMonth(), 1);
             e = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-        } else if (type === 'last_30_days') {
-            s = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
-            e = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         }
 
         setStartDate(s);
@@ -368,10 +376,10 @@ const DateFilterDropdown = ({ onFilter }) => {
                         </button>
                         <button
                             type="button"
-                            onClick={() => handlePreset('last_30_days')}
+                            onClick={() => handlePreset('all')}
                             className="py-1 px-1.5 text-[11px] font-medium bg-gray-100 hover:bg-blue-50 hover:text-blue-600 rounded transition text-gray-600 cursor-pointer"
                         >
-                            30 Days
+                            All
                         </button>
                     </div>
 

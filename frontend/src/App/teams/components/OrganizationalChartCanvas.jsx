@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
     FaChevronDown,
     FaChevronUp,
@@ -20,6 +20,10 @@ import {
     findMatchingOrganizationIds,
     getMemberInitials,
 } from '../teamOrganizationChart';
+import {
+    getCurrentBrandName,
+    subscribeCurrentBrandContext,
+} from '../../../utils/currentBrand';
 
 const getId = (value) => String(value?._id || value || '');
 
@@ -281,6 +285,11 @@ const OrganizationalChartCanvas = ({
     onEdit,
     onDelete,
 }) => {
+    const brandName = useSyncExternalStore(
+        subscribeCurrentBrandContext,
+        getCurrentBrandName,
+        getCurrentBrandName,
+    );
     const { roots, childrenByParentRowId } = useMemo(() => buildOrganizationChartGroups(rows), [rows]);
     const hasActiveSearch = Boolean(String(searchQuery || '').trim());
     const { matchedIds, ancestorIds } = useMemo(
@@ -443,7 +452,7 @@ const OrganizationalChartCanvas = ({
                         style={{ '--org-chart-screen-scale': activeScale }}
                     >
                         <div className="org-chart-page-title">
-                            <h2>888 MDM</h2>
+                            <h2>{brandName || 'Brand'}</h2>
                         </div>
 
                         {roots.length

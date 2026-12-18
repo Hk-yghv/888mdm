@@ -64,6 +64,7 @@ const SIDEBAR_ROUTE_GROUPS = [
     { menuRoute: Route.report.reportActivated, paths: [Route.report.reportActivated] },
     { menuRoute: Route.report.reportCustomer, paths: [Route.report.reportCustomer] },
     { menuRoute: Route.report.reportCustomerComment, paths: [Route.report.reportCustomerComment] },
+    { menuRoute: Route.report.reportCustomerLate, paths: [Route.report.reportCustomerLate] },
     { menuRoute: Route.report.reportInstallment, paths: [Route.report.reportInstallment] },
     { menuRoute: Route.report.reportStockPawn, paths: [Route.report.reportStockPawn] },
     { menuRoute: Route.report.infoCustomer, paths: [Route.report.infoCustomer] },
@@ -116,6 +117,7 @@ const REPORT_MENU_ROUTES = [
     Route.report.reportActivated,
     Route.report.reportCustomer,
     Route.report.reportCustomerComment,
+    Route.report.reportCustomerLate,
     Route.report.reportInstallment,
     Route.report.reportStockPawn,
     Route.report.infoCustomer,
@@ -462,6 +464,12 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                                 <Link to={Route.report.reportCustomerComment} className={`${submenuLinkClassName(activeRoute === Route.report.reportCustomerComment)} ${canRead(Route.report.reportCustomerComment) ? '' : 'hidden'}`}>
                                     <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Report Customer Comment</span>
+                                    </li>
+                                </Link>
+
+                                <Link to={Route.report.reportCustomerLate} className={`${submenuLinkClassName(activeRoute === Route.report.reportCustomerLate)} ${canRead(Route.report.reportCustomerLate) ? '' : 'hidden'}`}>
+                                    <li className="w-full rounded-[5px] p-2 border-l-4 border-transparent flex items-center gap-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
+                                        <span>Report Customer Late</span>
                                     </li>
                                 </Link>
 

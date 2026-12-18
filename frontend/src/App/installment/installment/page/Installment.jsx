@@ -10,7 +10,7 @@ import { SubpageAccessDenied, usePageActionPermissions, useSubpageTabs } from '.
 import useContractList from '../../../contract/hooks/useContractList';
 import formatContractNumber from '../../../contract/utils/formatContractNumber';
 import formatDateTime from '../../../contract/utils/formatDateTime';
-import { getDateDayNumber, getOtherChargesTotal, getPaidLateDetails } from '../repaymentScheduleUtils';
+import { getCurrentInstallmentRows, getInstallmentRows } from '../installmentRows';
 import { addInstallmentMoreCharge, applyContractAction, listContracts, submitInstallmentPayment, submitInstallmentPayoff, submitInstallmentPenalty, waiveInstallmentPenalty } from '../../../../services/contracts';
 import RepaymentSchedule from '../components/RepaymentSchedule';
 
@@ -30,8 +30,6 @@ const formatMoney = (value) => {
         ? `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
         : '—';
 };
-
-const roundMoney = (value) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
 const formatDayCount = (days) => `${days} ${days === 1 ? 'day' : 'days'}`;
 
@@ -73,98 +71,6 @@ const getCurrentMonthDateRange = () => {
         start: new Date(year, month - 1, 1),
         end: new Date(year, month, 0),
     };
-};
-
-const getDateRangeDayNumber = (date) => (
-    date
-        ? Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000)
-        : null
-);
-
-const getInstallmentRows = (contracts) => {
-    const today = getDateDayNumber(getCambodiaDate());
-    return contracts.flatMap((contract) => {
-        const schedule = contract.paymentSchedule;
-        if (!schedule || !Array.isArray(schedule.rows) || schedule.rows.length === 0) return [];
-        return schedule.rows.map((row, index) => {
-            const principal = Number(row.principal) || 0;
-            const interest = Number(row.interest) || 0;
-            const customerPaid = Number(row.customerPaid) || 0;
-            const otherPaid = Number(row.otherPaid) || 0;
-            const otherDue = getOtherChargesTotal(row);
-            const configuredPenaltyAmount = Number(contract.dailyPenaltyAmount ?? 1);
-            const dailyPenaltyAmount = Number.isFinite(configuredPenaltyAmount) && configuredPenaltyAmount >= 0
-                ? configuredPenaltyAmount
-                : 1;
-            const baseAmount = principal + interest;
-            const outstandingBeforePenalty = Math.max(0, baseAmount - Math.max(0, customerPaid - otherPaid));
-            const dueDay = getDateDayNumber(row.dueDate);
-            const daysFromDue = dueDay === null ? null : dueDay - today;
-            const paidLateDetails = getPaidLateDetails(row, dailyPenaltyAmount);
-            const lateDays = outstandingBeforePenalty > 0
-                ? daysFromDue !== null && daysFromDue < 0 ? Math.abs(daysFromDue) : 0
-                : paidLateDetails.lateDays;
-            const waivedDays = Number(row.penaltyWaivedDays) || 0;
-            const penaltyDays = outstandingBeforePenalty > 0
-                ? Math.max(Number(row.penaltyDays) || 0, lateDays - waivedDays)
-                : paidLateDetails.penaltyDays;
-            const penalty = outstandingBeforePenalty > 0
-                ? roundMoney(penaltyDays * dailyPenaltyAmount)
-                : paidLateDetails.penalty;
-            const totalDue = roundMoney(baseAmount + penalty + otherDue);
-            const remainingDue = Math.max(0, totalDue - customerPaid);
-            const hasPendingPayment = (row.payments || []).some((payment) => payment.status === 'Pending Paid');
-            const dueStatus = hasPendingPayment
-                ? 'Pending Paid'
-                : remainingDue <= 0.005
-                    ? 'Paid'
-                    : lateDays > 0
-                        ? 'Overdue'
-                        : daysFromDue === 0
-                            ? 'Due Today'
-                            : 'Upcoming';
-
-            return {
-                id: `${contract._id}-${row.month || index + 1}`,
-                contract,
-                row,
-                installment: row.month || index + 1,
-                dueDay,
-                daysFromDue,
-                lateDays,
-                penaltyDays,
-                dailyPenaltyAmount,
-                principal,
-                interest,
-                customerPaid,
-                otherDue,
-                penalty,
-                totalDue,
-                remainingDue,
-                dueStatus,
-            };
-        });
-    });
-};
-
-const getCurrentInstallmentRows = (installmentRows) => {
-    const rowsByContract = new Map();
-    installmentRows.forEach((item) => {
-        const contractId = String(item.contract._id);
-        const contractRows = rowsByContract.get(contractId) || [];
-        contractRows.push(item);
-        rowsByContract.set(contractId, contractRows);
-    });
-
-    return Array.from(rowsByContract.values()).map((contractRows) => {
-        contractRows.sort((left, right) => left.installment - right.installment);
-        const nextDueInstallment = contractRows.find((item) => (
-            item.remainingDue > 0.005 || item.dueStatus === 'Pending Paid'
-        ));
-        return nextDueInstallment
-            ? nextDueInstallment
-            : contractRows[contractRows.length - 1];
-    }).filter(Boolean);
 };
 
 const filterRowsByTab = (rows, tabId) => rows.filter((item) => {
@@ -292,8 +198,12 @@ export default function Installment() {
     const installmentRows = useMemo(() => getInstallmentRows(contracts), [contracts]);
     const currentInstallmentRows = useMemo(() => getCurrentInstallmentRows(installmentRows), [installmentRows]);
     const dateFilteredRows = useMemo(() => {
-        const fromDay = getDateRangeDayNumber(dateRange.start);
-        const toDay = getDateRangeDayNumber(dateRange.end);
+        const fromDay = dateRange.start
+            ? Math.floor(Date.UTC(dateRange.start.getFullYear(), dateRange.start.getMonth(), dateRange.start.getDate()) / 86400000)
+            : null;
+        const toDay = dateRange.end
+            ? Math.floor(Date.UTC(dateRange.end.getFullYear(), dateRange.end.getMonth(), dateRange.end.getDate()) / 86400000)
+            : null;
         if (fromDay === null && toDay === null) return currentInstallmentRows;
         return currentInstallmentRows.filter((item) => (
             item.dueDay !== null

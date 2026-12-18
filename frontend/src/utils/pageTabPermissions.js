@@ -99,6 +99,8 @@ export const PAGE_ROUTE_ACTIONS = {
     '/accounting/items': ['create', 'edit', 'delete'],
     '/accounting/business-expense': ['create', 'edit', 'delete'],
     '/accounting/business-income': ['create', 'edit', 'delete'],
+    '/report/customer-late/list': ['export'],
+    '/report/installment/list': ['export'],
     '/report/stock-pawn/list': ['export'],
     '/report/paid-redeem-renew/list': ['export'],
     '/report/lost-unlost/list': ['export'],

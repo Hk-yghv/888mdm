@@ -61,6 +61,7 @@ import StockPawnReport from "../App/Report/StockPawnReport.jsx";
 import InfoCustomerReport from "../App/Report/InfoCustomerReport.jsx";
 import PaidRedeemRenewReport from "../App/Report/PaidRedeemRenewReport.jsx";
 import CustomerCommentReport from "../App/Report/CustomerCommentReport.jsx";
+import CustomerLateReport from "../App/Report/CustomerLateReport.jsx";
 import LostUnlostReport from "../App/Report/LostUnlostReport.jsx";
 import KhmerCalender from "../App/calender/KhmerCalendarPage.jsx";
 import Customer from "../App/customer/Customer.jsx";
@@ -101,6 +102,7 @@ const sidebarRouteOrder = [
   json.report.reportActivated,
   json.report.reportCustomer,
   json.report.reportCustomerComment,
+  json.report.reportCustomerLate,
   json.report.reportInstallment,
   json.report.reportStockPawn,
   json.report.infoCustomer,
@@ -350,7 +352,8 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.report.reportActivated} element={<Container><ReportActivated accountSubBrands={accountSubBrands} /></Container>} />
       <Route path={json.report.reportCustomer} element={<Container><ReportCustomer /></Container>} />
       <Route path={json.report.reportCustomerComment} element={<Container><CustomerCommentReport /></Container>} />
-      <Route path={json.report.reportInstallment} element={<Container><ReportInstallMent accountSubBrands={accountSubBrands} /></Container>} />
+      <Route path={json.report.reportCustomerLate} element={<Container><CustomerLateReport /></Container>} />
+      <Route path={json.report.reportInstallment} element={<Container><ReportInstallMent /></Container>} />
       <Route path={json.report.reportStockPawn} element={<Container><StockPawnReport /></Container>} />
       <Route path={json.report.infoCustomer} element={<Container><InfoCustomerReport /></Container>} />
       <Route path={json.report.reportPaidRedeemRenew} element={<Container><PaidRedeemRenewReport /></Container>} />
@@ -444,7 +447,7 @@ function AppShell() {
     const activeBrandId = brandIds[0] || "";
     const subBrandIds = getBrandSubBrands(sessionData, activeBrandId).map(getId);
     const activeSubBrandId = subBrandIds[0] || "";
-    setCurrentBrandContext(activeBrandId, activeSubBrandId);
+    setCurrentBrandContext(activeBrandId, activeSubBrandId, brands[0]?.name || "");
     setSession(sessionData);
     setIsAutoCopyEnabled(false);
     setAutoCopyError("");
@@ -525,7 +528,8 @@ function AppShell() {
     const subBrands = getBrandSubBrands(session, selectedBrandId);
     if (!accountId || !subBrands.length) return;
     if (subBrandId !== "all" && !subBrands.some((subBrand) => getId(subBrand) === subBrandId)) return;
-    setCurrentBrandContext(selectedBrandId, subBrandId);
+    const activeBrand = session?.brands?.find((brand) => getId(brand) === selectedBrandId);
+    setCurrentBrandContext(selectedBrandId, subBrandId, activeBrand?.name || "");
     setSubBrandSelectionByBrand((current) => ({ ...current, [selectedBrandId]: subBrandId }));
     setSelectedSubBrandId(subBrandId);
   };
@@ -539,7 +543,8 @@ function AppShell() {
     const activeSubBrandId = savedSubBrandId === "all" && subBrandIds.length
       ? "all"
       : subBrandIds.includes(savedSubBrandId) ? savedSubBrandId : subBrandIds[0] || "";
-    setCurrentBrandContext(brandId, activeSubBrandId);
+    const activeBrand = session.brands.find((brand) => getId(brand) === brandId);
+    setCurrentBrandContext(brandId, activeSubBrandId, activeBrand?.name || "");
     setSubBrandSelectionByBrand((current) => ({ ...current, [brandId]: activeSubBrandId }));
     setSelectedBrandId(brandId);
     setSelectedSubBrandId(activeSubBrandId);

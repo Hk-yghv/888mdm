@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterCurrentBrandRecords, isCurrentBrandRecord } from './currentBrand.js';
+import {
+    filterCurrentBrandRecords,
+    getCurrentBrandName,
+    isCurrentBrandRecord,
+    setCurrentBrandContext,
+    subscribeCurrentBrandContext,
+} from './currentBrand.js';
 
 test('matches populated and unpopulated records only to the active Brand', () => {
     assert.equal(isCurrentBrandRecord({ brandId: { _id: 'brand-a' } }, 'brand-a'), true);
@@ -16,4 +22,16 @@ test('filters options to the active Brand', () => {
     ];
 
     assert.deepEqual(filterCurrentBrandRecords(records, 'brand-a'), [records[0]]);
+});
+
+test('notifies subscribers when the active Brand name changes', () => {
+    let updateCount = 0;
+    const unsubscribe = subscribeCurrentBrandContext(() => { updateCount += 1; });
+
+    setCurrentBrandContext('brand-a', '', 'Brand A');
+    unsubscribe();
+
+    assert.equal(getCurrentBrandName(), 'Brand A');
+    assert.equal(updateCount, 1);
+    setCurrentBrandContext('', '', '');
 });

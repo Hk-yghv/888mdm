@@ -46,6 +46,16 @@ test('allows pages with a matching read permission and unrestricted accounts', (
     },
     {
       isSuperAdmin: false,
+      account: { permissions: { '/report/customer-late/list': { read: true } } },
+      get: () => '/report/customer-late/list',
+    },
+    {
+      isSuperAdmin: false,
+      account: { permissions: { '/report/installment/list': { read: true } } },
+      get: () => '/report/installment/list',
+    },
+    {
+      isSuperAdmin: false,
       account: {
         permissions: { '/team/organizational-chart/list': { read: true } },
       },
