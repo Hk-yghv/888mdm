@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildLostModeAlertMessage,
   getAlertType,
   getNextBotSendAt,
   isDayOffAlertDue,
@@ -8,6 +9,18 @@ import {
   renderAlertDescription,
   runScheduledTelegramAlerts,
 } from './telegramAlerts.js';
+
+test('formats LMS messages with separate copy buttons for Description and Phone Number', () => {
+  assert.deepEqual(buildLostModeAlertMessage('Device {serial}', '+85512345678'), {
+    text: 'Description: Device {serial}\n\nPhone Number: +85512345678',
+    replyMarkup: {
+      inline_keyboard: [[
+        { text: 'Copy Description', copy_text: { text: 'Device {serial}' } },
+        { text: 'Copy Phone Number', copy_text: { text: '+85512345678' } },
+      ]],
+    },
+  });
+});
 
 test('classifies alert codes by their required prefixes', () => {
   assert.equal(getAlertType('LMS_DEVICE'), 'LMS');

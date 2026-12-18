@@ -181,7 +181,7 @@ function getDestinationsByCode(botSettings) {
   return destinations;
 }
 
-async function sendToTelegram(destination, text) {
+async function sendToTelegram(destination, text, replyMarkup) {
   const token = destination.botId
     ? decryptTelegramBotToken(destination.botId.tokenEncrypted)
     : process.env.TELEGRAM_BOT_TOKEN;
@@ -192,6 +192,7 @@ async function sendToTelegram(destination, text) {
   }
 
   const body = { chat_id: destination.telegramId, text };
+  if (replyMarkup) body.reply_markup = replyMarkup;
   if (destination.topicId) {
     const topicId = Number(destination.topicId);
     if (!Number.isSafeInteger(topicId) || topicId <= 0) throw new Error('Telegram Topic ID is invalid');
@@ -221,7 +222,16 @@ async function sendToTelegram(destination, text) {
   }
 }
 
-async function deliverAlert({ key, alertType, setting, destination, recordId, runDate, text }) {
+async function deliverAlert({
+  key,
+  alertType,
+  setting,
+  destination,
+  recordId,
+  runDate,
+  text,
+  replyMarkup,
+}) {
   const deliveryDetails = {
     key,
     alertType,
@@ -265,7 +275,7 @@ async function deliverAlert({ key, alertType, setting, destination, recordId, ru
     );
     if (!delivery) return { sent: false };
 
-    await sendToTelegram(destination, text);
+    await sendToTelegram(destination, text, replyMarkup);
     await AlertDelivery.updateOne(
       { _id: delivery._id },
       { $set: { status: 'sent', sentAt: new Date(), lastError: '' } },
@@ -351,7 +361,16 @@ function reportDeliveryFailure(failure, alertType, code, recordId) {
   }
 }
 
-async function sendImmediateAlert({ key, alertType, setting, destination, recordId, text, eventAt }) {
+async function sendImmediateAlert({
+  key,
+  alertType,
+  setting,
+  destination,
+  recordId,
+  text,
+  replyMarkup,
+  eventAt,
+}) {
   const scheduledAt = eventAt || new Date();
   const runDate = getCambodiaDate(scheduledAt);
   const deliveryDetails = {
@@ -362,6 +381,7 @@ async function sendImmediateAlert({ key, alertType, setting, destination, record
     recordId: String(recordId),
     runDate,
     text,
+    replyMarkup,
     scheduledAt,
     status: 'pending',
   };
@@ -389,8 +409,23 @@ async function sendImmediateAlert({ key, alertType, setting, destination, record
     recordId,
     runDate,
     text,
+    replyMarkup,
   });
   return result.error ? [`Telegram ${destination.telegramId}: ${result.error}`] : [];
+}
+
+export function buildLostModeAlertMessage(description, phoneNumber) {
+  const descriptionText = String(description ?? '');
+  const phoneText = String(phoneNumber ?? '');
+  return {
+    text: `Description: ${descriptionText}\n\nPhone Number: ${phoneText}`,
+    replyMarkup: {
+      inline_keyboard: [[
+        { text: 'Copy Description', copy_text: { text: descriptionText } },
+        { text: 'Copy Phone Number', copy_text: { text: phoneText } },
+      ]],
+    },
+  };
 }
 
 export async function sendLostModeAlert({ setting, historyEntry }) {
@@ -401,6 +436,10 @@ export async function sendLostModeAlert({ setting, historyEntry }) {
   if (!destinations.length) return ['No active Telegram destinations are configured for this code.'];
 
   const recordId = historyEntry.alertEventId;
+  const { text, replyMarkup } = buildLostModeAlertMessage(
+    historyEntry.description,
+    historyEntry.phoneNumber || setting.phoneNumber,
+  );
   const keyPrefix = `LMS:${setting._id}:${recordId}`;
   const warnings = [];
   for (const destination of destinations) {
@@ -414,7 +453,8 @@ export async function sendLostModeAlert({ setting, historyEntry }) {
         setting,
         destination,
         recordId,
-        text: historyEntry.description,
+        text,
+        replyMarkup,
         eventAt: scheduledAt,
       }));
       continue;
@@ -426,7 +466,8 @@ export async function sendLostModeAlert({ setting, historyEntry }) {
       botSettingId: destination._id,
       recordId: String(recordId),
       runDate: getCambodiaDate(scheduledAt),
-      text: historyEntry.description,
+      text,
+      replyMarkup,
       scheduledAt,
       status: 'pending',
     };
@@ -550,6 +591,7 @@ export async function runScheduledTelegramAlerts(now = new Date()) {
       recordId: delivery.recordId,
       runDate: delivery.runDate,
       text: delivery.text,
+      replyMarkup: delivery.replyMarkup,
     });
     reportDeliveryFailure(
       result,

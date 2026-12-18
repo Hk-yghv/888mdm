@@ -9,6 +9,7 @@ const alertDeliverySchema = new mongoose.Schema({
   recordId: { type: String, required: true },
   runDate: { type: String, required: true },
   text: { type: String, default: '' },
+  replyMarkup: { type: mongoose.Schema.Types.Mixed },
   scheduledAt: { type: Date, index: true },
   status: { type: String, enum: ['pending', 'sending', 'sent', 'failed'], default: 'pending', index: true },
   attempts: { type: Number, default: 0 },
