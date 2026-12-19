@@ -130,6 +130,33 @@ test('reports standalone System Fee payments without counting them as principal,
     assert.equal(row.penalty, 0);
 });
 
+test('does not count early payment days as waived before the installment due date', () => {
+    const [row] = getPaidRedeemRenewRows([{
+        _id: 'early-payment',
+        status: 'activated',
+        contractNumber: '1008',
+        data: { nameEn: 'Early Customer' },
+        paymentSchedule: {
+            finalizedAt: '2026-01-01',
+            rows: [{
+                month: 1,
+                dueDate: '2026-03-20',
+                principal: 50,
+                interest: 5,
+                payments: [{
+                    paymentId: 'early-paid',
+                    status: 'Paid',
+                    date: '2026-03-01',
+                    checkedDate: '2026-03-20',
+                    paymentAmount: 55,
+                }],
+            }],
+        },
+    }]);
+
+    assert.equal(row.waived, 0);
+});
+
 test('filters payoff rows by checked date and regular rows by paid date', () => {
     const rows = getPaidRedeemRenewRows(contracts);
     const filteredRows = filterPaidRedeemRenewRows(rows, {

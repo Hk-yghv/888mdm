@@ -241,7 +241,7 @@ export const getInstallmentReportRows = (
             const customerPaid = recordedCustomerPaid > 0
                 ? recordedCustomerPaid
                 : payoffPayment?.amount || 0;
-            const autoWaive = getAutoWaive(latestPayment, item.dailyPenaltyAmount);
+            const autoWaive = getAutoWaive(latestPayment, item.dailyPenaltyAmount, item.row.dueDate);
             const isPaid = Boolean(paymentDate) && customerPaid > 0.005;
 
             return {

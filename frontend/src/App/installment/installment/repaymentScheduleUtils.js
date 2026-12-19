@@ -76,12 +76,14 @@ export const getPaidLateDetails = (row, dailyPenaltyAmount) => {
     return { lateDays, penaltyDays, penalty };
 };
 
-export const getAutoWaive = (payment, dailyPenaltyAmount) => {
+export const getAutoWaive = (payment, dailyPenaltyAmount, dueDate) => {
     if (!['Paid', 'Paid off'].includes(payment?.status)) return null;
     const paidDay = getDateDayNumber(payment.date);
     const checkedDay = getDateDayNumber(payment.checkedDate || payment.checkedAt);
     if (paidDay === null || checkedDay === null) return null;
-    const days = Math.max(0, checkedDay - paidDay);
+    const dueDay = getDateDayNumber(dueDate);
+    const waiveFromDay = dueDay === null ? paidDay : Math.max(paidDay, dueDay);
+    const days = Math.max(0, checkedDay - waiveFromDay);
     return {
         days,
         amount: Math.round((days * dailyPenaltyAmount + Number.EPSILON) * 100) / 100,

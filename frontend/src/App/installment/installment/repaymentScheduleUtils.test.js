@@ -70,7 +70,7 @@ test('auto-waives one daily penalty when the payment is checked the next day', (
         status: 'Paid',
         date: '2026-12-01',
         checkedDate: '2026-12-02',
-    }, 1), { days: 1, amount: 1 });
+    }, 1, '2026-12-01'), { days: 1, amount: 1 });
 });
 
 test('calculates multiple waived days using the configured daily penalty', () => {
@@ -78,7 +78,20 @@ test('calculates multiple waived days using the configured daily penalty', () =>
         status: 'Paid',
         date: '2026-12-01',
         checkedDate: '2026-12-04',
-    }, 1.5), { days: 3, amount: 4.5 });
+    }, 1.5, '2026-12-01'), { days: 3, amount: 4.5 });
+});
+
+test('does not waive days before the due date for an early payment', () => {
+    assert.deepEqual(getAutoWaive({
+        status: 'Paid',
+        date: '2026-12-01',
+        checkedDate: '2026-12-20',
+    }, 1, '2026-12-20'), { days: 0, amount: 0 });
+    assert.deepEqual(getAutoWaive({
+        status: 'Paid',
+        date: '2026-12-01',
+        checkedDate: '2026-12-21',
+    }, 1, '2026-12-20'), { days: 1, amount: 1 });
 });
 
 test('does not show an automatic waiver for same-day or unchecked payments', () => {

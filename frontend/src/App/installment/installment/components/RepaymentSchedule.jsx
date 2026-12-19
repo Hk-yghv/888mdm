@@ -167,7 +167,7 @@ export default function RepaymentSchedule({
 
     const tableRows = useMemo(() => installments.map((item) => {
         const latestPayment = getLatestPayment(item.row);
-        const autoWaive = getAutoWaive(latestPayment, item.dailyPenaltyAmount);
+        const autoWaive = getAutoWaive(latestPayment, item.dailyPenaltyAmount, item.row.dueDate);
         const isConfirmedPayoff = latestPayment?.kind === 'payoff'
             && (latestPayment.status === 'Paid' || latestPayment.status === 'Paid off');
         const pending = (item.row.payments || []).some((payment) => payment.status === 'Pending Paid');

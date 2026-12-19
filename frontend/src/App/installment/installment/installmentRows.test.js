@@ -197,6 +197,54 @@ test('matches the repayment schedule auto-waive days and amount', () => {
     assert.equal(row.waiveAmount, 4);
 });
 
+test('only counts auto-waive days after the installment due date', () => {
+    const contracts = [
+        {
+            _id: 'early-payment',
+            dailyPenaltyAmount: 1,
+            paymentSchedule: {
+                rows: [{
+                    month: 1,
+                    dueDate: '2026-12-20',
+                    principal: 100,
+                    interest: 0,
+                    customerPaid: 100,
+                    payments: [{
+                        status: 'Paid',
+                        kind: 'installment',
+                        date: '2026-12-01',
+                        checkedDate: '2026-12-20',
+                    }],
+                }],
+            },
+        },
+        {
+            _id: 'late-payment',
+            dailyPenaltyAmount: 1,
+            paymentSchedule: {
+                rows: [{
+                    month: 1,
+                    dueDate: '2026-12-20',
+                    principal: 100,
+                    interest: 0,
+                    customerPaid: 100,
+                    payments: [{
+                        status: 'Paid',
+                        kind: 'installment',
+                        date: '2026-12-21',
+                        checkedDate: '2026-12-22',
+                    }],
+                }],
+            },
+        },
+    ];
+
+    const rows = getInstallmentReportRows(contracts, { today: '2026-12-22' });
+
+    assert.equal(rows[0].waiveDays, 0);
+    assert.equal(rows[1].waiveDays, 1);
+});
+
 test('keeps comments attached to their installment month', () => {
     const contracts = [{
         _id: 'contract-6',

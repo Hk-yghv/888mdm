@@ -71,7 +71,7 @@ function getPaymentAmounts(contract, row, payment, dailyPenaltyAmount, isPayoff)
         : Number.isFinite(paymentPenalty)
             ? paymentPenalty
             : Math.max(0, paymentAmount - allocatedBase - systemFee);
-    const waived = getAutoWaive(payment, dailyPenaltyAmount)?.amount || 0;
+    const waived = getAutoWaive(payment, dailyPenaltyAmount, row.dueDate)?.amount || 0;
     return {
         principal: roundMoney(principal),
         interest: roundMoney(interest),
