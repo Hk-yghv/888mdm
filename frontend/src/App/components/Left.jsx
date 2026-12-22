@@ -80,7 +80,6 @@ const SIDEBAR_ROUTE_GROUPS = [
             Route.dataManagement.eventDetail,
         ],
     },
-    { menuRoute: Route.accounting.transactions, paths: Object.values(Route.accounting) },
 ];
 
 const CONTRACT_MENU_ROUTES = [
@@ -129,8 +128,15 @@ const DATA_MANAGEMENT_MENU_ROUTES = [
     Route.dataManagement.dailyEntry,
     Route.dataManagement.reportDaily,
     Route.dataManagement.eventManagement,
+    Route.dataManagement.eventDetail,
 ];
 const ACCOUNTING_MENU_ROUTES = Object.values(Route.accounting);
+const TEAM_MENU_ROUTES = [
+    Route.team.member,
+    Route.team.dayoff,
+    Route.team.organizationalChart,
+    Route.target,
+];
 
 function getActiveMenuRoute(pathname) {
     return SIDEBAR_ROUTE_GROUPS.find(({ paths }) => paths.some((path) => matchesRoute(pathname, path)))?.menuRoute || '';
@@ -149,12 +155,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
     const showPrintMenu = [Route.print.printID, Route.print.printDocument].some(canRead);
     const showInstallmentMenu = INSTALLMENT_MENU_ROUTES.some(canRead);
     const showDeviceCustomerMenu = canRead(Route.deviceCustomer.lostMode);
-    const showTeamMenu = [
-        Route.team.member,
-        Route.team.dayoff,
-        Route.team.organizationalChart,
-        Route.target,
-    ].some(canRead);
+    const showTeamMenu = TEAM_MENU_ROUTES.some(canRead);
     const showSettingsMenu = SETTINGS_MENU_ROUTES.some(canRead);
     const showReportMenu = REPORT_MENU_ROUTES.some(canRead);
     const showDataManagementMenu = DATA_MANAGEMENT_MENU_ROUTES.some(canRead);
@@ -171,19 +172,21 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
     const [accountingOpen, setAccountingOpen] = useState(false);
 
     useEffect(() => {
-        if (CONTRACT_MENU_ROUTES.includes(activeRoute)) setContractOpen(true);
-        if (CALCULATOR_MENU_ROUTES.includes(activeRoute)) setCalculatorOpen(true);
-        if (INSTALLMENT_MENU_ROUTES.includes(activeRoute)) setInstallmentOpen(true);
-        if (activeRoute === Route.deviceCustomer.lostMode) setDeviceCustomerOpen(true);
-        if ([Route.team.member, Route.team.dayoff, Route.team.organizationalChart].includes(activeRoute)) {
-            setTeamOpen(true);
+        if (CONTRACT_MENU_ROUTES.some((route) => matchesRoute(pathname, route))) setContractOpen(true);
+        if (CALCULATOR_MENU_ROUTES.some((route) => matchesRoute(pathname, route))) setCalculatorOpen(true);
+        if (INSTALLMENT_MENU_ROUTES.some((route) => matchesRoute(pathname, route))) setInstallmentOpen(true);
+        if (matchesRoute(pathname, Route.deviceCustomer.lostMode)) setDeviceCustomerOpen(true);
+        if (TEAM_MENU_ROUTES.some((route) => matchesRoute(pathname, route))) setTeamOpen(true);
+        if (SETTINGS_MENU_ROUTES.some((route) => matchesRoute(pathname, route))) setSettingsOpen(true);
+        if ([Route.print.printID, Route.print.printDocument].some((route) => matchesRoute(pathname, route))) {
+            setPrintOpen(true);
         }
-        if (SETTINGS_MENU_ROUTES.includes(activeRoute)) setSettingsOpen(true);
-        if (activeRoute === Route.print.printID || activeRoute === Route.print.printDocument) setPrintOpen(true);
-        setReportOpen(REPORT_MENU_ROUTES.includes(activeRoute));
-        if (DATA_MANAGEMENT_MENU_ROUTES.includes(activeRoute)) setDataManagementOpen(true);
-        if (ACCOUNTING_MENU_ROUTES.includes(activeRoute)) setAccountingOpen(true);
-    }, [activeRoute]);
+        if (REPORT_MENU_ROUTES.some((route) => matchesRoute(pathname, route))) setReportOpen(true);
+        if (DATA_MANAGEMENT_MENU_ROUTES.some((route) => matchesRoute(pathname, route))) {
+            setDataManagementOpen(true);
+        }
+        if (ACCOUNTING_MENU_ROUTES.some((route) => matchesRoute(pathname, route))) setAccountingOpen(true);
+    }, [pathname]);
 
     const submenuLinkClassName = (isActive) => `group sidebar-submenu-link block rounded-xl p-0.5 transition-colors duration-200 motion-reduce:transition-none ${
         isActive ? 'is-active' : ''
@@ -570,7 +573,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                         type="button"
                         onClick={() => setAccountingOpen((open) => !open)}
                         aria-expanded={accountingOpen}
-                        className={menuButtonClassName(ACCOUNTING_MENU_ROUTES.includes(activeRoute))}
+                        className={menuButtonClassName(ACCOUNTING_MENU_ROUTES.some((route) => matchesRoute(pathname, route)))}
                     >
                         <span className="flex items-center gap-2">
                             <LuWallet />
@@ -583,7 +586,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                             <div className="ml-3 pl-1 pt-2">
                                 <Link
                                     to={Route.accounting.transactions}
-                                    className={`${submenuLinkClassName(activeRoute === Route.accounting.transactions)} ${canRead(Route.accounting.transactions) ? '' : 'hidden'}`}
+                                    className={`${submenuLinkClassName(matchesRoute(pathname, Route.accounting.transactions))} ${canRead(Route.accounting.transactions) ? '' : 'hidden'}`}
                                 >
                                     <li className="flex w-full items-center gap-2 rounded-[5px] border-l-4 border-transparent p-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                         <span>Transactions</span>
@@ -597,7 +600,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                                     <Link
                                         key={path}
                                         to={path}
-                                        className={`${submenuLinkClassName(activeRoute === path)} ${canRead(path) ? '' : 'hidden'}`}
+                                        className={`${submenuLinkClassName(matchesRoute(pathname, path))} ${canRead(path) ? '' : 'hidden'}`}
                                     >
                                         <li className="flex w-full items-center gap-2 rounded-[5px] border-l-4 border-transparent p-2 text-purple-950 transition-all duration-300 ease-in-out hover:-translate-x-1.25">
                                             <span>{label}</span>
