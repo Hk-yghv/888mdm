@@ -130,7 +130,7 @@ export const PAGE_ROUTE_ACTIONS = {
     '/settings/brand_subbrand/brands/:brandId/edit': ['edit'],
     '/settings/brand_subbrand/subbrands/create': ['create'],
     '/settings/brand_subbrand/subbrands/:subBrandId/edit': ['edit'],
-    '/settings/role/list': ['create', 'edit', 'delete'],
+    '/settings/role/list': ['create', 'edit', 'delete', 'permissions'],
     '/settings/role/create': ['create'],
     '/settings/role/:roleId/edit': ['edit'],
     '/settings/name/list': ['create', 'edit', 'delete'],

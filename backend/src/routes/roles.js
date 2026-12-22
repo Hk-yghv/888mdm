@@ -5,6 +5,7 @@ import Role from '../models/Role.js';
 import Account from '../models/Account.js';
 import { nextSequenceValue } from '../utils/sequence.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
+import { validatePermissions } from '../utils/permissions.js';
 
 const router = Router();
 
@@ -138,6 +139,22 @@ router.delete('/:id', async (req, res, next) => {
     const role = await Role.findOneAndDelete({ _id: req.params.id, brandId: req.brandId });
     if (!role) return res.status(404).json({ message: 'Role was not found' });
     return res.json({ success: true });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.put('/:id/permissions', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid Role ID' });
+    const defaultPermissions = validatePermissions(req.body?.defaultPermissions);
+    const role = await Role.findOneAndUpdate(
+      { _id: req.params.id, brandId: req.brandId },
+      { $set: { defaultPermissions } },
+      { new: true, runValidators: true },
+    ).populate('brandId', 'brandId code name');
+    if (!role) return res.status(404).json({ message: 'Role was not found' });
+    return res.json({ role });
   } catch (error) {
     return next(error);
   }

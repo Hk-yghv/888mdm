@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FaEdit, FaPlus, FaSearch, FaTrash } from 'react-icons/fa';
+import { FaEdit, FaPlus, FaSearch, FaTrash, FaUserShield } from 'react-icons/fa';
 import { MdKeyboardArrowLeft, MdKeyboardArrowRight } from 'react-icons/md';
 import Route from '../../../../routes/Routes.json';
-import { deleteRole, listRoles } from '../../../../services/roles';
+import { deleteRole, listRoles, updateRolePermissions } from '../../../../services/roles';
 import { usePageActionPermissions } from '../../../../utils/pageTabPermissions';
 import { getCurrentBrandId, isCurrentBrandRecord } from '../../../../utils/currentBrand';
+import RolePermissionsModal from '../components/RolePermissionsModal';
 
 const Role = () => {
     const canPerform = usePageActionPermissions(Route.settings.role);
@@ -18,6 +19,7 @@ const Role = () => {
     const [loading, setLoading] = useState(true);
     const [deletingId, setDeletingId] = useState('');
     const [deleteTarget, setDeleteTarget] = useState(null);
+    const [permissionTarget, setPermissionTarget] = useState(null);
     const [error, setError] = useState('');
     const [message, setMessage] = useState(location.state?.message || '');
 
@@ -77,6 +79,12 @@ const Role = () => {
         } finally {
             setDeletingId('');
         }
+    };
+
+    const handleSavePermissions = async (role, defaultPermissions) => {
+        const updatedRole = await updateRolePermissions(role._id, defaultPermissions);
+        setRoles((current) => current.map((item) => item._id === updatedRole._id ? updatedRole : item));
+        setMessage(`Default Permissions saved for ${updatedRole.name}.`);
     };
 
     return (
@@ -146,6 +154,15 @@ const Role = () => {
                                     <td className="max-w-xs truncate px-3 py-2" title={role.description}>{role.description || '—'}</td>
                                     <td className="px-3 py-2">
                                         <div className="flex justify-end gap-2">
+                                            {canPerform('permissions') && isCurrentBrandRecord(role, currentBrandId) && <button
+                                                type="button"
+                                                onClick={() => setPermissionTarget(role)}
+                                                className="flex items-center gap-1.5 rounded border border-indigo-200 bg-indigo-50 px-2 py-2 text-xs text-indigo-700 hover:bg-indigo-100"
+                                                aria-label={`Default Permissions for ${role.name}`}
+                                                title="Default Permissions"
+                                            >
+                                                <FaUserShield /> Permissions
+                                            </button>}
                                             {canPerform('edit') && isCurrentBrandRecord(role, currentBrandId) && <button
                                                 type="button"
                                                 onClick={() => navigate(Route.settings.editRole.replace(':roleId', encodeURIComponent(role._id)))}
@@ -241,6 +258,13 @@ const Role = () => {
                         </div>
                     </div>
                 </div>
+            )}
+            {permissionTarget && (
+                <RolePermissionsModal
+                    role={permissionTarget}
+                    onClose={() => setPermissionTarget(null)}
+                    onSave={handleSavePermissions}
+                />
             )}
         </main>
     );

@@ -38,6 +38,17 @@ export async function updateRole(id, values) {
     return payload.role;
 }
 
+export async function updateRolePermissions(id, defaultPermissions) {
+    const payload = await request(`/roles/${encodeURIComponent(id)}/permissions`, {
+        method: 'PUT',
+        body: JSON.stringify({ defaultPermissions }),
+    });
+    if (!payload.role || typeof payload.role !== 'object') {
+        throw new Error('The server returned an invalid Role permissions response');
+    }
+    return payload.role;
+}
+
 export async function deleteRole(id) {
     return request(`/roles/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

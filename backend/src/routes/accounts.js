@@ -13,18 +13,12 @@ import { registerAccountSession, setSessionCookie } from '../middleware/accountA
 import { nextSequenceValue } from '../utils/sequence.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
 import { canManageBrand } from '../utils/brandAccess.js';
+import { validatePermissions } from '../utils/permissions.js';
+
+export { validatePermissions };
 
 const router = Router();
 const scrypt = promisify(scryptCallback);
-const permissionActions = new Set([
-  'read', 'create', 'edit', 'delete', 'approve', 'reject', 'activate', 'block',
-  'history', 'permissions', 'print', 'export', 'calculate', 'comment', 'portal_qr',
-  'submit', 'cancel', 'enrole', 'failed', 'payment', 'terminate', 'link',
-  'payment_schedule', 'confirm_redeem', 'reject_redeem', 'confirm_unenrole',
-  'edit_contract_sys',
-  'show_history', 'repayment', 'penalty', 'view_facebook_uid',
-  'view_telegram_uid', 'view_url_file',
-]);
 
 function requestError(message, status = 400) {
   const error = new Error(message);
@@ -78,29 +72,6 @@ function readText(value, label, maxLength, required = false) {
   if (required && !text) throw requestError(`${label} is required`);
   if (text.length > maxLength) throw requestError(`${label} must be ${maxLength} characters or fewer`);
   return text;
-}
-
-export function validatePermissions(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw requestError('Permissions must be an object');
-  }
-  const entries = Object.entries(value);
-  if (entries.length > 200) throw requestError('No more than 200 page or tab permissions can be configured');
-  return Object.fromEntries(entries.map(([route, actions]) => {
-    if (!route.startsWith('/') || route.length > 200 || !actions || typeof actions !== 'object' || Array.isArray(actions)) {
-      throw requestError('Each permission must be a route or tab path and an action object');
-    }
-    const normalized = {};
-    for (const [action, allowed] of Object.entries(actions)) {
-      if (!permissionActions.has(action)) throw requestError(`Unsupported permission action: ${action}`);
-      if (typeof allowed !== 'boolean') throw requestError(`${action} permission must be true or false`);
-      normalized[action] = allowed;
-    }
-    if (Object.entries(normalized).some(([action, allowed]) => action !== 'read' && allowed) && normalized.read !== true) {
-      throw requestError('Route actions require Read permission');
-    }
-    return [route, normalized];
-  }));
 }
 
 export function normalizeDefaultPage(value) {
@@ -171,7 +142,7 @@ async function buildValues(body, { creating = false } = {}) {
 
   const [brand, role, subBrands, telegramBot] = await Promise.all([
     Brand.findById(body.brandId).select('_id').lean(),
-    Role.findById(body.roleId).select('brandId').lean(),
+    Role.findById(body.roleId).select('brandId defaultPermissions').lean(),
     subBrandIds.length ? SubBrand.find({ _id: { $in: subBrandIds } }).select('brandId').lean() : [],
     body.telegramBotId ? TelegramBot.findById(body.telegramBotId).select('brandId').lean() : null,
   ]);
@@ -196,6 +167,7 @@ async function buildValues(body, { creating = false } = {}) {
     usernameDisplay,
     brandId: body.brandId,
     roleId: body.roleId,
+    permissions: role.defaultPermissions || {},
     subBrandId: subBrandIds[0] || null,
     subBrandIds,
     telegramBotId: body.telegramBotId || null,
@@ -443,12 +415,14 @@ router.put('/:id', async (req, res, next) => {
     if (!canManageBrand(req, values.brandId)) return res.status(403).json({ message: 'Accounts can only be assigned to your Brand' });
     const accountFilter = getAccountUpdateFilter(req, req.params.id);
     const current = await Account.findOne(accountFilter)
-      .select('brandId twoFactorEnabled telegramBotId telegramChatId roleId subBrandId subBrandIds maxDeviceSessions');
+      .select('brandId twoFactorEnabled telegramBotId telegramChatId roleId subBrandId subBrandIds maxDeviceSessions defaultPage');
     if (!current) return res.status(404).json({ message: 'Account was not found' });
     if (values.maxDeviceSessions === undefined) {
       values.maxDeviceSessions = Number(current.maxDeviceSessions) || 1;
     }
-    if (String(values.brandId) !== String(current.brandId) || String(values.roleId) !== String(current.roleId)) {
+    const roleChanged = String(values.roleId) !== String(current.roleId);
+    if (!roleChanged) delete values.permissions;
+    if (String(values.brandId) !== String(current.brandId) || roleChanged) {
       await ensureRoleCapacity(values.roleId, values.brandId);
     }
     await ensureStaffNameAvailable(values.name, values.roleId, values.brandId, req.params.id);
@@ -465,6 +439,11 @@ router.put('/:id', async (req, res, next) => {
       || currentSubBrandIds.join(',') !== nextSubBrandIds.join(',');
     const deviceLimitChanged = Number(values.maxDeviceSessions) !== (Number(current.maxDeviceSessions) || 1);
     const update = { $set: values };
+    if (roleChanged) {
+      update.$set.defaultPage = values.permissions?.[current.defaultPage]?.read === true
+        ? current.defaultPage
+        : '';
+    }
     if (securityChanged) update.$inc = { authVersion: 1 };
     if (deviceLimitChanged) {
       update.$push = {

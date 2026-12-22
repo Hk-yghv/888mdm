@@ -13,6 +13,7 @@ const roleSchema = new mongoose.Schema({
     validate: { validator: Number.isSafeInteger, message: 'User limit must be a whole number' },
   },
   description: { type: String, default: '', trim: true },
+  defaultPermissions: { type: mongoose.Schema.Types.Mixed, default: {} },
 }, { timestamps: true });
 
 roleSchema.index({ brandId: 1, createdAt: -1, _id: -1 });

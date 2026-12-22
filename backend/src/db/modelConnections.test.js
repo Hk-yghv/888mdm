@@ -32,6 +32,7 @@ test('registers settings collections on the Settings connection', () => {
   ];
 
   assert.ok(settingsModels.every((model) => model.db === settingsConnection));
+  assert.equal(Role.schema.path('defaultPermissions').instance, 'Mixed');
 });
 
 test('registers workflow collections on the application connection', () => {
