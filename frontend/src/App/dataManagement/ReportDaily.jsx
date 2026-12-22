@@ -12,6 +12,7 @@ import { getDailyReportCombinedAmount, sumDailyReportEntries } from '../../utils
 import {
     buildLostUnlostDailyReportText,
     getDailyReportAutofill,
+    getLostUnlostReportPeriodAmounts,
     getReportMonthToDateRange,
 } from './dailyReportAutofill';
 import {
@@ -73,11 +74,15 @@ const REPORT_GROUPS = {
         {
             title: 'ភ្ញៀវត្រូវ Lost Device (ចាក់សោរទូរស័ព្ទ)',
             countKey: 'lostCustomerCount',
+            amountKey: 'lostAmount',
+            amountLabel: 'ទឹកប្រាក់សរុប',
             reportHeading: 'សរុបភ្ញៀវត្រូវ Lost Device',
         },
         {
             title: 'ភ្ញៀវត្រូវ Unlost Device (ដោះការចាក់សោរទូរស័ព្ទ)',
             countKey: 'unlostCustomerCount',
+            amountKey: 'unlostAmount',
+            amountLabel: 'ទឹកប្រាក់សរុប',
             reportHeading: 'សរុបភ្ញៀវត្រូវ Unlost Device',
         },
     ],
@@ -271,6 +276,7 @@ export default function ReportDaily() {
                         lostUnlostRows,
                         reportPeriod,
                     )),
+                    ...getLostUnlostReportPeriodAmounts(reportPeriodEntries, sourceContracts),
                     lostCount: monthToDateTotals.lostCustomerCount,
                     unlostCount: monthToDateTotals.unlostCustomerCount,
                 },
@@ -285,6 +291,7 @@ export default function ReportDaily() {
         reportPeriodEntries,
         reportPeriodError,
         reportPeriodLoading,
+        sourceContracts,
     ]);
 
     useEffect(() => {

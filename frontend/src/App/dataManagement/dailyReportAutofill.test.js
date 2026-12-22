@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
     buildLostUnlostDailyReportText,
     getDailyReportAutofill,
+    getLostUnlostReportPeriodAmounts,
     getReportMonthToDateRange,
 } from './dailyReportAutofill.js';
 
@@ -18,15 +19,34 @@ test('prefills Lost and Unlost counts from events on the selected date only', ()
         _id: 'contract-1',
         data: { nameEn: 'Customer One' },
         lostModeHistory: [
-            { date: '2026-12-16' },
+            { date: '2026-12-16', principalAmount: 125 },
             { date: '2026-12-15' },
         ],
-        unlostModeHistory: [{ date: '2026-12-16' }],
+        unlostModeHistory: [{ date: '2026-12-16', principalAmount: 75 }],
     };
 
     assert.deepEqual(getDailyReportAutofill('lostUnlost', '2026-12-16', [contract]), {
         lostCustomerCount: 1,
+        lostAmount: 125,
         unlostCustomerCount: 1,
+        unlostAmount: 75,
+    });
+});
+
+test('uses saved Lost and Unlost amounts while auto-filling legacy report amounts', () => {
+    const contracts = [{
+        _id: 'contract-1',
+        data: { nameEn: 'Customer One' },
+        lostModeHistory: [{ date: '2026-12-16', principalAmount: 125 }],
+        unlostModeHistory: [{ date: '2026-12-17', principalAmount: 75 }],
+    }];
+
+    assert.deepEqual(getLostUnlostReportPeriodAmounts([
+        { date: '2026-12-16', lostAmount: 140, unlostAmount: 0 },
+        { date: '2026-12-17' },
+    ], contracts), {
+        lostAmount: 140,
+        unlostAmount: 75,
     });
 });
 

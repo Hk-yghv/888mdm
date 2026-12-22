@@ -13,7 +13,9 @@ export const DAILY_REPORT_FIELDS = {
   ],
   lostUnlost: [
     'lostCustomerCount',
+    'lostAmount',
     'unlostCustomerCount',
+    'unlostAmount',
   ],
 };
 

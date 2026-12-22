@@ -45,12 +45,16 @@ test('normalizes manual stock and redeem report values', () => {
     type: 'lostUnlost',
     date: '2026-12-10',
     lostCustomerCount: 2,
+    lostAmount: '120.456',
     unlostCustomerCount: 1,
+    unlostAmount: 50,
   }), {
     type: 'lostUnlost',
     date: '2026-12-10',
     lostCustomerCount: 2,
+    lostAmount: 120.46,
     unlostCustomerCount: 1,
+    unlostAmount: 50,
   });
 });
 
@@ -62,5 +66,9 @@ test('rejects invalid report types, counts, and amounts', () => {
   assert.throws(() => parseDailyReportPayload({
     type: 'redeem', date: '2026-12-10', payoffCustomerCount: 0, payoffPrincipalAmount: -1,
     principalPaymentCustomerCount: 0, principalPaymentAmount: 0,
+  }), { status: 400 });
+  assert.throws(() => parseDailyReportPayload({
+    type: 'lostUnlost', date: '2026-12-10', lostCustomerCount: 0, lostAmount: -1,
+    unlostCustomerCount: 0, unlostAmount: 0,
   }), { status: 400 });
 });

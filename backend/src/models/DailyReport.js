@@ -14,7 +14,9 @@ const dailyReportSchema = new mongoose.Schema({
   principalPaymentCustomerCount: { type: Number, min: 0, default: 0 },
   principalPaymentAmount: { type: Number, min: 0, default: 0 },
   lostCustomerCount: { type: Number, min: 0, default: 0 },
+  lostAmount: { type: Number, min: 0, default: 0 },
   unlostCustomerCount: { type: Number, min: 0, default: 0 },
+  unlostAmount: { type: Number, min: 0, default: 0 },
 }, {
   timestamps: true,
   minimize: false,

@@ -93,11 +93,24 @@ export function getDailyReportAutofill(type, date, contracts) {
         const totals = summarizeLostUnlostRows(rows);
         return {
             lostCustomerCount: totals.lostCount,
+            lostAmount: totals.lostAmount,
             unlostCustomerCount: totals.unlostCount,
+            unlostAmount: totals.unlostAmount,
         };
     }
 
     return {};
+}
+
+export function getLostUnlostReportPeriodAmounts(entries, contracts) {
+    return (Array.isArray(entries) ? entries : []).reduce((periodTotals, entry) => {
+        const autoFilled = getDailyReportAutofill('lostUnlost', entry.date, contracts);
+        const lostAmount = entry.lostAmount ?? autoFilled.lostAmount;
+        const unlostAmount = entry.unlostAmount ?? autoFilled.unlostAmount;
+        periodTotals.lostAmount += Number.isFinite(Number(lostAmount)) ? Number(lostAmount) : 0;
+        periodTotals.unlostAmount += Number.isFinite(Number(unlostAmount)) ? Number(unlostAmount) : 0;
+        return periodTotals;
+    }, { lostAmount: 0, unlostAmount: 0 });
 }
 
 const KHMER_MONTHS = [
