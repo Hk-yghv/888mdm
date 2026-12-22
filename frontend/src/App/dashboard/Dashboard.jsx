@@ -25,6 +25,7 @@ import {
     buildDeviceModelGroups,
     buildDeviceModelPawnPriceGroups,
     getCambodiaDate,
+    getCollectionRatio,
 } from '../../utils/dashboardMetrics';
 import { usePageActionPermissions } from '../../utils/pageTabPermissions';
 import TargetProgressCard from './TargetProgressCard';
@@ -1349,9 +1350,10 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
             start: new Date(`${range.start}T00:00:00`),
             end: new Date(`${range.end}T00:00:00`),
         };
-    const collectionRatio = metrics.summary.principalDisbursed > 0
-        ? Math.min(100, Math.round((metrics.summary.collected / metrics.summary.principalDisbursed) * 100))
-        : 0;
+    const collectionRatio = getCollectionRatio(
+        metrics.summary.principalCollected,
+        metrics.summary.principalDisbursed,
+    );
     const animationKey = `${range.isAll ? 'all' : `${range.start}-${range.end}`}-${refreshVersion}`;
     const openMetricDetail = (card) => {
         const searchParams = range.isAll
@@ -1506,6 +1508,10 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
                             </div>
                             <div className="snapshot-progress-track">
                                 <div className="snapshot-progress-fill" style={{ width: `${collectionRatio}%` }} />
+                            </div>
+                            <div className="snapshot-progress-amount">
+                                <span>Principal collected</span>
+                                <strong>{money(metrics.summary.principalCollected)} / {money(metrics.summary.principalDisbursed)}</strong>
                             </div>
                         </div>
 

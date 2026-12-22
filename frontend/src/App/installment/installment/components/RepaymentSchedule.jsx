@@ -11,7 +11,14 @@ import CustomTimePicker from '../../../contract/approve/components/CustomTimePic
 import CustomSelect from '../../../contract/applicent/components/create_contract/CustomSelect';
 import NameSelect from '../../../settings/Name/components/NameSelect';
 import ReceiptLink from '../../Recipt/components/ReceiptLink';
-import { getAutoWaive, getDateDayNumber, getOtherChargesTotal } from '../repaymentScheduleUtils';
+import {
+    getAutoWaive,
+    getDateDayNumber,
+    getNonComplianceTotal,
+    getOtherChargesTotal,
+    getSystemFeeTotal,
+    isNonComplianceCharge,
+} from '../repaymentScheduleUtils';
 
 const DEFAULT_ACCOUNTS = {
     'ABA Bank': '001 234 567 (MDM HQ)',
@@ -80,7 +87,6 @@ export default function RepaymentSchedule({
     onClose,
     onSubmitPayment,
     onSubmitPayoff,
-    onSubmitPenalty,
     onSubmitMore,
     onWaivePenalty,
     onRequestRedeem,
@@ -103,10 +109,7 @@ export default function RepaymentSchedule({
     const showAccountFields = selectedPaymentMethod2Setting ? selectedPaymentMethod2Setting.showAccounts !== false : true;
     const [remark, setRemark] = useState('');
     const [comment, setComment] = useState('');
-    const [isPenaltyCommentOptionsOpen, setIsPenaltyCommentOptionsOpen] = useState(false);
     const [submittedBy, setSubmittedBy] = useState('');
-    const [penaltyAmount, setPenaltyAmount] = useState('');
-    const [penaltyReference, setPenaltyReference] = useState('');
     const [moreAmount, setMoreAmount] = useState('');
     const [moreReason, setMoreReason] = useState('');
     const [redeemedBy, setRedeemedBy] = useState('');
@@ -120,11 +123,11 @@ export default function RepaymentSchedule({
     const [error, setError] = useState('');
     const [openActionMonth, setOpenActionMonth] = useState(null);
     const [openMoreMonth, setOpenMoreMonth] = useState(null);
+    const [openNonComplianceMonth, setOpenNonComplianceMonth] = useState(null);
+    const [isNonComplianceCommentOptionsOpen, setIsNonComplianceCommentOptionsOpen] = useState(false);
     const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
     const dropdownRef = useRef(null);
     const [isRedeemConfirmOpen, setIsRedeemConfirmOpen] = useState(false);
-    const [isPenaltySubmitModalOpen, setIsPenaltySubmitModalOpen] = useState(false);
-    const [penaltySubmitClosing, setPenaltySubmitClosing] = useState(false);
 
     const schedule = contract.paymentSchedule;
     const data = contract.data || {};
@@ -209,7 +212,8 @@ export default function RepaymentSchedule({
             isPaidOffRemainder,
             lateDays: isConfirmedPayoff ? lateDaysAtPayoff : item.lateDays,
             penalty: isConfirmedPayoff ? payoffPenalty : item.penalty,
-            otherDue: getOtherChargesTotal(item.row),
+            otherDue: getSystemFeeTotal(item.row),
+            nonComplianceDue: getNonComplianceTotal(item.row),
             totalDue: isConfirmedPayoff
                 ? Math.round((item.principal + item.interest + payoffPenalty + getOtherChargesTotal(item.row) + Number.EPSILON) * 100) / 100
                 : item.totalDue,
@@ -242,7 +246,7 @@ export default function RepaymentSchedule({
     }, []);
 
     useEffect(() => {
-        if (!['payment', 'payoff', 'penalty'].includes(activeForm?.type)) return undefined;
+        if (!['payment', 'payoff'].includes(activeForm?.type)) return undefined;
         let isCurrent = true;
         setReceiptLoading(true);
         setError('');
@@ -360,8 +364,9 @@ export default function RepaymentSchedule({
 
     const submitMoreCharge = async () => {
         const amount = Number(moreAmount);
-        if (!selectedInstallment || !Number.isFinite(amount) || amount <= 0 || !moreReason.trim()) {
-            setError('សូមបញ្ចូលចំនួនទឹកប្រាក់ និងមូលហេតុ');
+        const isNonCompliance = activeForm?.type === 'penalty';
+        if (!selectedInstallment || !Number.isFinite(amount) || amount <= 0 || (!isNonCompliance && !moreReason.trim())) {
+            setError(isNonCompliance ? 'សូមបញ្ចូលចំនួនទឹកប្រាក់ Non-Compliance' : 'សូមបញ្ចូលចំនួនទឹកប្រាក់ និងមូលហេតុ');
             return;
         }
         setSaving(true);
@@ -369,7 +374,9 @@ export default function RepaymentSchedule({
         try {
             await onSubmitMore(selectedInstallment.installment, {
                 amount,
-                reason: moreReason.trim(),
+                reason: isNonCompliance ? 'Non-Compliance' : moreReason.trim(),
+                category: isNonCompliance ? 'nonCompliance' : 'systemFee',
+                ...(isNonCompliance ? { comment: comment.trim() } : {}),
             });
         } catch (requestError) {
             setError(requestError.message || 'Could not add the extra charge');
@@ -448,64 +455,6 @@ export default function RepaymentSchedule({
         }
     };
 
-    const handleOpenPenaltySubmitModal = () => {
-        const amount = Number(penaltyAmount);
-        if (!selectedInstallment || !Number.isFinite(amount) || amount <= 0
-            || !orReceipt.trim() || !paymentMethod
-            || (showAccountFields && (!fromAccount.trim() || !toAccount.trim()))
-            || !toIsoDate(paymentDate) || !paymentTime) {
-            setError('សូមបំពេញ OR.Receipt, Payment Method, Amount, Pay date, Pay time និងព័ត៌មានគណនី');
-            return;
-        }
-        setError('');
-        setIsPenaltySubmitModalOpen(true);
-    };
-
-    const handleClosePenaltySubmitModal = () => {
-        if (saving) return;
-        setPenaltySubmitClosing(true);
-        window.setTimeout(() => {
-            setIsPenaltySubmitModalOpen(false);
-            setPenaltySubmitClosing(false);
-        }, 180);
-    };
-
-    const submitPenalty = async () => {
-        const amount = Number(penaltyAmount);
-        if (!selectedInstallment || !Number.isFinite(amount) || amount <= 0
-            || !orReceipt.trim() || !paymentMethod
-            || (showAccountFields && (!fromAccount.trim() || !toAccount.trim()))
-            || !toIsoDate(paymentDate) || !paymentTime) {
-            setError('សូមបំពេញ OR.Receipt, Payment Method, Amount, Pay date, Pay time និងព័ត៌មានគណនី');
-            return;
-        }
-        if (!submittedBy.trim()) {
-            setError('សូមជ្រើសរើសឈ្មោះអ្នកដាក់ស្នើ (Submit by)');
-            return;
-        }
-        setSaving(true);
-        setError('');
-        try {
-            await onSubmitPenalty(selectedInstallment.installment, {
-                orReceipt: orReceipt.trim(),
-                paymentMethod,
-                amount,
-                payDate: toIsoDate(paymentDate),
-                payTime: paymentTime,
-                time: paymentTime,
-                submittedBy: submittedBy.trim(),
-                comment: comment.trim(),
-                fromAccount: showAccountFields ? fromAccount.trim() : '',
-                toAccount: showAccountFields ? toAccount.trim() : '',
-            });
-            setIsPenaltySubmitModalOpen(false);
-        } catch (requestError) {
-            setError(requestError.message || 'Could not submit penalty for check');
-        } finally {
-            setSaving(false);
-        }
-    };
-
     return createPortal(
         <div
             className={`fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 ${isClosing ? 'animate-backdrop-out' : 'animate-backdrop'}`}
@@ -554,6 +503,7 @@ export default function RepaymentSchedule({
                                     <th className="px-2 py-2 text-right">Late Penalty</th>
                                     <th className="px-2 py-2 text-right">Waive</th>
                                     <th className="px-2 py-2 text-right">System Fee</th>
+                                    <th className="px-2 py-2 text-right">Non-Compliance</th>
                                     <th className="px-2 py-2 text-right">Total Due</th>
                                     <th className="px-2 py-2 text-right">Customer Paid</th>
                                     <th className="px-2 py-2">Payment Date</th>
@@ -601,9 +551,30 @@ export default function RepaymentSchedule({
                                                 ) : '—'}
                                                 {openMoreMonth === item.installment && (
                                                     <div className="absolute right-0 top-full z-30 mt-1 max-w-xs min-w-48 whitespace-normal rounded border border-gray-200 bg-white p-2 text-left shadow-lg">
-                                                        {item.row.otherCharges.map((charge, index) => (
+                                                        {(item.row.otherCharges || []).filter((charge) => !isNonComplianceCharge(charge)).map((charge, index) => (
                                                             <p key={`${charge.recordedAt || charge.reason}-${index}`} className="border-b border-gray-100 py-1 last:border-0">
-                                                                <strong>{formatMoney(charge.amount)}</strong> · {charge.reason}
+                                                                <strong>{formatMoney(charge.amount)}</strong> · {charge.reason}{charge.comment ? ` · ${charge.comment}` : ''}
+                                                            </p>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </td>
+                                            <td className="relative px-2 py-2 text-right">
+                                                {item.nonComplianceDue > 0 ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setOpenNonComplianceMonth((month) => month === item.installment ? null : item.installment)}
+                                                        aria-expanded={openNonComplianceMonth === item.installment}
+                                                        className="text-amber-700 underline decoration-dotted underline-offset-2"
+                                                    >
+                                                        {formatMoney(item.nonComplianceDue)}
+                                                    </button>
+                                                ) : '—'}
+                                                {openNonComplianceMonth === item.installment && (
+                                                    <div className="absolute right-0 top-full z-30 mt-1 max-w-xs min-w-48 whitespace-normal rounded border border-gray-200 bg-white p-2 text-left shadow-lg">
+                                                        {(item.row.otherCharges || []).filter(isNonComplianceCharge).map((charge, index) => (
+                                                            <p key={`${charge.recordedAt || charge.reason}-${index}`} className="border-b border-gray-100 py-1 last:border-0">
+                                                                <strong>{formatMoney(charge.amount)}</strong> · {charge.reason}{charge.comment ? ` · ${charge.comment}` : ''}
                                                             </p>
                                                         ))}
                                                     </div>
@@ -675,7 +646,7 @@ export default function RepaymentSchedule({
                                         : activeForm.type === 'payoff'
                                             ? 'Pay off contract balance'
                                             : activeForm.type === 'penalty'
-                                                ? `Penalty for Non-Compliance · Month ${selectedInstallment.installment}`
+                                                ? `Non-Compliance · Month ${selectedInstallment.installment}`
                                                 : activeForm.type === 'more'
                                                     ? `System Fee for Month ${selectedInstallment.installment}`
                                                     : `Wave Penalty for Month ${selectedInstallment.installment}`}
@@ -719,95 +690,54 @@ export default function RepaymentSchedule({
                                 </div>
                             ) : activeForm.type === 'penalty' ? (
                                 <div className="space-y-5">
-                                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                                    <div className="grid items-end gap-3 sm:grid-cols-3">
                                         <label className="text-xs font-medium text-gray-700">
-                                            OR.Receipt
-                                            <input value={orReceipt} readOnly aria-readonly="true" className="mt-1 w-full rounded border border-gray-300 bg-gray-100 px-3 py-2 text-sm" placeholder="Generating OR.Receipt…" />
+                                            Non-Compliance Amount
+                                            <input type="number" min="0.01" step="0.01" value={moreAmount} onChange={(event) => setMoreAmount(event.target.value)} disabled={saving} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm" />
                                         </label>
-                                        <label className="text-xs font-medium text-gray-700">
-                                            Payment Method
-                                            <CustomSelect
-                                                value={paymentMethod}
-                                                onChange={applyPaymentMethodSelection}
-                                                className="mt-1 w-full"
-                                                options={paymentMethods2.map((setting) => ({ value: setting.name, label: setting.name }))}
-                                                placeholder={paymentMethods2Loading ? 'កំពុងផ្ទុក...' : 'Select payment method'}
-                                                disabled={paymentMethods2Loading || saving}
+                                        <div
+                                            className="relative text-xs font-medium text-gray-700 sm:col-span-2"
+                                            onBlur={(event) => {
+                                                if (!event.currentTarget.contains(event.relatedTarget)) {
+                                                    setIsNonComplianceCommentOptionsOpen(false);
+                                                }
+                                            }}
+                                        >
+                                            <label htmlFor="non-compliance-comment">Comment</label>
+                                            <textarea
+                                                id="non-compliance-comment"
+                                                value={comment}
+                                                onChange={(event) => setComment(event.target.value)}
+                                                onFocus={() => setIsNonComplianceCommentOptionsOpen(true)}
+                                                onClick={() => setIsNonComplianceCommentOptionsOpen(true)}
+                                                disabled={saving}
+                                                rows={2}
+                                                maxLength={1000}
+                                                className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm"
+                                                placeholder="Enter any comment"
                                             />
-                                        </label>
-                                        <label className="text-xs font-medium text-gray-700">
-                                            Amount
-                                            <input type="number" min="0.01" step="0.01" value={penaltyAmount} onChange={(event) => setPenaltyAmount(event.target.value)} disabled={saving} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm" />
-                                        </label>
-                                        <label className="text-xs font-medium text-gray-700">
-                                            Pay Date
-                                            <div className="mt-1">
-                                                <CustomDatePicker value={paymentDate} onChange={setPaymentDate} placeholder="DD-MM-YYYY" />
-                                            </div>
-                                        </label>
-                                        <label className="text-xs font-medium text-gray-700">
-                                            Pay Time
-                                            <div className="mt-1">
-                                                <CustomTimePicker value={paymentTime} onChange={setPaymentTime} />
-                                            </div>
-                                        </label>
-                                        {showAccountFields && (
-                                            <>
-                                                <label className="text-xs font-medium text-gray-700">
-                                                    From Account
-                                                    <input value={fromAccount} onChange={(event) => setFromAccount(event.target.value)} disabled={saving} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm" />
-                                                </label>
-                                                <label className="text-xs font-medium text-gray-700">
-                                                    To Account
-                                                    <input value={toAccount} onChange={(event) => setToAccount(event.target.value)} disabled={saving} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm" />
-                                                </label>
-                                            </>
-                                        )}
-                                        <label className="text-xs font-medium text-gray-700 sm:col-span-2">
-                                            Comment
-                                            <div
-                                                className="relative mt-1"
-                                                onBlur={(event) => {
-                                                    if (!event.currentTarget.contains(event.relatedTarget)) {
-                                                        setIsPenaltyCommentOptionsOpen(false);
-                                                    }
-                                                }}
-                                            >
-                                                <textarea
-                                                    name="penalty-comment"
-                                                    autoComplete="off"
-                                                    value={comment}
-                                                    onChange={(event) => setComment(event.target.value)}
-                                                    onFocus={() => setIsPenaltyCommentOptionsOpen(true)}
-                                                    onClick={() => setIsPenaltyCommentOptionsOpen(true)}
-                                                    disabled={saving}
-                                                    rows={2}
-                                                    className="w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm"
-                                                    placeholder="Enter any comment"
-                                                />
-                                                {isPenaltyCommentOptionsOpen && !saving && (
-                                                    <div role="listbox" aria-label="Comment suggestions" className="absolute left-0 right-0 top-full z-20 mt-1 rounded border border-gray-200 bg-white py-1 shadow-lg">
-                                                        <button
-                                                            type="button"
-                                                            role="option"
-                                                            aria-selected={comment.trim().toUpperCase() === 'ERASE PHONE'}
-                                                            onMouseDown={(event) => event.preventDefault()}
-                                                            onClick={() => {
-                                                                setComment('ERASE PHONE');
-                                                                setIsPenaltyCommentOptionsOpen(false);
-                                                            }}
-                                                            className="w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
-                                                        >
-                                                            ERASE PHONE
-                                                        </button>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </label>
+                                            {isNonComplianceCommentOptionsOpen && (
+                                                <div role="listbox" aria-label="Comment suggestions" className="absolute left-0 right-0 top-full z-30 mt-1 rounded border border-gray-200 bg-white py-1 shadow-lg">
+                                                    <button
+                                                        type="button"
+                                                        role="option"
+                                                        aria-selected={comment.trim().toUpperCase() === 'ERASE PHONE'}
+                                                        onMouseDown={(event) => event.preventDefault()}
+                                                        onClick={() => {
+                                                            setComment('ERASE PHONE');
+                                                            setIsNonComplianceCommentOptionsOpen(false);
+                                                        }}
+                                                        className="w-full px-3 py-2 text-left text-sm hover:bg-gray-100"
+                                                    >
+                                                        ERASE PHONE
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
                                     </div>
                                     <div className="flex justify-end">
-                                        <button type="button" disabled={saving || receiptLoading || !orReceipt} onClick={handleOpenPenaltySubmitModal} className="rounded bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-50">
-                                            Submit for Check
+                                        <button type="button" disabled={saving} onClick={submitMoreCharge} className="rounded bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-50">
+                                            {saving ? 'Saving…' : 'Add Non-Compliance'}
                                         </button>
                                     </div>
                                     <section aria-label="Penalty history">
@@ -996,7 +926,7 @@ export default function RepaymentSchedule({
                                 </div>
                             )}
                             {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
-                            {['payment', 'payoff', 'penalty'].includes(activeForm.type) && receiptLoading && <p className="mt-3 text-xs text-gray-500">Generating OR.Receipt…</p>}
+                            {['payment', 'payoff'].includes(activeForm.type) && receiptLoading && <p className="mt-3 text-xs text-gray-500">Generating OR.Receipt…</p>}
                         </section>
                     )}
                     {error && !activeForm && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
@@ -1077,57 +1007,6 @@ export default function RepaymentSchedule({
                                 className="rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
                             >
                                 {saving ? 'Requesting…' : `Confirm ${redemptionType}`}
-                            </button>
-                        </div>
-                    </section>
-                </div>
-            )}
-            {isPenaltySubmitModalOpen && (
-                <div
-                    className={`fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4 ${penaltySubmitClosing ? 'animate-backdrop-out' : 'animate-backdrop'}`}
-                    role="presentation"
-                    onClick={() => !saving && handleClosePenaltySubmitModal()}
-                >
-                    <section
-                        role="dialog"
-                        aria-modal="true"
-                        aria-labelledby="confirm-penalty-submit-title"
-                        className={`w-full max-w-md rounded-lg bg-white p-5 shadow-xl ${penaltySubmitClosing ? 'animate-modal-out' : 'animate-modal'}`}
-                        onClick={(event) => event.stopPropagation()}
-                    >
-                        <h3 id="confirm-penalty-submit-title" className="text-lg font-bold text-gray-800">
-                            Submit for Check
-                        </h3>
-                        <p className="mt-2 text-sm text-gray-600">
-                            Penalty for Non-Compliance · Month {selectedInstallment?.installment} · Amount: <strong>{formatMoney(penaltyAmount)}</strong> · Pay Date: <strong>{paymentDate} {paymentTime}</strong>
-                        </p>
-                        <label className="mt-4 block text-sm font-medium text-gray-700">
-                            Submit By <span className="text-red-500">*</span>
-                            <NameSelect
-                                value={submittedBy}
-                                onChange={setSubmittedBy}
-                                disabled={saving}
-                                placeholder="Select submitter name"
-                                className="mt-1"
-                            />
-                        </label>
-                        {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
-                        <div className="mt-5 flex justify-end gap-2">
-                            <button
-                                type="button"
-                                onClick={handleClosePenaltySubmitModal}
-                                disabled={saving}
-                                className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                onClick={submitPenalty}
-                                disabled={saving || !submittedBy.trim()}
-                                className="rounded-md bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
-                            >
-                                {saving ? 'Submitting…' : 'Confirm Submit'}
                             </button>
                         </div>
                     </section>

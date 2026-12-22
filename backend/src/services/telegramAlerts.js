@@ -414,11 +414,12 @@ async function sendImmediateAlert({
   return result.error ? [`Telegram ${destination.telegramId}: ${result.error}`] : [];
 }
 
-export function buildLostModeAlertMessage(description, phoneNumber) {
+export function buildLostModeAlertMessage(description, phoneNumber, customerId = '') {
   const descriptionText = String(description ?? '');
   const phoneText = String(phoneNumber ?? '');
+  const customerIdText = String(customerId ?? '');
   return {
-    text: `Description: ${descriptionText}\n\nPhone Number: ${phoneText}`,
+    text: `Description: ${descriptionText}${customerIdText ? `\n\nCustomer ID: ${customerIdText}` : ''}\n\nPhone Number: ${phoneText}`,
     replyMarkup: {
       inline_keyboard: [[
         { text: 'Copy Description', copy_text: { text: descriptionText } },
@@ -439,6 +440,7 @@ export async function sendLostModeAlert({ setting, historyEntry }) {
   const { text, replyMarkup } = buildLostModeAlertMessage(
     historyEntry.description,
     historyEntry.phoneNumber || setting.phoneNumber,
+    historyEntry.customerId,
   );
   const keyPrefix = `LMS:${setting._id}:${recordId}`;
   const warnings = [];

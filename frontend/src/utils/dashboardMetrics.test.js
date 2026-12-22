@@ -5,6 +5,7 @@ import {
     buildDashboardMetrics,
     buildDeviceModelGroups,
     buildDeviceModelPawnPriceGroups,
+    getCollectionRatio,
 } from './dashboardMetrics.js';
 
 const contracts = [
@@ -108,6 +109,12 @@ function contractBarPoint(date, values = {}) {
         nonComplianceAmount: values.nonComplianceAmount || 0,
     };
 }
+
+test('calculates the collection ratio from principal only', () => {
+    assert.equal(getCollectionRatio(100, 200), 50);
+    assert.equal(getCollectionRatio(0, 0), 0);
+    assert.equal(getCollectionRatio(250, 200), 100);
+});
 
 test('builds all-time financial, customer, status, device, and loss metrics', () => {
     const metrics = buildDashboardMetrics(contracts, { isAll: true }, '2026-06-01');
@@ -280,6 +287,281 @@ test('filters disbursement and payment totals to an inclusive custom date range'
     assert.equal(metrics.summary.interestOutstanding, 10);
     assert.equal(metrics.summary.penaltyOutstanding, 31);
     assert.equal(metrics.statusGroups.find(({ id }) => id === 'activated').count, 1);
+});
+
+test('filters schedule collections by actual payment date instead of due or check date', () => {
+    const contract = {
+        _id: 'payment-date-contract',
+        status: 'activated',
+        disbursement: { amount: 100, date: '2026-01-15' },
+        paymentSchedule: {
+            finalizedAt: '2026-01-15',
+            totalPrincipal: 100,
+            rows: [{
+                month: 1,
+                dueDate: '2026-02-15',
+                principal: 100,
+                interest: 10,
+                customerPaid: 110,
+                payments: [{
+                    status: 'Paid',
+                    date: '2026-03-31',
+                    checkedDate: '2026-04-02',
+                    paymentAmount: 110,
+                }],
+            }],
+        },
+    };
+    const allTime = buildDashboardMetrics([contract], { isAll: true }, '2026-04-30', 'month');
+    const dueMonth = buildDashboardMetrics([contract], {
+        isAll: false, start: '2026-02-01', end: '2026-02-28',
+    }, '2026-04-30', 'month');
+    const paymentMonth = buildDashboardMetrics([contract], {
+        isAll: false, start: '2026-03-01', end: '2026-03-31',
+    }, '2026-04-30', 'month');
+    const checkMonth = buildDashboardMetrics([contract], {
+        isAll: false, start: '2026-04-01', end: '2026-04-30',
+    }, '2026-04-30', 'month');
+
+    assert.equal(allTime.summary.collected, 110);
+    assert.equal(dueMonth.summary.collected, 0);
+    assert.equal(paymentMonth.summary.collected, 110);
+    assert.equal(paymentMonth.chart[0].collected, 110);
+    assert.equal(paymentMonth.details.principalCollected[0].date, '2026-03-31');
+    assert.equal(checkMonth.summary.collected, 0);
+});
+
+test('includes schedule Non-Compliance charges in the dashboard penalty total', () => {
+    const metrics = buildDashboardMetrics([{
+        _id: 'schedule-non-compliance',
+        status: 'activated',
+        disbursement: { amount: 100, date: '2027-02-01' },
+        paymentSchedule: {
+            finalizedAt: '2027-02-01',
+            totalPrincipal: 100,
+            rows: [{
+                month: 1,
+                dueDate: '2027-02-17',
+                principal: 100,
+                interest: 23,
+                customerPaid: 145,
+                otherPaid: 18,
+                otherCharges: [
+                    { amount: 10, reason: 'Extra fee', category: 'systemFee' },
+                    { amount: 8, reason: 'Non-Compliance', category: 'nonCompliance' },
+                ],
+                payments: [{
+                    status: 'Paid',
+                    date: '2027-02-18',
+                    paymentAmount: 145,
+                    penaltyAmount: 4,
+                    otherAmount: 18,
+                    systemFeeAmount: 18,
+                }],
+            }],
+        },
+    }], { isAll: true }, '2027-02-28');
+
+    assert.equal(metrics.summary.latePenaltyCollected, 4);
+    assert.equal(metrics.summary.nonCompliancePenaltyCollected, 8);
+    assert.equal(metrics.summary.collectedPenalty, 12);
+    assert.equal(metrics.dailyFinancialTotals['2027-02-18'].nonComplianceAmount, 8);
+});
+
+test('includes Non-Compliance schedule allocations in PaidOff dashboard totals', () => {
+    const metrics = buildDashboardMetrics([{
+        _id: 'payoff-schedule-non-compliance',
+        status: 'activated',
+        disbursement: { amount: 100, date: '2027-02-01' },
+        paymentSchedule: {
+            finalizedAt: '2027-02-01',
+            totalPrincipal: 100,
+            rows: [{
+                month: 1,
+                dueDate: '2027-02-17',
+                principal: 100,
+                interest: 23,
+                customerPaid: 145,
+                otherPaid: 18,
+                otherCharges: [
+                    { amount: 10, reason: 'Extra fee', category: 'systemFee' },
+                    { amount: 8, reason: 'Non-Compliance', category: 'nonCompliance' },
+                ],
+                payments: [{
+                    kind: 'payoff',
+                    status: 'Paid',
+                    date: '2027-02-18',
+                    paymentAmount: 145,
+                    otherAmount: 18,
+                    allocations: [{ month: 1, amount: 145, otherAmount: 18 }],
+                }],
+            }],
+        },
+    }], { isAll: true }, '2027-02-28');
+
+    assert.equal(metrics.summary.collected, 145);
+    assert.equal(metrics.summary.latePenaltyCollected, 4);
+    assert.equal(metrics.summary.nonCompliancePenaltyCollected, 8);
+    assert.equal(metrics.dailyFinancialTotals['2027-02-18'].nonComplianceAmount, 8);
+});
+
+test('does not count a System Fee payment as Non-Compliance when charges are paid separately', () => {
+    const metrics = buildDashboardMetrics([{
+        _id: 'separate-schedule-charges',
+        status: 'activated',
+        disbursement: { amount: 100, date: '2027-02-01' },
+        paymentSchedule: {
+            finalizedAt: '2027-02-01',
+            totalPrincipal: 100,
+            rows: [{
+                month: 1,
+                dueDate: '2027-02-17',
+                principal: 100,
+                interest: 23,
+                customerPaid: 141,
+                otherPaid: 18,
+                otherCharges: [
+                    { amount: 10, reason: 'Extra fee', category: 'systemFee' },
+                    { amount: 8, reason: 'Non-Compliance', category: 'nonCompliance' },
+                ],
+                payments: [
+                    { status: 'Paid', date: '2027-02-18', paymentAmount: 133, otherAmount: 10 },
+                    { status: 'Paid', date: '2027-02-19', paymentAmount: 8, otherAmount: 8 },
+                ],
+            }],
+        },
+    }], { isAll: true }, '2027-02-28');
+
+    assert.equal(metrics.summary.nonCompliancePenaltyCollected, 8);
+    assert.equal(metrics.dailyFinancialTotals['2027-02-18'].nonComplianceAmount, 0);
+    assert.equal(metrics.dailyFinancialTotals['2027-02-19'].nonComplianceAmount, 8);
+});
+
+test('keeps undated legacy schedule payments in all-time totals but out of date-filtered totals', () => {
+    const contract = {
+        _id: 'legacy-undated-payment',
+        status: 'activated',
+        disbursement: { amount: 100, date: '2026-01-15' },
+        paymentSchedule: {
+            finalizedAt: '2026-01-15',
+            totalPrincipal: 100,
+            rows: [{
+                month: 1,
+                dueDate: '2026-02-15',
+                principal: 100,
+                interest: 10,
+                customerPaid: 50,
+                payments: [],
+            }],
+        },
+    };
+    const allTime = buildDashboardMetrics([contract], { isAll: true }, '2026-04-30');
+    const filtered = buildDashboardMetrics([contract], {
+        isAll: false, start: '2026-02-01', end: '2026-02-28',
+    }, '2026-04-30');
+
+    assert.equal(allTime.summary.collected, 50);
+    assert.equal(filtered.summary.collected, 0);
+});
+
+test('attributes an early payment to the schedule due month while preserving its actual paid date', () => {
+    const contract = {
+        _id: 'early-payment-contract',
+        status: 'activated',
+        disbursement: { amount: 100, date: '2027-01-15' },
+        paymentSchedule: {
+            finalizedAt: '2027-01-15',
+            totalPrincipal: 100,
+            rows: [{
+                month: 2,
+                dueDate: '17-02-2027',
+                principal: 100,
+                interest: 23,
+                customerPaid: 123,
+                payments: [{
+                    status: 'Paid',
+                    date: '26-01-2027 10:57 AM',
+                    paymentAmount: 123,
+                }],
+            }],
+        },
+    };
+    const previousMonth = buildDashboardMetrics([contract], {
+        isAll: false, start: '2027-01-01', end: '2027-01-31',
+    }, '2027-02-28', 'month');
+    const dueMonth = buildDashboardMetrics([contract], {
+        isAll: false, start: '2027-02-01', end: '2027-02-28',
+    }, '2027-02-28', 'month');
+
+    assert.equal(previousMonth.summary.collected, 0);
+    assert.equal(dueMonth.summary.collected, 123);
+    assert.equal(dueMonth.chart[0].collected, 123);
+    assert.equal(dueMonth.details.principalCollected[0].date, '2027-01-26');
+});
+
+test('counts an early payoff in its first scheduled due month without counting later months again', () => {
+    const contract = {
+        _id: 'early-payoff-contract',
+        status: 'activated',
+        disbursement: { amount: 300, date: '2026-12-01' },
+        paymentSchedule: {
+            finalizedAt: '2026-12-01',
+            totalPrincipal: 300,
+            rows: [
+                {
+                    month: 1,
+                    dueDate: '17-12-2026',
+                    principal: 100,
+                    interest: 23,
+                    customerPaid: 123,
+                    payments: [{
+                        status: 'Paid',
+                        date: '10-12-2026',
+                        paymentAmount: 123,
+                    }],
+                },
+                {
+                    month: 2,
+                    dueDate: '17-02-2027',
+                    principal: 100,
+                    interest: 23,
+                    customerPaid: 123,
+                    payments: [{
+                        kind: 'payoff',
+                        status: 'Paid',
+                        date: '26-01-2027',
+                        paymentAmount: 246,
+                        allocations: [
+                            { month: 2, amount: 123 },
+                            { month: 3, amount: 123 },
+                        ],
+                    }],
+                },
+                {
+                    month: 3,
+                    dueDate: '17-03-2027',
+                    principal: 100,
+                    interest: 23,
+                    customerPaid: 123,
+                    payments: [],
+                },
+            ],
+        },
+    };
+    const january = buildDashboardMetrics([contract], {
+        isAll: false, start: '2027-01-01', end: '2027-01-31',
+    }, '2027-02-28', 'month');
+    const february = buildDashboardMetrics([contract], {
+        isAll: false, start: '2027-02-01', end: '2027-02-28',
+    }, '2027-02-28', 'month');
+    const march = buildDashboardMetrics([contract], {
+        isAll: false, start: '2027-03-01', end: '2027-03-31',
+    }, '2027-03-31', 'month');
+
+    assert.equal(january.summary.collected, 0);
+    assert.equal(february.summary.collected, 246);
+    assert.equal(february.chart[0].collected, 246);
+    assert.equal(march.summary.collected, 0);
 });
 
 test('sums unpaid scheduled principal across contracts and includes disbursed contracts without a schedule', () => {
@@ -599,7 +881,15 @@ test('includes disbursed pending_schedule contracts and DD-MM-YYYY disbursement/
 
     assert.equal(decMetrics.summary.principalDisbursed, 750);
     assert.equal(decMetrics.summary.customerCount, 2);
-    assert.equal(decMetrics.summary.principalCollected, 100);
-    assert.equal(decMetrics.summary.interestCollected, 15);
+    assert.equal(decMetrics.summary.principalCollected, 0);
+    assert.equal(decMetrics.summary.interestCollected, 0);
     assert.equal(decMetrics.contractCounts.total, 2);
+
+    const janMetrics = buildDashboardMetrics(
+        sampleContracts,
+        { isAll: false, start: '2027-01-01', end: '2027-01-31' },
+        '2027-01-31',
+    );
+    assert.equal(janMetrics.summary.principalCollected, 100);
+    assert.equal(janMetrics.summary.interestCollected, 15);
 });

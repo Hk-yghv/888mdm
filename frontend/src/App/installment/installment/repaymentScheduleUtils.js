@@ -18,6 +18,25 @@ export const getOtherChargesTotal = (row) => {
     return Math.round((total + Number.EPSILON) * 100) / 100;
 };
 
+export const isNonComplianceCharge = (charge) => (
+    charge?.category === 'nonCompliance'
+    || String(charge?.reason || '').trim().toLowerCase() === 'non-compliance'
+);
+
+export const getSystemFeeTotal = (row) => {
+    const total = (Array.isArray(row?.otherCharges) ? row.otherCharges : [])
+        .filter((charge) => !isNonComplianceCharge(charge))
+        .reduce((sum, charge) => sum + (Number(charge.amount) || 0), 0);
+    return Math.round((total + Number.EPSILON) * 100) / 100;
+};
+
+export const getNonComplianceTotal = (row) => {
+    const total = (Array.isArray(row?.otherCharges) ? row.otherCharges : [])
+        .filter(isNonComplianceCharge)
+        .reduce((sum, charge) => sum + (Number(charge.amount) || 0), 0);
+    return Math.round((total + Number.EPSILON) * 100) / 100;
+};
+
 export const hasPaidScheduleMoreCharges = (schedule) => {
     const chargedRows = (Array.isArray(schedule?.rows) ? schedule.rows : [])
         .filter((row) => getOtherChargesTotal(row) > 0);

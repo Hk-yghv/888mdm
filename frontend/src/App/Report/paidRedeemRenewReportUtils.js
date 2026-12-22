@@ -52,7 +52,7 @@ function getPaymentAmounts(contract, row, payment, dailyPenaltyAmount, isPayoff)
     const scheduledPrincipal = Number(row.principal) || 0;
     const scheduledInterest = Number(row.interest) || 0;
     const scheduledBase = scheduledPrincipal + scheduledInterest;
-    const paymentPenalty = Number(payment.penaltyAmount);
+    const paymentPenalty = Number(receiptAmounts.penalty ?? payment.penaltyAmount);
     const paymentAmount = Number(payment.paymentAmount) || 0;
     const systemFee = Number(receiptAmounts.systemFee) || 0;
     const allocatedBase = Math.min(

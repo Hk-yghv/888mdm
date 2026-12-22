@@ -113,6 +113,7 @@ export const PAGE_ROUTE_ACTIONS = {
         'view_facebook_uid',
         'view_telegram_uid',
         'view_url_file',
+        'edit_contract_sys',
     ],
     '/contract/applicant/applicant_create': ['create', 'edit', 'submit'],
     '/contract/activate/payment_schedule/:contractId': ['print', 'export'],
@@ -157,6 +158,13 @@ export const PAGE_PERMISSION_ALIASES = {
             route: '/customer-contract',
             readActions: ['create'],
             actions: { create: ['create'] },
+        },
+    ],
+    '/customer/phone-numbers': [
+        {
+            route: '/customer',
+            readActions: ['read'],
+            actions: {},
         },
     ],
     '/customer-contract/:contractId/edit': [

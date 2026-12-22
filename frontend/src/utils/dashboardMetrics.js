@@ -1,4 +1,5 @@
 import { getRenewedContractIds, isRenewalMarkedContract } from './contractRenewalUtils.js';
+import { getNonComplianceTotal, getSystemFeeTotal } from '../App/installment/installment/repaymentScheduleUtils.js';
 
 const DAY_MS = 86400000;
 
@@ -62,6 +63,14 @@ const amount = (value) => {
 };
 
 const roundMoney = (value) => Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+
+export function getCollectionRatio(principalCollected, principalDisbursed) {
+    const disbursed = amount(principalDisbursed);
+    return disbursed > 0
+        ? Math.min(100, Math.round((amount(principalCollected) / disbursed) * 100))
+        : 0;
+}
+
 const DEVICE_MODEL_COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#14b8a6', '#6366f1', '#ec4899'];
 
 const normalizeIdentity = (value) => String(value || '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
@@ -82,6 +91,62 @@ function getCustomerKey(contract) {
 }
 
 const isConfirmedPayment = (payment) => payment?.status === 'Paid' || payment?.status === 'Paid off';
+
+function getScheduleCollectionDate(paymentDate, dueDate) {
+    const paidDate = getDateOnly(paymentDate);
+    const scheduledDate = getDateOnly(dueDate);
+    return paidDate && scheduledDate && paidDate < scheduledDate
+        ? scheduledDate
+        : paidDate;
+}
+
+function getPaidNonComplianceCharge(row, otherPaid, otherAmount) {
+    const systemFeeTotal = getSystemFeeTotal(row);
+    const nonComplianceTotal = getNonComplianceTotal(row);
+    const nonCompliancePaidBefore = Math.min(nonComplianceTotal, Math.max(0, otherPaid - systemFeeTotal));
+    const nonCompliancePaidAfter = Math.min(
+        nonComplianceTotal,
+        Math.max(0, otherPaid + otherAmount - systemFeeTotal),
+    );
+    return Math.max(0, nonCompliancePaidAfter - nonCompliancePaidBefore);
+}
+
+function getOtherPaidBeforePayment(payment, row, otherAmount) {
+    const payments = Array.isArray(row.payments) ? row.payments : [];
+    const paymentIndex = payments.indexOf(payment);
+    if (paymentIndex >= 0) {
+        return payments.slice(0, paymentIndex)
+            .filter(isConfirmedPayment)
+            .reduce((total, priorPayment) => (
+                total + amount(priorPayment.otherAmount ?? priorPayment.systemFeeAmount)
+            ), 0);
+    }
+    return isConfirmedPayment(payment)
+        ? Math.max(0, amount(row.otherPaid) - otherAmount)
+        : amount(row.otherPaid);
+}
+
+function getPaymentNonComplianceAmount(payment, row, scheduleRows) {
+    const isNonCompliancePayment = payment.kind === 'penalty'
+        || /^non-compliance(?:-|$)/i.test(String(payment.paymentType || ''));
+    if (isNonCompliancePayment) return amount(payment.paymentAmount);
+
+    if (payment.kind === 'payoff' && Array.isArray(payment.allocations)) {
+        return payment.allocations.reduce((total, allocation) => {
+            const allocatedRow = scheduleRows.find((scheduleRow, index) => (
+                Number(scheduleRow.month || index + 1) === Number(allocation.month)
+            ));
+            if (!allocatedRow) return total;
+            const otherAmount = amount(allocation.otherAmount);
+            const otherPaidBeforePayment = getOtherPaidBeforePayment(payment, allocatedRow, otherAmount);
+            return total + getPaidNonComplianceCharge(allocatedRow, otherPaidBeforePayment, otherAmount);
+        }, 0);
+    }
+
+    const otherAmount = amount(payment.otherAmount ?? payment.systemFeeAmount);
+    const otherPaidBeforePayment = getOtherPaidBeforePayment(payment, row, otherAmount);
+    return getPaidNonComplianceCharge(row, otherPaidBeforePayment, otherAmount);
+}
 
 function hasDisbursedRecord(contract) {
     if (!contract || contract.status === 'cancelled') return false;
@@ -130,17 +195,19 @@ function getAllocationBreakdown(payment, allocation, scheduleRows) {
     const interest = amount(row.interest);
     const baseDue = principal + interest;
     const allocatedAmount = amount(allocation.amount);
+    const allocatedOther = amount(allocation.otherAmount);
     const customerPaid = amount(row.customerPaid);
     const paidBeforePayoff = ['Paid', 'Paid off'].includes(payment.status)
         ? Math.max(0, customerPaid - allocatedAmount)
         : customerPaid;
     const outstandingBase = Math.max(0, baseDue - paidBeforePayoff);
-    const allocatedBase = Math.min(outstandingBase, allocatedAmount);
+    const amountForSchedule = Math.max(0, allocatedAmount - allocatedOther);
+    const allocatedBase = Math.min(outstandingBase, amountForSchedule);
     const ratio = baseDue > 0 ? allocatedBase / baseDue : 0;
     return {
         principal: principal * ratio,
         interest: interest * ratio,
-        latePenalty: Math.max(0, allocatedAmount - allocatedBase),
+        latePenalty: Math.max(0, amountForSchedule - allocatedBase),
     };
 }
 
@@ -271,21 +338,32 @@ export function buildDashboardMetrics(
                 .filter(isConfirmedPayment);
             payments.forEach((payment, paymentIndex) => {
                 const paymentDate = getDateOnly(
-                    payment.checkedDate || payment.date || payment.paidDate || payment.checkedAt || payment.recordedAt,
+                    payment.date || payment.paidDate || payment.checkedDate || payment.checkedAt || payment.recordedAt,
                 );
-                if (!isDateInRange(paymentDate, range)) return;
-                const breakdown = getPaymentBreakdown(payment, row, scheduleRows);
                 const isNonCompliance = payment.kind === 'penalty'
                     || /^non-compliance(?:-|$)/i.test(String(payment.paymentType || ''));
+                const firstPayoffMonth = Number(payment.allocations?.[0]?.month);
+                const firstPayoffRow = payment.kind === 'payoff'
+                    ? scheduleRows.find((scheduleRow, index) => (
+                        Number(scheduleRow.month || index + 1) === firstPayoffMonth
+                    ))
+                    : null;
+                const scheduledDueDate = firstPayoffRow?.dueDate || dueDate;
+                const collectionDate = isNonCompliance
+                    ? paymentDate
+                    : getScheduleCollectionDate(paymentDate, scheduledDueDate);
+                if (!isDateInRange(collectionDate, range)) return;
+                const breakdown = getPaymentBreakdown(payment, row, scheduleRows);
                 paidPayments.push({
                     contractId: String(contract._id || contract.id || ''),
                     contract,
                     date: paymentDate,
+                    collectionDate,
                     amount: amount(payment.paymentAmount),
                     principal: breakdown.principal,
                     interest: breakdown.interest,
                     latePenalty: breakdown.latePenalty,
-                    nonCompliancePenalty: isNonCompliance ? amount(payment.paymentAmount) : 0,
+                    nonCompliancePenalty: getPaymentNonComplianceAmount(payment, row, scheduleRows),
                     kind: payment.kind || 'installment',
                     key: `${contract._id || contract.id}-${month}-${payment.paymentId || paymentIndex}`,
                 });
@@ -293,17 +371,25 @@ export function buildDashboardMetrics(
 
             const hasPaymentRecord = (Array.isArray(row.payments) ? row.payments : []).length > 0;
             if (!hasPaymentRecord && customerPaid > 0 && !payoffCoveredMonths.has(month)) {
-                const paymentDate = getDateOnly(row.paidDate || dueDate);
-                if (isDateInRange(paymentDate, range)) {
+                const paymentDate = getDateOnly(
+                    row.paidDate || row.customerPaidDate || row.paymentDate || row.paidAt,
+                );
+                const collectionDate = getScheduleCollectionDate(paymentDate, dueDate);
+                if (isDateInRange(collectionDate, range)) {
                     paidPayments.push({
                         contractId: String(contract._id || contract.id || ''),
                         contract,
                         date: paymentDate,
+                        collectionDate,
                         amount: customerPaid,
                         principal: principal * paidRatio,
                         interest: interest * paidRatio,
                         latePenalty: 0,
-                        nonCompliancePenalty: 0,
+                        nonCompliancePenalty: getPaidNonComplianceCharge(
+                            row,
+                            0,
+                            amount(row.otherPaid),
+                        ),
                         kind: 'installment',
                         key: `${contract._id || contract.id}-${month}-legacy`,
                     });
@@ -436,7 +522,7 @@ export function buildDashboardMetrics(
         return dailyFinancialTotals.get(date);
     };
     paidPayments.forEach((payment) => {
-        const totals = getDailyFinancialTotals(payment.date);
+        const totals = getDailyFinancialTotals(payment.collectionDate);
         totals.receivedAmount += payment.amount;
         totals.principalPaidAmount += payment.principal;
         if (payment.kind === 'payoff') totals.redeemPrincipalAmount += payment.principal;
@@ -449,7 +535,7 @@ export function buildDashboardMetrics(
         ]),
     );
 
-    const paidDates = paidPayments.map((payment) => payment.date).filter(Boolean);
+    const paidDates = paidPayments.map((payment) => payment.collectionDate).filter(Boolean);
     const eventDates = [...disbursedContracts.map(getDisbursementDate), ...paidDates]
         .filter(Boolean)
         .sort();
@@ -503,11 +589,12 @@ export function buildDashboardMetrics(
         if (point) point.disbursed += getDisbursementAmount(contract);
     });
     paidPayments.forEach((payment) => {
+        const collectionDate = payment.collectionDate;
         const key = granularity === 'year'
-            ? payment.date.slice(0, 4)
+            ? collectionDate.slice(0, 4)
             : granularity === 'month'
-                ? payment.date.slice(0, 7)
-                : payment.date;
+                ? collectionDate.slice(0, 7)
+                : collectionDate;
         const point = chartByDate.get(key);
         if (point) point.collected += payment.amount;
     });

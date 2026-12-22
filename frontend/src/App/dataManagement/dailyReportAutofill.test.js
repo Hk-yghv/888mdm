@@ -70,6 +70,80 @@ test('prefills Redeem amounts and counts from paid report rows on the selected d
     });
 });
 
+test('prefills Stock totals from new and repeat customers activated on the selected date', () => {
+    const contracts = [
+        {
+            _id: 'prior-contract',
+            status: 'redeemed',
+            createdAt: '2026-12-01T10:00:00.000Z',
+            data: { brand: 'Brand A', customerId: 'customer-1', pawnPrice: 300 },
+            paymentSchedule: { finalizedAt: '2026-12-02' },
+        },
+        {
+            _id: 'renewal-contract',
+            status: 'activated',
+            createdAt: '2026-12-16T10:00:00.000Z',
+            data: { brand: 'Brand A', customerId: 'customer-1', pawnPrice: 450 },
+            paymentSchedule: { finalizedAt: '2026-12-16', totalPrincipal: 450 },
+        },
+        {
+            _id: 'new-contract',
+            status: 'activated',
+            createdAt: '2026-12-16T11:00:00.000Z',
+            data: { brand: 'Brand A', customerId: 'customer-2', pawnPrice: 600 },
+            paymentSchedule: { finalizedAt: '2026-12-16', totalPrincipal: 600 },
+        },
+        {
+            _id: 'different-day',
+            status: 'activated',
+            createdAt: '2026-12-17T10:00:00.000Z',
+            data: { brand: 'Brand A', customerId: 'customer-3', pawnPrice: 700 },
+            paymentSchedule: { finalizedAt: '2026-12-17', totalPrincipal: 700 },
+        },
+    ];
+
+    assert.deepEqual(getDailyReportAutofill('stock', '2026-12-16', contracts), {
+        renewalCustomerCount: 1,
+        renewalAmount: 450,
+        newCustomerCount: 1,
+        newAmount: 600,
+    });
+});
+
+test('excludes Non-Compliance charges from the auto-filled Redeem principal amount', () => {
+    const contract = {
+        _id: 'contract-with-non-compliance',
+        data: { nameEn: 'Customer Three' },
+        paymentSchedule: {
+            finalizedAt: '2026-01-01',
+            rows: [{
+                month: 1,
+                principal: 100,
+                interest: 0,
+                otherPaid: 8,
+                otherCharges: [{
+                    amount: 8,
+                    reason: 'Non-Compliance',
+                    category: 'nonCompliance',
+                }],
+                payments: [{
+                    status: 'Paid',
+                    paymentAmount: 58,
+                    otherAmount: 8,
+                    date: '2026-12-16',
+                }],
+            }],
+        },
+    };
+
+    assert.deepEqual(getDailyReportAutofill('redeem', '2026-12-16', [contract]), {
+        payoffCustomerCount: 0,
+        payoffPrincipalAmount: 0,
+        principalPaymentCustomerCount: 1,
+        principalPaymentAmount: 50,
+    });
+});
+
 test('builds the Lost and Unlost report with per-day names and period totals', () => {
     const report = buildLostUnlostDailyReportText({
         date: '2026-12-16',

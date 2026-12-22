@@ -5,6 +5,7 @@ import {
   normalizeDefaultPage,
   normalizeAccountUsername,
   normalizeAccountUsernameDisplay,
+  normalizeMaxDeviceSessions,
   normalizeSubBrandIds,
   validatePermissions,
 } from './accounts.js';
@@ -34,6 +35,14 @@ test('normalizes legacy and multi-select Subbrand values without a selection lim
 
 test('rejects invalid Subbrands', () => {
   assert.throws(() => normalizeSubBrandIds(['invalid']), /valid Subbrands/);
+});
+
+test('validates the Account device-session limit', () => {
+  assert.equal(normalizeMaxDeviceSessions('1'), 1);
+  assert.equal(normalizeMaxDeviceSessions(20), 20);
+  assert.throws(() => normalizeMaxDeviceSessions(0), /whole number from 1 to 20/);
+  assert.throws(() => normalizeMaxDeviceSessions(1.5), /whole number from 1 to 20/);
+  assert.throws(() => normalizeMaxDeviceSessions(21), /whole number from 1 to 20/);
 });
 
 test('normalizes Account usernames with a required @ prefix', () => {

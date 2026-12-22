@@ -39,6 +39,8 @@ const contractSchema = new mongoose.Schema({
   killContract: { type: mongoose.Schema.Types.Mixed },
   lostModeHistory: { type: [mongoose.Schema.Types.Mixed], default: [] },
   unlostModeHistory: { type: [mongoose.Schema.Types.Mixed], default: [] },
+  pendingLostMode: { type: mongoose.Schema.Types.Mixed },
+  contractSys: { type: String, trim: true, maxlength: 100 },
   contractNumber: { type: String },
   comments: { type: [mongoose.Schema.Types.Mixed], default: [] },
 }, { timestamps: true, minimize: false });

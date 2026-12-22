@@ -10,6 +10,7 @@ import ContractNumberLink from '../../components/ContractNumberLink';
 import { applyContractAction } from '../../../../services/contracts';
 import { PagePermissionsContext, usePageActionPermissions } from '../../../../utils/pageTabPermissions';
 import CustomerIdLink from '../../../customer/CustomerIdLink';
+import ModalEditContractSys from './ModalEditContractSys';
 
 const getHttpUrl = (value) => {
     if (typeof value !== 'string' || !value.trim()) return '';
@@ -33,7 +34,8 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
     const canViewTelegramUid = canPerform('view_telegram_uid');
     const canViewUrlFile = canPerform('view_url_file');
     const [scheduleContract, setScheduleContract] = useState(null);
-    const tableColumnCount = 25
+    const [contractSysContract, setContractSysContract] = useState(null);
+    const tableColumnCount = 27
         + Number(canViewFacebookUid)
         + Number(canViewTelegramUid)
         + Number(canViewUrlFile);
@@ -43,6 +45,10 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
             setScheduleContract(contract);
             return;
         }
+        if (action === 'editContractSys') {
+            setContractSysContract(contract);
+            return;
+        }
         actions.openAction(contract, action);
     };
 
@@ -50,6 +56,11 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
         await applyContractAction(scheduleContract._id, { action: 'editActivatedSchedule', rows });
         setScheduleContract(null);
         refresh();
+    };
+
+    const saveContractSys = async (contractId, contractSys) => {
+        await applyContractAction(contractId, { action: 'updateContractSys', contractSys });
+        await refresh();
     };
 
     return (
@@ -79,6 +90,8 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                         <th className='py-2 px-2 text-center'>Expired Date</th>
                         <th className='py-2 px-2 text-center'>Approval Date</th>
                         <th className='py-2 px-2 text-center'>Payment Date</th>
+                        <th className='py-2 px-2 text-center'>Contract Sys</th>
+                        <th className='py-2 px-2 text-center'>Phone Number</th>
                         <th className='py-2 px-2 text-center'>Create Date</th>
                         {canViewFacebookUid && <th className='py-2 px-2 text-center'>UID/Link Facebook</th>}
                         {canViewTelegramUid && <th className='py-2 px-2 text-center'>UID/Telegram</th>}
@@ -136,6 +149,8 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                                 <td className='py-2 px-2 text-center'>{expiredDate ? formatDateTime(expiredDate) : '—'}</td>
                                 <td className='py-2 px-2 text-center'>{approved}</td>
                                 <td className='py-2 px-2 text-center'>{formatDateTime(item.disbursement?.date, item.disbursement?.time)}</td>
+                                <td className='py-2 px-2 text-center'>{item.contractSys || item.disbursement?.contractSys || ''}</td>
+                                <td className='py-2 px-2 text-center'>{Array.isArray(data.phones) ? data.phones.filter(Boolean).join(', ') || '—' : data.phones || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{created}</td>
                                 {canViewFacebookUid && <td className='py-2 px-2'>
                                     {facebookUid
@@ -163,6 +178,13 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                     contract={scheduleContract}
                     onClose={() => setScheduleContract(null)}
                     onSave={saveSchedule}
+                />
+            )}
+            {contractSysContract && (
+                <ModalEditContractSys
+                    contract={contractSysContract}
+                    onClose={() => setContractSysContract(null)}
+                    onSave={saveContractSys}
                 />
             )}
         </>

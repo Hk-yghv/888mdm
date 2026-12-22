@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FaEdit, FaSearch, FaTimes, FaTrash } from 'react-icons/fa';
 import {
     activateLostMode,
+    confirmLostMode,
     deactivateLostMode,
     deleteLostModeHistory,
     listLostModeDevices,
@@ -12,7 +13,6 @@ import HorizontalTabPanel from '../../components/HorizontalTabPanel';
 import { SubpageAccessDenied, useSubpageTabs } from '../../../utils/pageTabPermissions';
 import PaginationFooter from '../../components/PaginationFooter';
 import CustomDatePicker from '../../contract/applicent/components/create_contract/CustomDatePicker';
-import CustomSelect from '../../contract/applicent/components/create_contract/CustomSelect';
 import CustomTimePicker from '../../contract/approve/components/CustomTimePicker';
 import formatContractNumber from '../../contract/utils/formatContractNumber';
 import ContractNumberLink from '../../contract/components/ContractNumberLink';
@@ -66,7 +66,7 @@ const LostMode = () => {
     const [message, setMessage] = useState('');
     const [selectedContract, setSelectedContract] = useState(null);
     const [actionMode, setActionMode] = useState('');
-    const [form, setForm] = useState({ performedBy: '', date: currentDate(), time: currentTime(), lostModeSettingId: '' });
+    const [form, setForm] = useState({ performedBy: '', date: currentDate(), time: currentTime(), reason: '' });
     const [formError, setFormError] = useState('');
     const [editingRecord, setEditingRecord] = useState(null);
     const [recordForm, setRecordForm] = useState(null);
@@ -184,7 +184,7 @@ const LostMode = () => {
 
     const getSettingsForContract = (contract) => settings.filter((setting) => {
         const code = String(setting.code || '').toUpperCase();
-        if (code.startsWith('INS_') || code.startsWith('DFF_')) return false;
+        if (!code.startsWith('LMS_')) return false;
         const configBrandId = String(setting.brandId?._id || setting.brandId || '');
         const contractBrandId = String(contract.data?.brandId || '');
         if (configBrandId && contractBrandId) return configBrandId === contractBrandId;
@@ -193,14 +193,12 @@ const LostMode = () => {
     });
 
     const openAction = (contract, mode) => {
-        const matchingSettings = mode === 'lost' ? getSettingsForContract(contract) : [];
         setSelectedContract(contract);
         setActionMode(mode);
         setForm({
             performedBy: '',
             date: currentDate(),
             time: currentTime(),
-            lostModeSettingId: matchingSettings.length === 1 ? matchingSettings[0]._id : '',
             reason: '',
         });
         setFormError('');
@@ -283,12 +281,8 @@ const LostMode = () => {
     const confirmAction = async (event) => {
         event.preventDefault();
         if (!selectedContract) return;
-        if (!form.performedBy.trim() || !form.date || !form.time) {
+        if (actionMode === 'unlost' && (!form.performedBy.trim() || !form.date || !form.time)) {
             setFormError('សូមបំពេញឈ្មោះអ្នកធ្វើសកម្មភាព ថ្ងៃខែឆ្នាំ និងម៉ោង។');
-            return;
-        }
-        if (actionMode === 'lost' && !form.lostModeSettingId) {
-            setFormError('សូមជ្រើសរើស Lost Mode configuration សម្រាប់ Brand នេះ។');
             return;
         }
 
@@ -304,19 +298,25 @@ const LostMode = () => {
             };
             let alertWarnings = [];
             if (actionMode === 'lost') {
+                if (!selectedSetting) {
+                    throw new Error('No LMS Lost Mode configuration is available for this Brand.');
+                }
                 const result = await activateLostMode(selectedContract._id, {
-                    ...details,
-                    lostModeSettingId: form.lostModeSettingId,
+                    lostModeSettingId: selectedSetting._id,
                 });
                 alertWarnings = Array.isArray(result.alertWarnings) ? result.alertWarnings : [];
+            } else if (actionMode === 'confirmLost') {
+                await confirmLostMode(selectedContract._id);
             } else {
                 await deactivateLostMode(selectedContract._id, details);
             }
             setMessage(actionMode === 'lost'
                 ? alertWarnings.length
-                    ? `បានបញ្ជាក់ LostMode ប៉ុន្តែ Telegram Alert មានបញ្ហា៖ ${alertWarnings.join('; ')}`
-                    : 'បានបញ្ជាក់ LostMode ដោយជោគជ័យ។'
-                : 'បានបញ្ជាក់ UnlostMode ដោយជោគជ័យ។');
+                    ? `បានផ្ញើ Description ហើយស្ថានភាព Pending ប៉ុន្តែ Telegram Alert មានបញ្ហា៖ ${alertWarnings.join('; ')}`
+                    : 'បានផ្ញើ Description ហើយស្ថានភាពបានប្តូរទៅ Pending។'
+                : actionMode === 'confirmLost'
+                    ? 'បានបញ្ជាក់ LostMode ដោយជោគជ័យ។'
+                    : 'បានបញ្ជាក់ UnlostMode ដោយជោគជ័យ។');
             setSelectedContract(null);
             setActionMode('');
             await refresh();
@@ -335,7 +335,7 @@ const LostMode = () => {
     const matchingSettings = selectedContract && actionMode === 'lost'
         ? getSettingsForContract(selectedContract)
         : [];
-    const selectedSetting = matchingSettings.find((setting) => setting._id === form.lostModeSettingId);
+    const selectedSetting = matchingSettings[0];
     const selectedData = selectedContract?.data || {};
 
     if (!activeTab) return <SubpageAccessDenied />;
@@ -392,6 +392,8 @@ const LostMode = () => {
                                 if (activeTab === 'action') {
                                     const data = item.data || {};
                                     const lost = isLost(data.lostMode);
+                                    const pending = data.lostMode === 'Pending';
+                                    const nextMode = lost ? 'unlost' : pending ? 'confirmLost' : 'lost';
                                     return (
                                         <tr key={item._id} className="hover:bg-gray-50">
                                             <td className="px-2 py-2 text-center">{totalCount - ((currentPage - 1) * itemsPerPage + index)}</td>
@@ -401,11 +403,11 @@ const LostMode = () => {
                                             <td className="px-2 py-2">{data.subBrand || '—'}</td>
                                             <td className="px-2 py-2">{data.deviceModel || '—'}</td>
                                             <td className="px-2 py-2">{data.serialNumber || '—'}</td>
-                                            <td className="px-2 py-2 text-center"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${lost ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}`}>{lost ? 'LostMode' : 'UnlostMode'}</span></td>
+                                            <td className="px-2 py-2 text-center"><span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${lost ? 'bg-rose-100 text-rose-800' : pending ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{lost ? 'LostMode' : pending ? 'Pending' : 'UnlostMode'}</span></td>
                                             <td className="px-2 py-2 text-center">
                                                 {canPerform(lost ? 'block' : 'activate') && (
-                                                    <button type="button" onClick={() => openAction(item, lost ? 'unlost' : 'lost')} className={`rounded-[5px] px-3 py-1.5 text-xs font-semibold text-white ${lost ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-rose-700 hover:bg-rose-800'}`}>
-                                                        {lost ? 'UnlostMode' : 'LostMode'}
+                                                    <button type="button" onClick={() => openAction(item, nextMode)} className={`rounded-[5px] px-3 py-1.5 text-xs font-semibold text-white ${lost ? 'bg-emerald-700 hover:bg-emerald-800' : pending ? 'bg-amber-600 hover:bg-amber-700' : 'bg-rose-700 hover:bg-rose-800'}`}>
+                                                        {lost ? 'UnlostMode' : pending ? 'Pending' : 'LostMode'}
                                                     </button>
                                                 )}
                                             </td>
@@ -466,82 +468,95 @@ const LostMode = () => {
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-4" role="presentation" onMouseDown={(event) => {
                     if (event.target === event.currentTarget) closeAction();
                 }}>
-                    <div className="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-[5px] bg-white shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="lost-mode-confirm-title">
+                    <div className={`flex max-h-[92vh] w-full ${actionMode === 'lost' ? 'max-w-md' : 'max-w-2xl'} flex-col rounded-[5px] bg-white shadow-2xl`} role="dialog" aria-modal="true" aria-labelledby="lost-mode-confirm-title">
                         <header className="flex shrink-0 items-center justify-between border-b border-gray-200 px-5 py-4">
                             <div>
-                                <h2 id="lost-mode-confirm-title" className="text-lg font-bold text-gray-800">Confirm {actionMode === 'lost' ? 'LostMode' : 'UnlostMode'}</h2>
-                                <p className="mt-1 text-xs text-gray-500">{actionMode === 'lost' ? 'តើអ្នកប្រាកដថាចង់ដាក់ LostMode មែនទេ?' : 'តើអ្នកប្រាកដថាចង់ដោះ UnlostMode មែនទេ?'}</p>
+                                <h2 id="lost-mode-confirm-title" className="text-lg font-bold text-gray-800">
+                                    {actionMode === 'lost' ? 'Send Description' : `Confirm ${actionMode === 'confirmLost' ? 'LostMode' : 'UnlostMode'}`}
+                                </h2>
+                                <p className="mt-1 text-xs text-gray-500">
+                                    {actionMode === 'lost'
+                                        ? 'Send the configured Description to Telegram now?'
+                                        : actionMode === 'confirmLost'
+                                            ? 'Confirm LostMode after the Description has been sent.'
+                                            : 'តើអ្នកប្រាកដថាចង់ដោះ UnlostMode មែនទេ?'}
+                                </p>
                             </div>
                             <button type="button" onClick={closeAction} disabled={saving} className="rounded p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-50" aria-label="Close"><FaTimes /></button>
                         </header>
                         <form onSubmit={confirmAction} className="min-h-0 overflow-y-auto p-5">
                             {formError && <p className="mb-4 rounded-[5px] border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">{formError}</p>}
-                            <section className="rounded-[5px] border border-gray-200 bg-gray-50 p-4">
+                            {actionMode !== 'lost' && <section className="rounded-[5px] border border-gray-200 bg-gray-50 p-4">
                                 <h3 className="mb-3 text-sm font-bold text-gray-800">Device Information</h3>
                                 <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                                     <p><span className="text-gray-500">Contract: </span><strong>{formatContractNumber(selectedContract.contractNumber)}</strong></p>
+                                    <p><span className="text-gray-500">Customer ID: </span><strong>{selectedData.customerId || '—'}</strong></p>
                                     <p><span className="text-gray-500">Customer: </span><strong>{getCustomerName(selectedData.nameEn, selectedData.nameKh)}</strong></p>
                                     <p><span className="text-gray-500">Brand: </span><strong>{selectedData.brand || '—'}</strong></p>
                                     <p><span className="text-gray-500">Subbrand: </span><strong>{selectedData.subBrand || '—'}</strong></p>
                                     <p><span className="text-gray-500">Model: </span><strong>{selectedData.deviceModel || '—'}</strong></p>
                                     <p><span className="text-gray-500">Serial: </span><strong>{selectedData.serialNumber || '—'}</strong></p>
                                     <p><span className="text-gray-500">IMEI: </span><strong>{selectedData.imei || '—'}</strong></p>
-                                    <p><span className="text-gray-500">Current Status: </span><strong>{isLost(selectedData.lostMode) ? 'LostMode' : 'UnlostMode'}</strong></p>
+                                    <p><span className="text-gray-500">Current Status: </span><strong>{isLost(selectedData.lostMode) ? 'LostMode' : selectedData.lostMode === 'Pending' ? 'Pending' : 'UnlostMode'}</strong></p>
                                 </div>
-                            </section>
+                            </section>}
+
+                            {actionMode === 'confirmLost' && (
+                                <section className="mt-4 rounded-[5px] border border-amber-200 bg-amber-50 p-4 text-sm">
+                                    <p><strong>Customer ID to send:</strong> {selectedData.customerId || '—'}</p>
+                                    <p className="mt-2"><strong>Description:</strong> {selectedContract.pendingLostMode?.description || '—'}</p>
+                                    <p className="mt-2"><strong>Sent by:</strong> {selectedContract.pendingLostMode?.performedBy || '—'} · {selectedContract.pendingLostMode?.date || '—'} {selectedContract.pendingLostMode?.time || ''}</p>
+                                </section>
+                            )}
 
                             {actionMode === 'lost' && (
-                                <div className="mt-4">
-                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Lost Mode Code <span className="text-red-500">*</span></label>
-                                    {matchingSettings.length ? (
-                                        <CustomSelect
-                                            value={form.lostModeSettingId}
-                                            onChange={(value) => setForm((current) => ({ ...current, lostModeSettingId: value }))}
-                                            options={matchingSettings.map((setting) => ({ value: setting._id, label: `${setting.code} — ${setting.brandId?.name || 'Brand'}` }))}
-                                            placeholder="-- Select Lost Mode Code --"
-                                        />
+                                <div className="mt-4 rounded-[5px] border border-gray-200 bg-gray-50 p-4 text-sm">
+                                    {selectedSetting ? (
+                                        <>
+                                            <p className="font-semibold text-gray-800">{selectedSetting.code}</p>
+                                            <p className="mt-2 text-gray-700">{getDescriptionPreview(selectedSetting.description, selectedData)}</p>
+                                            <p className="mt-2 text-xs text-gray-500">
+                                                Customer ID: {selectedData.customerId || '—'} · Phone: {selectedSetting.phoneNumber || '—'}
+                                            </p>
+                                        </>
                                     ) : (
-                                        <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">No Lost Mode configuration is available for this Brand. Add one in Settings → Lost Mode.</p>
-                                    )}
-                                    {selectedSetting && (
-                                        <div className="mt-2 rounded border border-gray-200 bg-white p-3 text-xs text-gray-600">
-                                            <p><strong>Description preview:</strong> {getDescriptionPreview(selectedSetting.description, selectedData)}</p>
-                                            <p className="mt-1"><strong>Phone Number:</strong> {selectedSetting.phoneNumber}</p>
-                                        </div>
+                                        <p className="text-amber-800">No LMS Lost Mode configuration is available for this Brand.</p>
                                     )}
                                 </div>
                             )}
 
-                            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <div>
-                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">{actionMode === 'lost' ? 'LostMode By' : 'UnlostMode By'} <span className="text-red-500">*</span></label>
-                                    <NameSelect value={form.performedBy} onChange={(value) => setForm((current) => ({ ...current, performedBy: value }))} placeholder="ជ្រើសរើសអ្នកធ្វើសកម្មភាព" />
+                            {actionMode === 'unlost' && (
+                                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <div>
+                                        <label className="mb-1.5 block text-xs font-semibold text-gray-700">UnlostMode By <span className="text-red-500">*</span></label>
+                                        <NameSelect value={form.performedBy} onChange={(value) => setForm((current) => ({ ...current, performedBy: value }))} placeholder="ជ្រើសរើសអ្នកធ្វើសកម្មភាព" />
+                                    </div>
+                                    <div>
+                                        <label className="mb-1.5 block text-xs font-semibold text-gray-700">Date <span className="text-red-500">*</span></label>
+                                        <CustomDatePicker value={form.date} onChange={(value) => setForm((current) => ({ ...current, date: value }))} />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <label className="mb-1.5 block text-xs font-semibold text-gray-700">Time <span className="text-red-500">*</span></label>
+                                        <CustomTimePicker value={form.time} onChange={(value) => setForm((current) => ({ ...current, time: value }))} />
+                                    </div>
+                                    <div className="sm:col-span-2">
+                                        <label className="mb-1.5 block text-xs font-semibold text-gray-700">Reason</label>
+                                        <textarea
+                                            value={form.reason}
+                                            onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))}
+                                            maxLength={1000}
+                                            rows={3}
+                                            className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                                        />
+                                    </div>
                                 </div>
-                                <div>
-                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Date <span className="text-red-500">*</span></label>
-                                    <CustomDatePicker value={form.date} onChange={(value) => setForm((current) => ({ ...current, date: value }))} />
-                                </div>
-                                <div className="sm:col-span-2">
-                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Time <span className="text-red-500">*</span></label>
-                                    <CustomTimePicker value={form.time} onChange={(value) => setForm((current) => ({ ...current, time: value }))} />
-                                </div>
-                                <div className="sm:col-span-2">
-                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Reason</label>
-                                    <textarea
-                                        value={form.reason}
-                                        onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))}
-                                        maxLength={1000}
-                                        rows={3}
-                                        className="w-full rounded border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
-                                    />
-                                </div>
-                            </div>
+                            )}
 
                             <div className="mt-5 flex justify-end gap-2 border-t border-gray-200 pt-4">
                                 <button type="button" onClick={closeAction} disabled={saving} className="rounded-[5px] border border-gray-300 px-5 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">Cancel</button>
                                 {canPerform(actionMode === 'lost' ? 'activate' : 'block') && (
-                                    <button type="submit" disabled={saving || (actionMode === 'lost' && !matchingSettings.length)} className={`rounded-[5px] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50 ${actionMode === 'lost' ? 'bg-rose-700 hover:bg-rose-800' : 'bg-emerald-700 hover:bg-emerald-800'}`}>
-                                        {saving ? 'Saving…' : `Confirm ${actionMode === 'lost' ? 'LostMode' : 'UnlostMode'}`}
+                                    <button type="submit" disabled={saving || (actionMode === 'lost' && !selectedSetting)} className={`rounded-[5px] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50 ${actionMode === 'lost' ? 'bg-rose-700 hover:bg-rose-800' : 'bg-emerald-700 hover:bg-emerald-800'}`}>
+                                        {saving ? 'Saving…' : actionMode === 'lost' ? 'Send Description' : `Confirm ${actionMode === 'confirmLost' ? 'LostMode' : 'UnlostMode'}`}
                                     </button>
                                 )}
                             </div>

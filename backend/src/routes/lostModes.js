@@ -191,6 +191,25 @@ function validateActionDetails(body) {
   };
 }
 
+function getAutomaticLostModeDetails(account, now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Phnom_Penh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).formatToParts(now);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return {
+    performedBy: account?.name || account?.username || 'System',
+    date: `${values.day}-${values.month}-${values.year}`,
+    time: `${values.hour}:${values.minute} ${values.dayPeriod.toUpperCase()}`,
+    reason: '',
+  };
+}
+
 function requireSuperAdmin(req) {
   if (!req.isSuperAdmin) throw requestError('Only the Super Admin can edit Lost Mode history', 403);
 }
@@ -472,7 +491,7 @@ router.get('/devices', async (req, res, next) => {
       ] }
       : deviceFilter;
     const query = Contract.find(filter)
-      .select('_id contractNumber status deviceStatus data.customerId data.nameEn data.nameKh data.brand data.brandId data.subBrand data.deviceModel data.serialNumber data.imei data.lostMode lostModeHistory unlostModeHistory')
+      .select('_id contractNumber status deviceStatus data.customerId data.nameEn data.nameKh data.brand data.brandId data.subBrand data.deviceModel data.serialNumber data.imei data.lostMode pendingLostMode lostModeHistory unlostModeHistory')
       .sort({ createdAt: -1, _id: -1 })
       .lean();
     if (pagination) {
@@ -491,7 +510,7 @@ router.get('/devices', async (req, res, next) => {
 router.post('/devices/:id/lost', async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid contract ID');
-    const { performedBy, date, time, reason } = validateActionDetails(req.body);
+    const { performedBy, date, time, reason } = getAutomaticLostModeDetails(req.account);
     if (!mongoose.isValidObjectId(req.body.lostModeSettingId)) {
       throw requestError('Select a valid Lost Mode configuration');
     }
@@ -549,14 +568,16 @@ router.post('/devices/:id/lost', async (req, res, next) => {
       {
         _id: req.params.id,
         status: { $in: ACTION_CONTRACT_STATUSES },
-        'data.lostMode': { $nin: ['LostMode', 'Lost Mode'] },
+        'data.lostMode': { $nin: ['LostMode', 'Lost Mode', 'Pending'] },
       },
       {
-        $set: { 'data.lostMode': 'LostMode' },
-        $push: { lostModeHistory: historyEntry },
+        $set: {
+          'data.lostMode': 'Pending',
+          pendingLostMode: historyEntry,
+        },
       },
       { new: true },
-    ).select('_id data.lostMode lostModeHistory');
+    ).select('_id data.lostMode pendingLostMode');
     if (!updated) throw requestError('This device is already in LostMode or the contract changed', 409);
     let alertWarnings = [];
     try {
@@ -566,6 +587,40 @@ router.post('/devices/:id/lost', async (req, res, next) => {
       alertWarnings = ['LostMode was set, but the Telegram alert could not be queued. Check backend logs.'];
     }
     return res.json({ contract: updated, alertWarnings });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/devices/:id/lost/confirm', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) throw requestError('Invalid contract ID');
+    const contract = await Contract.findOne({
+      _id: req.params.id,
+      status: { $in: ACTION_CONTRACT_STATUSES },
+      'data.lostMode': 'Pending',
+      pendingLostMode: { $exists: true },
+    }).select('pendingLostMode updatedAt').lean();
+    if (!contract?.pendingLostMode) {
+      throw requestError('This device has no pending LostMode confirmation', 409);
+    }
+
+    const updated = await Contract.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        status: { $in: ACTION_CONTRACT_STATUSES },
+        'data.lostMode': 'Pending',
+        updatedAt: contract.updatedAt,
+      },
+      {
+        $set: { 'data.lostMode': 'LostMode' },
+        $push: { lostModeHistory: contract.pendingLostMode },
+        $unset: { pendingLostMode: 1 },
+      },
+      { new: true },
+    ).select('_id data.lostMode lostModeHistory');
+    if (!updated) throw requestError('This device changed before LostMode could be confirmed', 409);
+    return res.json({ contract: updated });
   } catch (error) {
     return next(error);
   }

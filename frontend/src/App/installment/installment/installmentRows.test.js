@@ -34,6 +34,28 @@ test('selects the next unpaid installment and calculates its overdue balance', (
     assert.equal(currentRows[0].remainingDue, 118);
 });
 
+test('adds Non-Compliance charges to the monthly repayment due', () => {
+    const rows = getInstallmentRows([{
+        _id: 'contract-non-compliance',
+        paymentSchedule: {
+            rows: [{
+                month: 1,
+                dueDate: '2026-12-30',
+                principal: 100,
+                interest: 10,
+                customerPaid: 0,
+                otherCharges: [
+                    { amount: 5, reason: 'System fee' },
+                    { amount: 12.5, reason: 'Non-Compliance', category: 'nonCompliance' },
+                ],
+            }],
+        },
+    }], '2026-12-20');
+
+    assert.equal(rows[0].totalDue, 127.5);
+    assert.equal(rows[0].remainingDue, 127.5);
+});
+
 test('returns every unpaid installment when no date range is selected', () => {
     const contracts = [{
         _id: 'contract-2',

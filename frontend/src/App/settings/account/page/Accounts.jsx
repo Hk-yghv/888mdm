@@ -66,6 +66,7 @@ const PERMISSION_ACTIONS = [
     { id: 'view_facebook_uid', label: 'View UID / Link Facebook' },
     { id: 'view_telegram_uid', label: 'View UID / Telegram' },
     { id: 'view_url_file', label: 'View URL File' },
+    { id: 'edit_contract_sys', label: 'Edit Contract Sys' },
 ];
 
 function flattenRoutes(routes, parent = '') {
@@ -257,6 +258,7 @@ const ROUTE_PAGES = flattenRoutes(Route).filter((route) => (
     ![
         Route.start,
         Route.profile,
+        Route.customerPhoneNumbers,
         Route.dataManagement.eventDetail,
     ].includes(route.path)
 ));
@@ -286,6 +288,7 @@ const EMPTY_FORM = {
     name: '',
     username: '',
     password: '',
+    maxDeviceSessions: 1,
     twoFactorEnabled: false,
     telegramBotId: '',
     telegramChatId: '',
@@ -481,6 +484,7 @@ const Accounts = () => {
             name: account.name || '',
             username: account.usernameDisplay || account.username || '',
             password: '',
+            maxDeviceSessions: Number(account.maxDeviceSessions) || 1,
             twoFactorEnabled: Boolean(account.twoFactorEnabled),
             telegramBotId: getId(account.telegramBotId),
             telegramChatId: account.telegramChatId || '',
@@ -743,6 +747,7 @@ const Accounts = () => {
                                             <th className="px-3 py-3">Name</th>
                                             <th className="px-3 py-3">Username</th>
                                             <th className="px-3 py-3">2FA</th>
+                                            <th className="px-3 py-3">Max Devices</th>
                                             <th className="px-3 py-3">Telegram Bot</th>
                                             <th className="px-3 py-3">Role</th>
                                             <th className="px-3 py-3">Brand</th>
@@ -752,13 +757,14 @@ const Accounts = () => {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                                        {loading && <tr><td colSpan="10" className="p-6 text-center text-gray-500">Loading…</td></tr>}
+                                        {loading && <tr><td colSpan="11" className="p-6 text-center text-gray-500">Loading…</td></tr>}
                                         {!loading && pageRows.map((account) => (
                                             <tr key={account._id} className="hover:bg-gray-50">
                                                 <td className="px-3 py-2 font-mono">{account.accountId}</td>
                                                 <td className="px-3 py-2 font-semibold">{account.name}</td>
                                                 <td className="px-3 py-2">{account.usernameDisplay || account.username}</td>
                                                 <td className="px-3 py-2">{account.twoFactorEnabled ? 'Enabled' : 'Disabled'}</td>
+                                                <td className="px-3 py-2">{Number(account.maxDeviceSessions) || 1}</td>
                                                 <td className="px-3 py-2">{account.telegramBotId?.name || '—'}</td>
                                                 <td className="px-3 py-2">{account.roleId?.name || '—'}</td>
                                                 <td className="px-3 py-2">{account.brandId?.name || '—'}</td>
@@ -812,7 +818,7 @@ const Accounts = () => {
                                                 </td>
                                             </tr>
                                         ))}
-                                        {!loading && !error && !filteredAccounts.length && <tr><td colSpan="10" className="p-6 text-center text-gray-500">No Accounts found</td></tr>}
+                                        {!loading && !error && !filteredAccounts.length && <tr><td colSpan="11" className="p-6 text-center text-gray-500">No Accounts found</td></tr>}
                                     </tbody>
                                 </table>
                             </section>
@@ -1003,6 +1009,20 @@ const Accounts = () => {
                                 <label className="text-xs font-semibold text-gray-700">
                                     Password {formAccount?._id ? '(leave blank to keep current)' : '*'}
                                     <input type="password" value={form.password} onChange={(event) => setForm((value) => ({ ...value, password: event.target.value }))} minLength="8" maxLength="128" required={!formAccount?._id} autoComplete={formAccount?._id ? 'new-password' : 'new-password'} className="mt-1.5 w-full rounded-[5px] border border-gray-200 px-3 py-2 text-sm font-normal outline-none focus:border-blue-500" />
+                                </label>
+                                <label className="text-xs font-semibold text-gray-700">
+                                    Maximum Devices
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="20"
+                                        step="1"
+                                        value={form.maxDeviceSessions}
+                                        onChange={(event) => setForm((value) => ({ ...value, maxDeviceSessions: event.target.value }))}
+                                        required
+                                        className="mt-1.5 w-full rounded-[5px] border border-gray-200 px-3 py-2 text-sm font-normal outline-none focus:border-blue-500"
+                                    />
+                                    <span className="mt-1 block font-normal text-gray-500">New logins beyond this limit sign out the oldest device. Lowering the limit signs out excess devices.</span>
                                 </label>
                                 <label className="text-xs font-semibold text-gray-700">
                                     Brand *

@@ -20,6 +20,7 @@ import { validateContractActionDates } from '../utils/contractActionDates.js';
 import { validatePaymentCheckDateTime } from '../utils/paymentCheckDates.js';
 import { getReceiptYearSuffix } from '../utils/receiptIdentifiers.js';
 import { buildCustomerCountCycle } from '../utils/customerCountCycle.js';
+import { sortActivatedContracts } from '../utils/activatedContractSort.js';
 import { sendWorkflowAlert } from '../services/telegramAlerts.js';
 import { WORKFLOW_ALERT_ACTIONS } from '../utils/workflowAlertCodes.js';
 
@@ -79,7 +80,7 @@ const stageFilters = {
   redeemed_unenroled: {
     $or: [
       { status: 'pending_unenrole' },
-      { status: 'redeemed', deviceStatus: { $in: ['Pending Unenrole', 'Unenrole'] } },
+      { status: 'redeemed', deviceStatus: { $in: ['Enroled', 'Pending Unenrole', 'Unenrole'] } },
     ],
   },
   terminated_unenroled: { status: 'terminated', deviceStatus: 'Unenrole' },
@@ -110,6 +111,27 @@ async function getRedeemedContracts(filter, pagination) {
     .lean()
     .exec();
   const sortedContracts = sortRedeemedContracts(contractsForSort);
+  const totalCount = sortedContracts.length;
+  const pageIds = sortedContracts
+    .slice(pagination.skip, pagination.skip + pagination.limit)
+    .map(({ _id }) => _id);
+  if (!pageIds.length) return { contracts: [], totalCount };
+
+  const pageContracts = await Contract.find({ _id: { $in: pageIds } }).lean().exec();
+  const contractsById = new Map(pageContracts.map((contract) => [String(contract._id), contract]));
+  return {
+    contracts: pageIds.map((id) => contractsById.get(String(id))).filter(Boolean),
+    totalCount,
+  };
+}
+
+async function getActivatedContracts(filter, pagination) {
+  const query = Contract.find(filter);
+  if (pagination) query.select('_id createdAt disbursement.date disbursement.time');
+  const contracts = await query.lean().exec();
+  const sortedContracts = sortActivatedContracts(contracts);
+  if (!pagination) return { contracts: sortedContracts, totalCount: null };
+
   const totalCount = sortedContracts.length;
   const pageIds = sortedContracts
     .slice(pagination.skip, pagination.skip + pagination.limit)
@@ -432,6 +454,14 @@ router.get('/customers', async (req, res, next) => {
       $or: [
         { 'data.nameEn': { $type: 'string', $ne: '' } },
         { 'data.nameKh': { $type: 'string', $ne: '' } },
+        ...(req.query.all === 'true'
+          ? [
+            { 'data.phones': { $exists: true } },
+            { 'data.phone': { $type: 'string', $ne: '' } },
+            { 'data.telephone': { $type: 'string', $ne: '' } },
+            { 'data.relativePhones': { $exists: true } },
+          ]
+          : []),
       ],
     };
 
@@ -465,7 +495,13 @@ router.get('/customers', async (req, res, next) => {
                 $cond: [
                   { $ne: [{ $ifNull: [{ $arrayElemAt: ['$data.phones', 0] }, ''] }, ''] },
                   { $concat: ['phone:', { $toString: { $arrayElemAt: ['$data.phones', 0] } }] },
-                  { $concat: ['name:', { $toLower: name }] },
+                  {
+                    $cond: [
+                      { $ne: [{ $ifNull: ['$data.customerId', ''] }, ''] },
+                      { $concat: ['customer:', { $toString: '$data.customerId' }] },
+                      { $concat: ['name:', { $toLower: name }] },
+                    ],
+                  },
                 ],
               },
             ],
@@ -480,7 +516,7 @@ router.get('/customers', async (req, res, next) => {
         },
       },
       { $sort: { updatedAt: -1 } },
-      { $limit: 30 },
+      ...(req.query.all === 'true' ? [] : [{ $limit: 30 }]),
       {
         $project: {
           _id: 0,
@@ -489,7 +525,7 @@ router.get('/customers', async (req, res, next) => {
           nameKh: '$data.nameKh',
           gender: '$data.gender',
           dob: '$data.dob',
-          phones: '$data.phones',
+          phones: { $ifNull: ['$data.phones', { $ifNull: ['$data.phone', '$data.telephone'] }] },
           idType: '$data.idType',
           idNumber: '$data.idNumber',
           relativePhones: '$data.relativePhones',
@@ -643,7 +679,9 @@ router.get('/', async (req, res, next) => {
       if (!pagination) {
         const contracts = stage === 'redeemed'
           ? (await getRedeemedContracts(stageFilters[stage], null)).contracts
-          : await Contract.find(stageFilters[stage]).sort({ createdAt: -1 }).lean().exec();
+          : stage === 'activated_list'
+            ? (await getActivatedContracts(stageFilters[stage], null)).contracts
+            : await Contract.find(stageFilters[stage]).sort({ createdAt: -1 }).lean().exec();
         return {
           contracts,
           totalCount: null,
@@ -652,6 +690,7 @@ router.get('/', async (req, res, next) => {
 
       const filter = getContractListFilter(stage, pagination);
       if (stage === 'redeemed') return getRedeemedContracts(filter, pagination);
+      if (stage === 'activated_list') return getActivatedContracts(filter, pagination);
 
       const countFilter = { $and: [filter, getContractTenantFilter()] };
       const sort = stage === 'comments'
@@ -909,9 +948,19 @@ router.patch('/:id/installments/:month/more', async (req, res, next) => {
       return res.status(400).json({ message: 'Installment month must be a positive whole number' });
     }
     const amount = Number(req.body.amount);
-    const reason = requiredText(req.body.reason, 'Reason');
-    if (!Number.isFinite(amount) || amount <= 0 || reason.length > 1000) {
-      return res.status(400).json({ message: 'System Fee amount or reason is invalid' });
+    const submittedReason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+    const isNonCompliance = req.body.category === 'nonCompliance'
+      || submittedReason.toLowerCase() === 'non-compliance';
+    const category = isNonCompliance ? 'nonCompliance' : req.body.category ?? 'systemFee';
+    if (!['systemFee', 'nonCompliance'].includes(category)) {
+      return res.status(400).json({ message: 'Charge category is invalid' });
+    }
+    const reason = category === 'nonCompliance'
+      ? 'Non-Compliance'
+      : requiredText(submittedReason, 'Reason');
+    const comment = typeof req.body.comment === 'string' ? req.body.comment.trim() : '';
+    if (!Number.isFinite(amount) || amount <= 0 || reason.length > 1000 || comment.length > 1000) {
+      return res.status(400).json({ message: 'Charge amount or reason is invalid' });
     }
 
     const contract = await Contract.findOne({ _id: req.params.id, status: 'activated' }).lean();
@@ -931,6 +980,8 @@ router.patch('/:id/installments/:month/more', async (req, res, next) => {
       chargeId: new mongoose.Types.ObjectId().toString(),
       amount: roundMoney(amount),
       reason,
+      category,
+      ...(comment ? { comment } : {}),
       recordedAt: new Date(),
     };
     const rows = contract.paymentSchedule.rows.map((scheduleRow, index) => {
@@ -2148,6 +2199,18 @@ router.patch('/:id/actions', async (req, res, next) => {
       if (!updated) {
         return res.status(409).json({ message: 'The contract changed while saving; refresh and try again' });
       }
+    } else if (action === 'updateContractSys') {
+      if (typeof details.contractSys !== 'string' || details.contractSys.trim().length > 100) {
+        return res.status(400).json({ message: 'Contract Sys must be text with 100 characters or fewer' });
+      }
+      updated = await Contract.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          status: { $in: ['activated', 'pending_redeem'] },
+        },
+        { $set: { contractSys: details.contractSys.trim() } },
+        { new: true, runValidators: true },
+      );
     } else if (action === 'requestRedeem' || action === 'requestRenew') {
       const redemptionType = action === 'requestRenew' ? 'Renew' : 'Redeem';
       const redeemedBy = requiredText(details.redeemedBy, `${redemptionType} By`);
@@ -2197,10 +2260,36 @@ router.patch('/:id/actions', async (req, res, next) => {
         {
           $set: {
             status: 'redeemed',
-            deviceStatus: 'Pending Unenrole',
+            deviceStatus: 'Enroled',
             'redemption.status': currentContract.redemption?.type === 'Renew' ? 'Renew' : 'Redeem',
             'redemption.redeemConfirmedAt': completedAt,
             'redemption.redeemedAt': completedAt,
+          },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'requestRedeemUnenrole') {
+      const unenroledBy = requiredText(details.unenroledBy, 'Unenrole By');
+      const contract = await Contract.findOne({
+        _id: req.params.id,
+        status: 'redeemed',
+        deviceStatus: 'Enroled',
+      }).select('updatedAt redemption.type').lean();
+      if (!contract) {
+        return res.status(409).json({ message: 'A redeemed, enrolled device is required before requesting unenrolment' });
+      }
+      updated = await Contract.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          status: 'redeemed',
+          deviceStatus: 'Enroled',
+          updatedAt: contract.updatedAt,
+        },
+        {
+          $set: {
+            deviceStatus: 'Pending Unenrole',
+            'redemption.unenroledBy': unenroledBy,
+            'redemption.unenroleRequestedAt': new Date(),
           },
         },
         { new: true, runValidators: true },

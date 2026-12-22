@@ -11,7 +11,7 @@ import useContractList from '../../../contract/hooks/useContractList';
 import formatContractNumber from '../../../contract/utils/formatContractNumber';
 import formatDateTime from '../../../contract/utils/formatDateTime';
 import { getCurrentInstallmentRows, getInstallmentRows } from '../installmentRows';
-import { addInstallmentMoreCharge, applyContractAction, listContracts, submitInstallmentPayment, submitInstallmentPayoff, submitInstallmentPenalty, waiveInstallmentPenalty } from '../../../../services/contracts';
+import { addInstallmentMoreCharge, applyContractAction, listContracts, submitInstallmentPayment, submitInstallmentPayoff, waiveInstallmentPenalty } from '../../../../services/contracts';
 import RepaymentSchedule from '../components/RepaymentSchedule';
 
 const TABS = [
@@ -125,7 +125,7 @@ function InstallmentActionsMenu({ onAction, canPerform, canComment, isOverdue })
 
     const items = [
         ['Repayment Schedule', <MdOutlinePayments className="text-sm text-blue-600" />, 'repayment', 'repayment'],
-        ['Penalty for Non-Compliance', <MdOutlineWarningAmber className="text-sm text-amber-600" />, 'penalty', 'penalty'],
+        ['Non-Compliance', <MdOutlineWarningAmber className="text-sm text-amber-600" />, 'penalty', 'penalty'],
         ['Payment Schedule', <HiMiniCalendarDateRange className="text-sm text-green-600" />, 'schedule', 'payment_schedule'],
         ['Comment', <FaCommentDots className="text-sm text-violet-600" />, 'comment', 'comment'],
     ];
@@ -556,11 +556,6 @@ export default function Installment() {
                     }}
                     onSubmitPayoff={async (details) => {
                         await submitInstallmentPayoff(selectedAction.item.contract._id, details);
-                        await refresh();
-                        setSelectedAction(null);
-                    }}
-                    onSubmitPenalty={async (month, details) => {
-                        await submitInstallmentPenalty(selectedAction.item.contract._id, month, details);
                         await refresh();
                         setSelectedAction(null);
                     }}

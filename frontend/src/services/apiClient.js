@@ -43,7 +43,9 @@ export async function apiRequest(path, options = {}) {
         response = await fetch(`${STAFF_API_PATH}${path}`, requestConfig);
     }
     const payload = await response.json().catch(() => ({}));
-    if (response.status === 401 && !path.startsWith('/auth/') && typeof window !== 'undefined') {
+    if (response.status === 401
+        && !['/auth/login', '/auth/verify-two-factor', '/auth/logout'].includes(path)
+        && typeof window !== 'undefined') {
         window.dispatchEvent(new Event('account-session-expired'));
     }
     if (!response.ok) {

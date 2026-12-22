@@ -48,6 +48,8 @@ test('registers workflow collections on the application connection', () => {
   ];
 
   assert.ok(appModels.every((model) => model.db === appConnection));
+  assert.equal(Contract.schema.path('contractSys').instance, 'String');
+  assert.equal(Contract.schema.path('contractSys').options.maxlength, 100);
 });
 
 test('registers Daily Entry records on the dedicated database connection', () => {

@@ -9,7 +9,7 @@ import {
   verifySessionToken,
 } from './accountAuth.js';
 
-function createAuthenticatedRequest(method = 'GET') {
+function createAuthenticatedRequest(method = 'GET', sessionId = 'active-session') {
   const account = {
     _id: 'account-all-subbrands',
     accountId: 'AC-ALL',
@@ -18,10 +18,15 @@ function createAuthenticatedRequest(method = 'GET') {
     brandId: 'brand-all-subbrands',
     subBrandIds: ['subbrand-one', 'subbrand-two'],
     authVersion: 0,
+    activeSessions: [{
+      sessionId,
+      authVersion: 0,
+      expiresAt: new Date(Date.now() + 60_000),
+    }],
     isActive: true,
     isSuperAdmin: false,
   };
-  const token = createSessionToken(account);
+  const token = createSessionToken(account, sessionId);
   const headers = {
     origin: 'http://localhost:5173',
     'x-subbrand-id': 'all',
@@ -33,6 +38,9 @@ function createAuthenticatedRequest(method = 'GET') {
   };
   const res = {
     statusCode: 200,
+    setHeader(name, value) {
+      this.headers = { ...(this.headers || {}), [name]: value };
+    },
     status(code) {
       this.statusCode = code;
       return this;
@@ -53,7 +61,12 @@ test('verifies signed Account sessions and rejects modified tokens', () => {
     const payload = verifySessionToken(token);
     assert.equal(payload.sub, '507f1f77bcf86cd799439011');
     assert.equal(payload.version, 3);
+    assert.equal(payload.sid, undefined);
     assert.equal(typeof payload.exp, 'number');
+    assert.equal(
+      verifySessionToken(createSessionToken({ _id: '507f1f77bcf86cd799439011', authVersion: 3 }, 'device-session')).sid,
+      'device-session',
+    );
     const [encodedPayload, signature] = token.split('.');
     const changedSignature = `${signature[0] === 'a' ? 'b' : 'a'}${signature.slice(1)}`;
     assert.equal(verifySessionToken(`${encodedPayload}.${changedSignature}`), null);
@@ -217,6 +230,82 @@ test('allows All-Subbrand reads only across Subbrands assigned to the Account', 
   assert.deepEqual(context.availableSubBrandIds, ['subbrand-one', 'subbrand-two']);
   assert.equal(context.allSubBrands, true);
   assert.equal(context.brandId, 'brand-all-subbrands');
+});
+
+test('rejects a session token after its Account auth version has changed', async (t) => {
+  const previousSecret = process.env.ACCOUNT_SESSION_SECRET;
+  process.env.ACCOUNT_SESSION_SECRET = 'session-secret-for-tests-0123456789';
+  const { account, req, res } = createAuthenticatedRequest();
+  account.authVersion += 1;
+  t.mock.method(Account, 'findById', () => ({
+    select: () => ({ lean: async () => account }),
+  }));
+  let nextCalled = false;
+
+  try {
+    await requireAccountAuth(req, res, () => {
+      nextCalled = true;
+    });
+  } finally {
+    if (previousSecret === undefined) delete process.env.ACCOUNT_SESSION_SECRET;
+    else process.env.ACCOUNT_SESSION_SECRET = previousSecret;
+  }
+
+  assert.equal(res.statusCode, 401);
+  assert.match(res.headers['Set-Cookie'], /Max-Age=0/);
+  assert.equal(nextCalled, false);
+});
+
+test('rejects a signed session that was evicted from the Account device limit', async (t) => {
+  const previousSecret = process.env.ACCOUNT_SESSION_SECRET;
+  process.env.ACCOUNT_SESSION_SECRET = 'session-secret-for-tests-0123456789';
+  const { account, req, res } = createAuthenticatedRequest();
+  account.activeSessions = [];
+  t.mock.method(Account, 'findById', () => ({
+    select: () => ({ lean: async () => account }),
+  }));
+  let nextCalled = false;
+
+  try {
+    await requireAccountAuth(req, res, () => {
+      nextCalled = true;
+    });
+  } finally {
+    if (previousSecret === undefined) delete process.env.ACCOUNT_SESSION_SECRET;
+    else process.env.ACCOUNT_SESSION_SECRET = previousSecret;
+  }
+
+  assert.equal(res.statusCode, 401);
+  assert.match(res.headers['Set-Cookie'], /Max-Age=0/);
+  assert.equal(nextCalled, false);
+});
+
+test('rejects the oldest signed session when the configured device limit is lowered', async (t) => {
+  const previousSecret = process.env.ACCOUNT_SESSION_SECRET;
+  process.env.ACCOUNT_SESSION_SECRET = 'session-secret-for-tests-0123456789';
+  const { account, req, res } = createAuthenticatedRequest('GET', 'old-session');
+  account.maxDeviceSessions = 1;
+  account.activeSessions = [
+    { sessionId: 'old-session', authVersion: 0, expiresAt: new Date(Date.now() + 60_000) },
+    { sessionId: 'new-session', authVersion: 0, expiresAt: new Date(Date.now() + 60_000) },
+  ];
+  t.mock.method(Account, 'findById', () => ({
+    select: () => ({ lean: async () => account }),
+  }));
+  let nextCalled = false;
+
+  try {
+    await requireAccountAuth(req, res, () => {
+      nextCalled = true;
+    });
+  } finally {
+    if (previousSecret === undefined) delete process.env.ACCOUNT_SESSION_SECRET;
+    else process.env.ACCOUNT_SESSION_SECRET = previousSecret;
+  }
+
+  assert.equal(res.statusCode, 401);
+  assert.match(res.headers['Set-Cookie'], /Max-Age=0/);
+  assert.equal(nextCalled, false);
 });
 
 test('rejects writes while All-Subbrand scope is selected', async (t) => {

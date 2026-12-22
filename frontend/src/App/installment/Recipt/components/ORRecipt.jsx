@@ -98,7 +98,7 @@ const ORRecipt = ({ receipts, selectedContractId, selectedReceipt }) => {
                                 </tr>
                                 <tr className='border '>
                                     <td className='border p-2 w-70'>ប្រាក់ពិន័យ(Penalty)</td>
-                                    <td className='border p-2 '>{formatOptionalMoney(details.amounts.penalty)}</td>
+                                    <td className='border p-2 '>{formatReceiptAmount(details.amounts.penalty, details.penaltyBreakdown)}</td>
                                     <td className='border p-2 '>បន្តសេវ៉ាបញ្ចាំ</td>
                                     <td className='p-2 flex items-center justify-center'>
                                         <div className='w-5 h-5 border border-blue-300 text-center leading-5'>{details.isPaid ? '✓' : ''}</div>

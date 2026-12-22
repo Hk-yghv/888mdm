@@ -289,6 +289,28 @@ export default function CustomerContractView() {
       </article>
       <br />
       <article className="customer-contract-paper mx-auto p-10 text-justify" style={{ fontFamily: 'simreap' }} aria-label="Blank A4 contract sheet">
+        <h1 className="text-center" style={{ fontFamily: 'moul' }}>លិខិតធានាអះអាង</h1>
+        <p>
+          ខ្ញុំបាទ/នាងខ្ញុំឈ្មោះ................................កាន់អតសញ្ញាណបណ្ណលេខ.................ចុះទី............
+          មានអាសយដ្ឋាននៅផ្ទះលេខ...........ភូមិ.............ឃុំ.................ស្រុក...................ខេត្ត...........។
+          <br /><br />
+          សូមបញ្ជាក់ និងយល់ព្រមថាពីពេលនេះតទៅ រាល់ពេលដែលត្រូវបង់សងប្រាក់ត្រឡបមកក្រុមហ៊ុនវិញគឺត្រូវផ្ទេរទៅគណនីដែលបានកំណត់ខាងក្រោមប៉ុណ្នោះ៖ br
+
+        </p>
+        <table className="border border-gray-500 w-full p-2">
+          <tbody>
+            <tr>
+              <td>ឈ្មោះធនាគារ</td>
+              <td>ឈ្មោះគណនីធធនាគារ</td>
+              <td>លេខគណនីធនាគារ</td>
+            </tr>
+            <tr>
+              <td>Advanced Bank of Asia Limited</td>
+              <td>SREYLEN ROEURN</td>
+              <td>008546023</td>
+            </tr>
+          </tbody>
+        </table>
 
       </article>
       <br />

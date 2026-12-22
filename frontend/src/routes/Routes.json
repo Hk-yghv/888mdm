@@ -5,6 +5,7 @@
     "dashboard": "/dashboard",
     "dashboardDetail": "/dashboard/:metric/detail",
     "customer": "/customer",
+    "customerPhoneNumbers": "/customer/phone-numbers",
     "target": "/target",
     "customerContract": {
         "list": "/customer-contract",

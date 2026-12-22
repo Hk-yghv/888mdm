@@ -9,7 +9,9 @@ import { decryptTelegramBotToken } from '../utils/telegramBotToken.js';
 import {
   clearSessionCookie,
   publicAccountSession,
+  registerAccountSession,
   requireAccountAuth,
+  revokeAccountSession,
   setSessionCookie,
 } from '../middleware/accountAuth.js';
 import { loginIpRateLimiter } from '../middleware/loginIpRateLimit.js';
@@ -159,7 +161,8 @@ router.post('/login', loginIpRateLimiter, async (req, res, next) => {
     }
 
     await account.save();
-    setSessionCookie(res, account);
+    const session = await registerAccountSession(account._id);
+    setSessionCookie(res, session.account, session.sessionId);
     return res.json(await getSessionData(account._id));
   } catch (error) {
     return next(error);
@@ -198,7 +201,8 @@ router.post('/verify-two-factor', async (req, res, next) => {
     account.twoFactorExpiresAt = null;
     account.twoFactorAttempts = 0;
     await account.save();
-    setSessionCookie(res, account);
+    const session = await registerAccountSession(account._id);
+    setSessionCookie(res, session.account, session.sessionId);
     return res.json(await getSessionData(account._id));
   } catch (error) {
     return next(error);
@@ -213,9 +217,14 @@ router.get('/session', requireAccountAuth, async (req, res, next) => {
   }
 });
 
-router.post('/logout', (_req, res) => {
-  clearSessionCookie(res);
-  return res.json({ success: true });
+router.post('/logout', async (req, res, next) => {
+  try {
+    await revokeAccountSession(req);
+    clearSessionCookie(res);
+    return res.json({ success: true });
+  } catch (error) {
+    return next(error);
+  }
 });
 
 export default router;

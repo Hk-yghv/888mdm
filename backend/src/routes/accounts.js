@@ -9,7 +9,7 @@ import Role from '../models/Role.js';
 import SubBrand from '../models/SubBrand.js';
 import TelegramBot from '../models/TelegramBot.js';
 import { appConnection } from '../db/connections.js';
-import { setSessionCookie } from '../middleware/accountAuth.js';
+import { registerAccountSession, setSessionCookie } from '../middleware/accountAuth.js';
 import { nextSequenceValue } from '../utils/sequence.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
 import { canManageBrand } from '../utils/brandAccess.js';
@@ -21,6 +21,7 @@ const permissionActions = new Set([
   'history', 'permissions', 'print', 'export', 'calculate', 'comment', 'portal_qr',
   'submit', 'cancel', 'enrole', 'failed', 'payment', 'terminate', 'link',
   'payment_schedule', 'confirm_redeem', 'reject_redeem', 'confirm_unenrole',
+  'edit_contract_sys',
   'show_history', 'repayment', 'penalty', 'view_facebook_uid',
   'view_telegram_uid', 'view_url_file',
 ]);
@@ -57,6 +58,14 @@ export function normalizeAccountUsernameDisplay(value) {
   const username = value.trim();
   normalizeAccountUsername(username);
   return username;
+}
+
+export function normalizeMaxDeviceSessions(value) {
+  const maxDeviceSessions = Number(value);
+  if (!Number.isInteger(maxDeviceSessions) || maxDeviceSessions < 1 || maxDeviceSessions > 20) {
+    throw requestError('Maximum devices must be a whole number from 1 to 20');
+  }
+  return maxDeviceSessions;
 }
 
 function readText(value, label, maxLength, required = false) {
@@ -110,6 +119,7 @@ function publicAccount(account) {
   for (const field of [
     'passwordHash', 'authVersion', 'loginAttempts', 'loginLockedUntil',
     'twoFactorChallengeHash', 'twoFactorCodeHash', 'twoFactorExpiresAt', 'twoFactorAttempts',
+    'activeSessions',
   ]) delete value[field];
   return value;
 }
@@ -146,6 +156,9 @@ async function buildValues(body, { creating = false } = {}) {
     throw requestError('2FA must be true or false');
   }
   const twoFactorEnabled = body.twoFactorEnabled ?? false;
+  const maxDeviceSessions = body.maxDeviceSessions === undefined
+    ? undefined
+    : normalizeMaxDeviceSessions(body.maxDeviceSessions);
   const telegramChatId = readText(body.telegramChatId, 'Telegram ID', 20, twoFactorEnabled);
   if (telegramChatId && !/^-?\d{1,20}$/.test(telegramChatId)) {
     throw requestError('Telegram ID must contain only digits and may start with a minus sign');
@@ -188,6 +201,7 @@ async function buildValues(body, { creating = false } = {}) {
     telegramBotId: body.telegramBotId || null,
     telegramChatId,
     twoFactorEnabled,
+    ...(maxDeviceSessions === undefined ? {} : { maxDeviceSessions }),
   };
   if (password) values.passwordHash = await hashPassword(password);
   return values;
@@ -395,7 +409,8 @@ router.put('/profile', async (req, res, next) => {
     account.twoFactorExpiresAt = null;
     account.twoFactorAttempts = 0;
     await account.save();
-    setSessionCookie(res, account);
+    const session = await registerAccountSession(account._id);
+    setSessionCookie(res, session.account, session.sessionId);
     await account.populate(populateFields);
     return res.json({ account: publicAccount(account) });
   } catch (error) {
@@ -428,8 +443,11 @@ router.put('/:id', async (req, res, next) => {
     if (!canManageBrand(req, values.brandId)) return res.status(403).json({ message: 'Accounts can only be assigned to your Brand' });
     const accountFilter = getAccountUpdateFilter(req, req.params.id);
     const current = await Account.findOne(accountFilter)
-      .select('brandId twoFactorEnabled telegramBotId telegramChatId roleId subBrandId subBrandIds');
+      .select('brandId twoFactorEnabled telegramBotId telegramChatId roleId subBrandId subBrandIds maxDeviceSessions');
     if (!current) return res.status(404).json({ message: 'Account was not found' });
+    if (values.maxDeviceSessions === undefined) {
+      values.maxDeviceSessions = Number(current.maxDeviceSessions) || 1;
+    }
     if (String(values.brandId) !== String(current.brandId) || String(values.roleId) !== String(current.roleId)) {
       await ensureRoleCapacity(values.roleId, values.brandId);
     }
@@ -445,8 +463,17 @@ router.put('/:id', async (req, res, next) => {
       || String(values.brandId) !== String(current.brandId)
       || String(values.roleId) !== String(current.roleId)
       || currentSubBrandIds.join(',') !== nextSubBrandIds.join(',');
+    const deviceLimitChanged = Number(values.maxDeviceSessions) !== (Number(current.maxDeviceSessions) || 1);
     const update = { $set: values };
     if (securityChanged) update.$inc = { authVersion: 1 };
+    if (deviceLimitChanged) {
+      update.$push = {
+        activeSessions: {
+          $each: [],
+          $slice: -values.maxDeviceSessions,
+        },
+      };
+    }
     const account = await Account.findOneAndUpdate(
       accountFilter,
       update,

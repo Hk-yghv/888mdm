@@ -123,6 +123,14 @@ export async function searchCustomers(search = '') {
   return payload.customers;
 }
 
+export async function listPhoneDirectoryCustomers() {
+  const payload = await request('/contracts/customers?all=true');
+  if (!Array.isArray(payload.customers)) {
+    throw new Error('The server returned an invalid customer phone directory');
+  }
+  return payload.customers;
+}
+
 export async function getCustomerDetails(customerId) {
   if (!customerId) throw new Error('A Customer ID is required');
   const payload = await request(`/contracts/customer/${encodeURIComponent(customerId)}`);

@@ -8,6 +8,7 @@ import ContractNumberLink from '../../components/ContractNumberLink';
 import { applyContractAction, getNextOrReceiptNumber } from '../../../../services/contracts';
 import NameSelect from '../../../settings/Name/components/NameSelect';
 import { hasPaidScheduleMoreCharges } from '../../../installment/installment/repaymentScheduleUtils';
+import { usePageActionPermissions } from '../../../../utils/pageTabPermissions';
 
 const getCambodiaDate = () => {
     const parts = new Intl.DateTimeFormat('en-CA', {
@@ -37,12 +38,15 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
     const [receiptError, setReceiptError] = useState('');
     const [saving, setSaving] = useState(false);
     const [actionError, setActionError] = useState('');
+    const [actionMode, setActionMode] = useState('');
+    const canManageUnenrole = usePageActionPermissions('/contract/redeem/redeem_list', 'unenrole')('confirm_unenrole');
 
     const openConfirmation = (contract, action) => {
-        if (action !== 'confirmRedeemUnenrole') return;
+        if (!['requestRedeemUnenrole', 'confirmRedeemUnenrole'].includes(action)) return;
+        setActionMode(action === 'requestRedeemUnenrole' ? 'request' : 'confirm');
         setSelectedContract(contract);
         setRedeemedBy(contract.redemption?.redeemedBy || '');
-        setUnenroledBy(contract.redemption?.unenroledBy || '');
+        setUnenroledBy(action === 'requestRedeemUnenrole' ? '' : contract.redemption?.unenroledBy || '');
         setConfirmedUnenroledBy(contract.redemption?.confirmedUnenroledBy || '');
         setMoreAmount('');
         setMoreReason('');
@@ -83,6 +87,28 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
     const confirmUnenrole = async (event) => {
         event.preventDefault();
         if (!selectedContract || saving) return;
+        if (actionMode === 'request') {
+            if (!unenroledBy.trim()) {
+                setActionError('Please select Unenrole By');
+                return;
+            }
+            setSaving(true);
+            setActionError('');
+            try {
+                await applyContractAction(selectedContract._id, {
+                    action: 'requestRedeemUnenrole',
+                    unenroledBy: unenroledBy.trim(),
+                });
+                setSelectedContract(null);
+                setActionMode('');
+                await refresh();
+            } catch (requestError) {
+                setActionError(requestError.message || 'Could not request device unenrolment');
+            } finally {
+                setSaving(false);
+            }
+            return;
+        }
         if (!redeemedBy.trim() || !unenroledBy.trim() || !confirmedUnenroledBy.trim()) {
             setActionError('Please select Redeem By, Unenrole By, and Confirm Unenrole By');
             return;
@@ -109,6 +135,7 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                 } : {}),
             });
             setSelectedContract(null);
+            setActionMode('');
             await refresh();
         } catch (requestError) {
             setActionError(requestError.message || 'Could not confirm device unenrolment');
@@ -129,7 +156,7 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                         <th className='py-2 px-2'>Create By</th>
                         <th className='py-2 px-2'>Redeem By</th>
                         <th className='py-2 px-2'>Unenrole By</th>
-                        <th className='py-2 px-2'>Confirm Unenrole By</th>
+                        <th className='py-2 px-2'>Confirm By</th>
                         <th className='py-2 px-2 text-center'>Product</th>
                         <th className='py-2 px-2'>Model</th>
                         <th className='py-2 px-2'>Serial Number</th>
@@ -166,7 +193,32 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                                 <td className='py-2 px-2'>{data.color || '—'}</td>
                                 <td className='py-2 px-2 text-center'><StatusBadge value={item.deviceStatus || (item.status === 'pending_unenrole' ? 'Pending Unenrole' : 'Unenrole')} /></td>
                                 <td className='py-2 px-2 text-center'>{item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}</td>
-                                <td className='py-2 px-2 text-right'><ContractActionsMenu contract={item} stage='redeemed_unenroled' onAction={openConfirmation} /></td>
+                                <td className='py-2 px-2 text-right'>
+                                    <div className='flex items-center justify-end gap-2'>
+                                        {canManageUnenrole && item.status === 'redeemed' && item.deviceStatus === 'Enroled' && (
+                                            <button
+                                                type='button'
+                                                onClick={() => openConfirmation(item, 'requestRedeemUnenrole')}
+                                                className='rounded-md bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800'
+                                            >
+                                                Unenrole
+                                            </button>
+                                        )}
+                                        {canManageUnenrole && (
+                                            item.status === 'pending_unenrole'
+                                            || (item.status === 'redeemed' && item.deviceStatus === 'Pending Unenrole')
+                                        ) && (
+                                            <button
+                                                type='button'
+                                                onClick={() => openConfirmation(item, 'confirmRedeemUnenrole')}
+                                                className='rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800'
+                                            >
+                                                Confirm
+                                            </button>
+                                        )}
+                                        <ContractActionsMenu contract={item} stage='redeemed_unenroled' onAction={openConfirmation} />
+                                    </div>
+                                </td>
                             </tr>
                         );
                     })}
@@ -180,17 +232,38 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                         aria-labelledby='confirm-redeem-unenrole-title'
                         className='w-full max-w-lg rounded-lg bg-white p-5 shadow-xl'
                     >
-                        <h2 id='confirm-redeem-unenrole-title' className='text-lg font-bold text-gray-800'>Confirm Unenrole</h2>
+                        <h2 id='confirm-redeem-unenrole-title' className='text-lg font-bold text-gray-800'>
+                            {actionMode === 'request' ? 'Unenrole Device' : 'Confirm Unenrole'}
+                        </h2>
                         <p className='mt-1 text-sm text-gray-600'>
                             {selectedContract.data?.nameEn || selectedContract.data?.nameKh || 'Customer'} · Contract {formatContractNumber(selectedContract.contractNumber)}
                         </p>
-                        <p className='mt-2 text-sm text-gray-600'>
-                            Confirming unenrolment updates all Redeem contracts with the same IMEI. Active contracts are not affected.
-                        </p>
-                        <p className='mt-2 text-xs text-blue-800'>
-                            System Fees already paid through the Repayment Schedule should not be entered again. Only add a separate amount if another charge is due during unenrolment.
-                        </p>
+                        {actionMode === 'request' ? (
+                            <p className='mt-2 text-sm text-gray-600'>Enter the person performing unenrolment. The device status will change to Pending Unenrole for confirmation.</p>
+                        ) : (
+                            <>
+                                <p className='mt-2 text-sm text-gray-600'>
+                                    Confirming unenrolment updates all Redeem contracts with the same IMEI. Active contracts are not affected.
+                                </p>
+                                <p className='mt-2 text-xs text-blue-800'>
+                                    System Fees already paid through the Repayment Schedule should not be entered again. Only add a separate amount if another charge is due during unenrolment.
+                                </p>
+                            </>
+                        )}
                         <form onSubmit={confirmUnenrole} className='mt-4 space-y-3'>
+                            {actionMode === 'request' ? (
+                                <label className='block text-sm font-medium text-gray-700'>
+                                    Unenrole By
+                                    <NameSelect
+                                        value={unenroledBy}
+                                        onChange={setUnenroledBy}
+                                        disabled={saving}
+                                        placeholder='Select Unenrole By'
+                                        className='mt-1'
+                                    />
+                                </label>
+                            ) : (
+                                <>
                             {!selectedContract.redemption?.redeemedBy && (
                                 <label className='block text-sm font-medium text-gray-700'>
                                     Redeem By
@@ -216,12 +289,12 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                                 </label>
                             )}
                             <label className='block text-sm font-medium text-gray-700'>
-                                Confirm Unenrole By
+                                Confirm By
                                 <NameSelect
                                     value={confirmedUnenroledBy}
                                     onChange={setConfirmedUnenroledBy}
                                     disabled={saving}
-                                    placeholder='Select confirm unenrole by'
+                                    placeholder='Select Confirm By'
                                     className='mt-1'
                                 />
                             </label>
@@ -290,6 +363,8 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                                     </>
                                 )}
                             </div>
+                                </>
+                            )}
                             {actionError && <p role='alert' className='text-sm text-red-600'>{actionError}</p>}
                             <div className='flex justify-end gap-2 pt-2'>
                                 <button
@@ -305,7 +380,7 @@ export default function TableUnenroleDevice({ onCountChange, currentPage = 1, it
                                     disabled={saving || receiptLoading || Boolean(receiptError)}
                                     className='rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50'
                                 >
-                                    {saving ? 'Confirming…' : 'Confirm Unenrole'}
+                                    {saving ? 'Saving…' : actionMode === 'request' ? 'Unenrole' : 'Confirm Unenrole'}
                                 </button>
                             </div>
                         </form>

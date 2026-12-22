@@ -2051,6 +2051,21 @@
     font-weight: 800;
 }
 
+.snapshot-progress-amount {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 6px;
+    color: #64748b;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.snapshot-progress-amount strong {
+    color: #0f766e;
+    font-weight: 700;
+}
+
 .snapshot-progress-track {
     height: 7px;
     width: 100%;
@@ -2260,7 +2275,8 @@
 
     html[data-theme="dark"] .dashboard-root .card-label,
     html[data-theme="dark"] .dashboard-root .sync-time-box,
-    html[data-theme="dark"] .dashboard-root .snapshot-progress-header {
+    html[data-theme="dark"] .dashboard-root .snapshot-progress-header,
+    html[data-theme="dark"] .dashboard-root .snapshot-progress-amount {
         color: #cbd5e1;
     }
 

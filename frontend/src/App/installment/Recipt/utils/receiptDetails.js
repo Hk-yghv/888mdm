@@ -6,6 +6,23 @@ function isPayoffPayment(payment) {
         || (Array.isArray(payment.allocations) && payment.allocations.length > 0);
 }
 
+function getOtherChargeTotals(row) {
+    return (Array.isArray(row?.otherCharges) ? row.otherCharges : []).reduce((totals, charge) => {
+        const chargeAmount = Math.max(0, Number(charge.amount) || 0);
+        const isNonCompliance = charge.category === 'nonCompliance'
+            || String(charge.reason || '').trim().toLowerCase() === 'non-compliance';
+        if (isNonCompliance) totals.nonCompliance += chargeAmount;
+        else totals.systemFee += chargeAmount;
+        return totals;
+    }, { systemFee: 0, nonCompliance: 0 });
+}
+
+function getRemainingNonCompliance(row, otherPaidBeforePayment) {
+    const chargeTotals = getOtherChargeTotals(row);
+    const paidBeyondSystemFee = Math.max(0, otherPaidBeforePayment - chargeTotals.systemFee);
+    return Math.max(0, chargeTotals.nonCompliance - paidBeyondSystemFee);
+}
+
 function getPayoffAmounts(contract, payment) {
     const rows = contract?.paymentSchedule?.rows;
     if (!Array.isArray(rows) || !Array.isArray(payment.allocations) || !payment.allocations.length) return null;
@@ -38,42 +55,86 @@ function getPayoffAmounts(contract, payment) {
         const baseRatio = scheduledBase > 0 ? allocatedBase / scheduledBase : 0;
         const allocatedPrincipal = principal * baseRatio;
         const allocatedInterest = interest * baseRatio;
+        const chargeTotals = getOtherChargeTotals(row);
+        const remainingNonCompliance = Math.max(
+            0,
+            chargeTotals.nonCompliance - Math.max(0, otherPaidBeforePayoff - chargeTotals.systemFee),
+        );
+        const allocatedNonCompliance = allocation.nonComplianceAmount == null
+            ? Math.min(allocatedOther, remainingNonCompliance)
+            : Math.min(allocatedOther, Math.max(0, Number(allocation.nonComplianceAmount) || 0));
 
         totals.principal += allocatedPrincipal;
         totals.interest += allocatedInterest;
         totals.principalByMonth.push(allocatedPrincipal);
         totals.interestByMonth.push(allocatedInterest);
         totals.penalty += Math.max(0, amountForSchedule - allocatedBase);
-        totals.systemFee += allocatedOther;
+        totals.systemFee += Math.max(0, allocatedOther - allocatedNonCompliance);
+        totals.nonCompliance += allocatedNonCompliance;
         return totals;
-    }, { principal: 0, interest: 0, penalty: 0, systemFee: 0, principalByMonth: [], interestByMonth: [] });
+    }, {
+        principal: 0,
+        interest: 0,
+        penalty: 0,
+        systemFee: 0,
+        nonCompliance: 0,
+        principalByMonth: [],
+        interestByMonth: [],
+    });
 }
 
-function getAmountsFromPayoff(receipt, payoffAmounts) {
+function getReceiptAmountDetails(receipt, payoffAmounts) {
     const { row = {}, payment = {} } = receipt || {};
-    const isPenalty = payment.kind === 'penalty';
+    const isNonCompliance = payment.kind === 'penalty'
+        || /^non-compliance(?:-|$)/i.test(String(payment.paymentType || ''));
     const isSystemFee = ['other', 'system_fee', 'systemFee'].includes(payment.kind);
-    const principal = isPenalty || isSystemFee ? 0 : (payoffAmounts?.principal ?? (Number(row.principal) || 0));
-    const interest = isPenalty || isSystemFee ? 0 : (payoffAmounts?.interest ?? (Number(row.interest) || 0));
-    const penalty = isSystemFee ? 0 : Number(payment.penaltyAmount)
-        || (isPenalty ? Number(payment.paymentAmount) || 0 : payoffAmounts?.penalty || 0);
-    const systemFee = Number(payment.systemFeeAmount ?? payment.otherAmount ?? payment.other ?? payoffAmounts?.systemFee)
-        || (isSystemFee ? Number(payment.paymentAmount) || 0 : 0);
+    const principal = isNonCompliance || isSystemFee ? 0 : (payoffAmounts?.principal ?? (Number(row.principal) || 0));
+    const interest = isNonCompliance || isSystemFee ? 0 : (payoffAmounts?.interest ?? (Number(row.interest) || 0));
+    const reportedOtherAmount = payment.otherAmount ?? payment.systemFeeAmount ?? payment.other;
+    const totalOtherAmount = isSystemFee
+        ? Number(payment.systemFeeAmount ?? payment.otherAmount ?? payment.paymentAmount) || 0
+        : reportedOtherAmount != null
+            ? Math.max(0, Number(reportedOtherAmount) || 0)
+            : (payoffAmounts?.systemFee || 0) + (payoffAmounts?.nonCompliance || 0);
+    const paidOtherBeforePayment = payment.status === 'Paid' || payment.status === 'Paid off'
+        ? Math.max(0, (Number(row.otherPaid) || 0) - totalOtherAmount)
+        : Number(row.otherPaid) || 0;
+    const explicitNonComplianceAmount = payment.nonComplianceAmount;
+    const nonCompliance = isNonCompliance
+        ? Number(explicitNonComplianceAmount ?? payment.penaltyAmount ?? payment.paymentAmount) || 0
+        : explicitNonComplianceAmount != null
+            ? Math.min(totalOtherAmount, Math.max(0, Number(explicitNonComplianceAmount) || 0))
+            : payoffAmounts
+                ? Math.min(totalOtherAmount, payoffAmounts.nonCompliance)
+                : Math.min(totalOtherAmount, getRemainingNonCompliance(row, paidOtherBeforePayment));
+    const latePenalty = isNonCompliance || isSystemFee
+        ? 0
+        : Number(payment.penaltyAmount) || payoffAmounts?.penalty || 0;
+    const penalty = latePenalty + nonCompliance;
+    const systemFee = Math.max(0, totalOtherAmount - (isSystemFee ? 0 : nonCompliance));
     const other = Number(payment.otherMiscAmount ?? payment.miscellaneousAmount) || 0;
-    return { principal, interest, penalty, systemFee, other, total: Number(payment.paymentAmount) || 0 };
+    return {
+        amounts: { principal, interest, penalty, systemFee, other, total: Number(payment.paymentAmount) || 0 },
+        penaltyBreakdown: nonCompliance > 0 ? [latePenalty, nonCompliance] : null,
+        penaltyReason: nonCompliance > 0 && latePenalty > 0
+            ? 'Late payment penalty + Non-Compliance'
+            : nonCompliance > 0
+                ? 'Non-Compliance'
+                : latePenalty > 0 ? 'Late payment penalty' : '',
+    };
 }
 
 export function getReceiptAmounts(receipt) {
     const { contract = {}, payment = {} } = receipt || {};
     const payoffAmounts = isPayoffPayment(payment) ? getPayoffAmounts(contract, payment) : null;
-    return getAmountsFromPayoff(receipt, payoffAmounts);
+    return getReceiptAmountDetails(receipt, payoffAmounts).amounts;
 }
 
 export function getReceiptDetails(receipt) {
     const { contract = {}, payment = {} } = receipt || {};
     const data = contract.data || {};
     const payoffAmounts = isPayoffPayment(payment) ? getPayoffAmounts(contract, payment) : null;
-    const amounts = getAmountsFromPayoff(receipt, payoffAmounts);
+    const { amounts, penaltyBreakdown, penaltyReason } = getReceiptAmountDetails(receipt, payoffAmounts);
     const savedMethod = payment.paymentMethod || payment.payBy || payment.method || '';
     const accountMethod = payment.fromAccount || payment.toAccount || '';
     const paymentMethod = String(savedMethod || accountMethod).trim();
@@ -107,9 +168,8 @@ export function getReceiptDetails(receipt) {
             && !methodKey.includes('សាច់ប្រាក់')
             && methodKey !== 'tt'
             && methodKey !== 'transfer',
-        penaltyReason: isNonCompliance
-            ? 'Non-Compliance'
-            : amounts.penalty > 0 ? 'Late payment penalty' : '',
+        penaltyBreakdown,
+        penaltyReason: penaltyReason || (isNonCompliance ? 'Non-Compliance' : ''),
         isErasedPhone,
         systemFeeReason,
         otherReason: (typeof payment.otherReason === 'string' && payment.otherReason.trim())

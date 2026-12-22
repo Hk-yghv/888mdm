@@ -148,6 +148,77 @@ test('marks Non-Compliance and routes ERASE PHONE comments to the Erased checkbo
     assert.equal(details.isPaid, false);
 });
 
+test('shows schedule Non-Compliance with late penalty in the penalty total, not System Fee', () => {
+    const details = getReceiptDetails({
+        contract: {},
+        row: {
+            principal: 100,
+            interest: 23,
+            otherPaid: 18,
+            otherCharges: [
+                { amount: 10, reason: 'Extra fee', category: 'systemFee' },
+                { amount: 8, reason: 'Non-Compliance', category: 'nonCompliance' },
+            ],
+        },
+        payment: {
+            paymentAmount: 145,
+            penaltyAmount: 4,
+            otherAmount: 18,
+            systemFeeAmount: 18,
+            status: 'Paid',
+        },
+    });
+
+    assert.deepEqual(details.amounts, {
+        principal: 100,
+        interest: 23,
+        penalty: 12,
+        systemFee: 10,
+        other: 0,
+        total: 145,
+    });
+    assert.deepEqual(details.penaltyBreakdown, [4, 8]);
+    assert.equal(details.penaltyReason, 'Late payment penalty + Non-Compliance');
+});
+
+test('splits Non-Compliance from System Fee across payoff allocations', () => {
+    const amounts = getReceiptAmounts({
+        contract: {
+            paymentSchedule: {
+                rows: [{
+                    month: 2,
+                    principal: 100,
+                    interest: 23,
+                    customerPaid: 145,
+                    otherPaid: 18,
+                    otherCharges: [
+                        { amount: 10, reason: 'Extra fee', category: 'systemFee' },
+                        { amount: 8, reason: 'Non-Compliance', category: 'nonCompliance' },
+                    ],
+                }],
+            },
+        },
+        row: { month: 2, principal: 100, interest: 23, otherPaid: 18 },
+        payment: {
+            kind: 'payoff',
+            status: 'Paid',
+            paymentAmount: 145,
+            penaltyAmount: 4,
+            otherAmount: 18,
+            allocations: [{ month: 2, amount: 145, otherAmount: 18 }],
+        },
+    });
+
+    assert.deepEqual(amounts, {
+        principal: 100,
+        interest: 23,
+        penalty: 12,
+        systemFee: 10,
+        other: 0,
+        total: 145,
+    });
+});
+
 test('places other comments beside the Other checkbox and does not check payment type for penalties', () => {
     const details = getReceiptDetails({
         contract: {},

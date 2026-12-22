@@ -16,6 +16,17 @@ const accountSchema = new mongoose.Schema({
   subBrandIds: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'SubBrand' }], default: undefined },
   isActive: { type: Boolean, default: false, index: true },
   isSuperAdmin: { type: Boolean, default: false, index: true },
+  maxDeviceSessions: { type: Number, default: 1, min: 1, max: 20 },
+  activeSessions: {
+    type: [{
+      sessionId: { type: String, required: true },
+      authVersion: { type: Number, required: true },
+      createdAt: { type: Date, required: true },
+      expiresAt: { type: Date, required: true },
+    }],
+    default: [],
+    select: false,
+  },
   permissions: { type: mongoose.Schema.Types.Mixed, default: {} },
   defaultPage: { type: String, default: '', trim: true },
   authVersion: { type: Number, default: 0, select: false },

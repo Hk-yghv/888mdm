@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import Account from '../models/Account.js';
 import Brand from '../models/Brand.js';
 import SubBrand from '../models/SubBrand.js';
@@ -35,10 +35,11 @@ function getCookieAttributes() {
   return `HttpOnly; SameSite=${sameSite}; Path=/;${secure ? ' Secure;' : ''}`;
 }
 
-export function createSessionToken(account) {
+export function createSessionToken(account, sessionId) {
   const payload = Buffer.from(JSON.stringify({
     sub: String(account._id),
     version: Number(account.authVersion) || 0,
+    ...(sessionId ? { sid: sessionId } : {}),
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
   })).toString('base64url');
   return `${payload}.${signPayload(payload)}`;
@@ -68,11 +69,66 @@ function getCookie(req, name) {
   return cookie ? cookie.trim().slice(name.length + 1) : '';
 }
 
-export function setSessionCookie(res, account) {
-  const token = createSessionToken(account);
+export function setSessionCookie(res, account, sessionId) {
+  const token = createSessionToken(account, sessionId);
   res.setHeader(
     'Set-Cookie',
     `${SESSION_COOKIE}=${encodeURIComponent(token)}; ${getCookieAttributes()} Max-Age=${SESSION_TTL_SECONDS}`,
+  );
+}
+
+export async function registerAccountSession(accountId) {
+  const sessionId = randomBytes(32).toString('base64url');
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_SECONDS * 1000);
+  const account = await Account.findOneAndUpdate(
+    { _id: accountId, isActive: true },
+    [{
+      $set: {
+        activeSessions: {
+          $slice: [
+            {
+              $concatArrays: [
+                {
+                  $filter: {
+                    input: { $ifNull: ['$activeSessions', []] },
+                    as: 'session',
+                    cond: {
+                      $and: [
+                        { $eq: ['$$session.authVersion', { $ifNull: ['$authVersion', 0] }] },
+                        { $gt: ['$$session.expiresAt', now] },
+                      ],
+                    },
+                  },
+                },
+                [{
+                  sessionId: { $literal: sessionId },
+                  authVersion: { $ifNull: ['$authVersion', 0] },
+                  createdAt: { $literal: now },
+                  expiresAt: { $literal: expiresAt },
+                }],
+              ],
+            },
+            { $multiply: [-1, { $ifNull: ['$maxDeviceSessions', 1] }] },
+          ],
+        },
+      },
+    }],
+    { new: true },
+  ).select('+authVersion');
+  if (!account) throw authError('This Account session is no longer active');
+  return { account, sessionId };
+}
+
+export async function revokeAccountSession(req) {
+  if (!getAllowedFrontendOrigins().has(req.get('origin'))) {
+    throw authError('Request Origin is not allowed. Configure FRONTEND_ORIGIN or STAFF_SYSTEM_ORIGIN to match the app URL.', 403);
+  }
+  const token = verifySessionToken(getCookie(req, SESSION_COOKIE));
+  if (!token?.sid) return;
+  await Account.updateOne(
+    { _id: token.sub },
+    { $pull: { activeSessions: { sessionId: token.sid } } },
   );
 }
 
@@ -94,9 +150,18 @@ export async function requireAccountAuth(req, res, next) {
     if (!token) return res.status(401).json({ message: 'Please log in to continue' });
 
     const account = await Account.findById(token.sub)
-      .select('accountId name username brandId roleId subBrandId subBrandIds twoFactorEnabled isActive isSuperAdmin authVersion permissions defaultPage')
+      .select('accountId name username brandId roleId subBrandId subBrandIds twoFactorEnabled isActive isSuperAdmin authVersion maxDeviceSessions permissions defaultPage +activeSessions')
       .lean();
-    if (!account?.isActive || (Number(account.authVersion) || 0) !== token.version) {
+    const now = Date.now();
+    const maxDeviceSessions = Math.min(20, Math.max(1, Math.floor(Number(account?.maxDeviceSessions) || 1)));
+    const currentSessions = (account?.activeSessions || []).filter((session) => (
+      Number(session.authVersion) === token.version
+      && new Date(session.expiresAt).getTime() > now
+    ));
+    const activeSession = currentSessions.slice(-maxDeviceSessions).find((session) => (
+      session.sessionId === token.sid
+    ));
+    if (!account?.isActive || (Number(account.authVersion) || 0) !== token.version || !activeSession) {
       clearSessionCookie(res);
       return res.status(401).json({ message: 'This Account session is no longer active' });
     }

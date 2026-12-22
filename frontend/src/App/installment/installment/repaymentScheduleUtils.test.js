@@ -4,6 +4,9 @@ import {
     getAutoWaive,
     getDateDayNumber,
     getOtherChargesTotal,
+    getNonComplianceTotal,
+    getSystemFeeTotal,
+    isNonComplianceCharge,
     hasPaidScheduleMoreCharges,
     getPaidLateDetails,
 } from './repaymentScheduleUtils.js';
@@ -13,6 +16,20 @@ test('totals extra schedule charges to add them to the repayment amount', () => 
         otherCharges: [{ amount: 2.25 }, { amount: '3.50' }, { amount: 'invalid' }],
     }), 5.75);
     assert.equal(getOtherChargesTotal({}), 0);
+});
+
+test('separates Non-Compliance charges from System Fees while including both in the due total', () => {
+    const row = {
+        otherCharges: [
+            { amount: 5, reason: 'Extra fee' },
+            { amount: 12.5, reason: 'Non-Compliance', category: 'nonCompliance' },
+            { amount: 2, reason: 'Non-Compliance', category: 'systemFee' },
+        ],
+    };
+    assert.equal(getSystemFeeTotal(row), 5);
+    assert.equal(getNonComplianceTotal(row), 14.5);
+    assert.equal(getOtherChargesTotal(row), 19.5);
+    assert.equal(isNonComplianceCharge({ reason: 'Non-Compliance' }), true);
 });
 
 test('detects when all repayment schedule More charges have been paid', () => {

@@ -65,6 +65,7 @@ import CustomerLateReport from "../App/Report/CustomerLateReport.jsx";
 import LostUnlostReport from "../App/Report/LostUnlostReport.jsx";
 import KhmerCalender from "../App/calender/KhmerCalendarPage.jsx";
 import Customer from "../App/customer/Customer.jsx";
+import CustomerPhoneNumbers from "../App/customer/CustomerPhoneNumbers.jsx";
 import CustomerContract from "../App/customerContract/CustomerContract.jsx";
 import CreateCustomerContract from "../App/customerContract/CreateCustomerContract.jsx";
 import CustomerContractView from "../App/customerContract/CustomerContractView.jsx";
@@ -80,6 +81,7 @@ import Target from "../App/target/Target.jsx";
 const sidebarRouteOrder = [
   json.dashboard,
   json.customer,
+  json.customerPhoneNumbers,
   json.target,
   json.customerContract.list,
   json.calculateSchedule,
@@ -310,6 +312,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.dashboard} element={<Container><Dashboard /></Container>} />
       <Route path={json.dashboardDetail} element={<Container><DashboardDetail /></Container>} />
       <Route path={json.customer} element={<Container><Customer /></Container>} />
+      <Route path={json.customerPhoneNumbers} element={<Container><CustomerPhoneNumbers /></Container>} />
       <Route path={json.target} element={<Container><Target /></Container>} />
       <Route path={json.customerContract.list} element={<Container><CustomerContract /></Container>} />
       <Route path={json.customerContract.create} element={<Container><CreateCustomerContract /></Container>} />
@@ -429,6 +432,7 @@ function AppShell() {
   const [dataReloadVersion, setDataReloadVersion] = useState(0);
   const [loadingSession, setLoadingSession] = useState(true);
   const [sessionError, setSessionError] = useState("");
+  const [sessionValidationError, setSessionValidationError] = useState("");
   const sessionRequestId = useRef(0);
 
   useEffect(() => {
@@ -470,6 +474,7 @@ function AppShell() {
     setSelectedSubBrandId(activeSubBrandId);
     setSubBrandSelectionByBrand({ [activeBrandId]: activeSubBrandId });
     setSessionError("");
+    setSessionValidationError("");
     setLoadingSession(false);
   }, []);
 
@@ -504,6 +509,20 @@ function AppShell() {
   }, [loadSession]);
 
   useEffect(() => {
+    if (!session) return undefined;
+    const intervalId = window.setInterval(() => {
+      getCurrentSession()
+        .then(() => setSessionValidationError(""))
+        .catch((error) => {
+          if (error.status !== 401) {
+            setSessionValidationError(error.message || "Could not verify the Account session");
+          }
+        });
+    }, 30000);
+    return () => window.clearInterval(intervalId);
+  }, [session]);
+
+  useEffect(() => {
     const handleExpiredSession = () => {
       setSession(null);
       setIsAutoCopyEnabled(false);
@@ -512,6 +531,7 @@ function AppShell() {
       setSelectedSubBrandId("");
       setCurrentBrandContext("", "");
       setSessionError("Your session has expired. Please sign in again.");
+      setSessionValidationError("");
     };
     window.addEventListener("account-session-expired", handleExpiredSession);
     return () => window.removeEventListener("account-session-expired", handleExpiredSession);
@@ -604,6 +624,11 @@ function AppShell() {
 
   return (
     <>
+      {sessionValidationError && (
+        <div className="fixed inset-x-4 top-4 z-[60] mx-auto max-w-md rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="alert">
+          {sessionValidationError}
+        </div>
+      )}
       {!isWorkspaceFullTab && <div
         aria-hidden={!isHeaderVisible}
         inert={!isHeaderVisible}

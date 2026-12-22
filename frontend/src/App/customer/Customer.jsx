@@ -75,7 +75,7 @@ function SectionTitle({ children }) {
     return <h2 className="mb-4 text-lg font-bold text-slate-800">{children}</h2>;
 }
 
-function RelativePhonesTable({ value }) {
+function RelativePhonesTable({ value, customerName }) {
     const relatives = normalizeRelativePhones(value).filter((relative) => (
         relative.name || relative.phone || relative.relationship
     ));
@@ -87,7 +87,7 @@ function RelativePhonesTable({ value }) {
                 <table className="min-w-[600px] w-full text-left text-sm">
                     <thead className="bg-slate-100 text-xs uppercase text-slate-600">
                         <tr>
-                            <th className="px-4 py-3">Full Name</th>
+                            <th className="px-4 py-3">Customer Name</th>
                             <th className="px-4 py-3">Relationship</th>
                             <th className="px-4 py-3">Phone Number</th>
                         </tr>
@@ -95,7 +95,7 @@ function RelativePhonesTable({ value }) {
                     <tbody className="divide-y divide-slate-100">
                         {relatives.map((relative, index) => (
                             <tr key={`${relative.phone}-${index}`} className="hover:bg-slate-50">
-                                <td className="px-4 py-3">{displayValue(relative.name)}</td>
+                                <td className="px-4 py-3">{displayValue(customerName)}</td>
                                 <td className="px-4 py-3">{displayValue(relative.relationship)}</td>
                                 <td className="px-4 py-3">{displayValue(relative.phone)}</td>
                             </tr>
@@ -345,7 +345,10 @@ export default function Customer() {
                                     <DetailField label="Brand" value={latestData.brand} />
                                     <DetailField label="Subbrand" value={latestData.subBrand} />
                                 </dl>
-                                <RelativePhonesTable value={latestData.relativePhones} />
+                                <RelativePhonesTable
+                                    value={latestData.relativePhones}
+                                    customerName={[latestData.nameEn, latestData.nameKh].filter(Boolean).join(' - ')}
+                                />
                             </>
                         )}
 

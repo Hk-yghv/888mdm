@@ -91,6 +91,13 @@ test('inherits Customer Contract edit and view access from the list page permiss
     assert.equal(canReadRoute(editRoute, { [listRoute]: { read: true } }), false);
 });
 
+test('inherits Phone number page access from Customer Read permission', () => {
+    const phoneNumbersRoute = '/customer/phone-numbers';
+
+    assert.equal(canReadRoute(phoneNumbersRoute, { '/customer': { read: true } }), true);
+    assert.equal(canReadRoute(phoneNumbersRoute, { '/customer': { read: false } }), false);
+});
+
 test('inherits Event Management detail access from the parent page permissions', () => {
     const eventRoute = '/data_management/event_management';
     const detailRoute = '/data_management/event_management/123/detail';

@@ -5,7 +5,7 @@ import { MdDashboard, MdEmail, MdEventRepeat, MdEventAvailable } from "react-ico
 import { IoChevronDownOutline } from "react-icons/io5";
 import { FaBullseye, FaFileContract, FaUser } from "react-icons/fa";
 import { FaAnglesLeft } from "react-icons/fa6";
-import { LuWallet, LuMonitorSmartphone, LuSettings, LuPrinter, LuChartNoAxesCombined, LuDatabase } from "react-icons/lu";
+import { LuWallet, LuMonitorSmartphone, LuSettings, LuPrinter, LuChartNoAxesCombined, LuDatabase, LuPhone } from "react-icons/lu";
 
 import "./Left.css";
 import Route from "../../routes/Routes.json";
@@ -14,6 +14,7 @@ import { canReadRoute, hasConfiguredPermissions, matchesRoute } from "../../util
 const SIDEBAR_ROUTE_GROUPS = [
     { menuRoute: Route.dashboard, paths: [Route.start, Route.dashboard] },
     { menuRoute: Route.customer, paths: [Route.customer] },
+    { menuRoute: Route.customerPhoneNumbers, paths: [Route.customerPhoneNumbers] },
     { menuRoute: Route.customerContract.list, paths: [Route.customerContract.list, Route.customerContract.create] },
     {
         menuRoute: Route.calculateSchedule,
@@ -226,6 +227,12 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                     <div className={topLevelClassName(activeRoute === Route.customer)}>
                         <MdEmail />
                         <span>Customer</span>
+                    </div>
+                </Link>
+                <Link to={Route.customerPhoneNumbers} className={`block ${canRead(Route.customerPhoneNumbers) ? '' : 'hidden'}`}>
+                    <div className={topLevelClassName(activeRoute === Route.customerPhoneNumbers)}>
+                        <LuPhone aria-hidden="true" />
+                        <span>Phone number</span>
                     </div>
                 </Link>
 

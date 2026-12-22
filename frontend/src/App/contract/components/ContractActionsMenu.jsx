@@ -150,6 +150,7 @@ export default function ContractActionsMenu({ contract, stage, onAction, comment
           ? [['Edit Customer / Device', <MdEdit className="text-sm text-blue-600" />, editActivatedContract]]
           : []),
         ['Link', <MdInsertLink className="text-sm text-purple-600" />, () => action('link'), 'link'],
+        ['Contract Sys', <MdEdit className="text-sm text-blue-600" />, () => action('editContractSys'), 'edit_contract_sys'],
         ...(contract.paymentSchedule
           ? [['Payment Schedule', <HiMiniCalendarDateRange className="text-sm text-green-600" />, openPaymentSchedule, 'payment_schedule']]
           : [['Payment Schedule', <HiMiniCalendarDateRange className="text-sm text-green-600" />, noAction, 'payment_schedule']]),
@@ -186,10 +187,6 @@ export default function ContractActionsMenu({ contract, stage, onAction, comment
     items = [
       ...(contract.paymentSchedule
         ? [['Payment Schedule', <HiMiniCalendarDateRange className="text-sm text-green-600" />, openPaymentSchedule]]
-        : []),
-      ...(contract.status === 'pending_unenrole'
-        || (contract.status === 'redeemed' && contract.deviceStatus === 'Pending Unenrole')
-        ? [['Confirm Unenrole', <MdCheckCircleOutline className="text-sm text-green-600" />, () => action('confirmRedeemUnenrole'), 'confirm_unenrole']]
         : []),
     ];
   } else if (stage === 'unenroled') {

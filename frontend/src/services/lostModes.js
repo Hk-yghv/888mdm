@@ -111,6 +111,13 @@ export async function activateLostMode(id, values) {
     });
 }
 
+export async function confirmLostMode(id) {
+    return request(`/devices/${encodeURIComponent(id)}/lost/confirm`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+    });
+}
+
 export async function deactivateLostMode(id, values) {
     return request(`/devices/${encodeURIComponent(id)}/unlost`, {
         method: 'POST',

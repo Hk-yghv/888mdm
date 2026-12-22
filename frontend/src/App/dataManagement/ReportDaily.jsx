@@ -34,6 +34,7 @@ const KHMER_MONTHS = [
     'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ',
 ];
 const FORM_INPUT_CLASS = 'mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-100';
+const AUTOFILL_TABS = new Set(['stock', 'redeem', 'lostUnlost']);
 
 const REPORT_GROUPS = {
     stock: [
@@ -336,8 +337,7 @@ export default function ReportDaily() {
     }, [refreshSourceContracts]);
 
     useEffect(() => {
-        const supportsAutofill = activeTab === 'redeem' || activeTab === 'lostUnlost';
-        if (!isFormOpen || editingEntry || !supportsAutofill || !formData.date || sourceLoading) return;
+        if (!isFormOpen || editingEntry || !AUTOFILL_TABS.has(activeTab) || !formData.date || sourceLoading) return;
         if (sourceError) {
             setAutofillError(`Could not load report data for automatic entry: ${sourceError}`);
             return;
@@ -405,6 +405,7 @@ export default function ReportDaily() {
         setFormError('');
         setAutofillError('');
         setIsFormOpen(true);
+        if (AUTOFILL_TABS.has(activeTab)) refreshSourceContracts();
     };
 
     const openEditForm = (entry) => {
@@ -716,7 +717,7 @@ export default function ReportDaily() {
                                     មិនអាចផ្ទុកកាលបរិច្ឆេទ Report បានទេ៖ {reportDatesError}
                                 </p>
                             )}
-                            {!editingEntry && (activeTab === 'redeem' || activeTab === 'lostUnlost') && (
+                            {!editingEntry && AUTOFILL_TABS.has(activeTab) && (
                                 <p role={autofillError ? 'alert' : 'status'} className={`mt-3 text-sm ${autofillError ? 'text-amber-700' : 'text-blue-700'}`}>
                                     {autofillError || (sourceLoading
                                         ? 'កំពុងប្រមូលទិន្នន័យតាមកាលបរិច្ឆេទ...'
@@ -756,8 +757,8 @@ export default function ReportDaily() {
                                 <button
                                     type="submit"
                                     disabled={isSaving || (!editingEntry
-                                        && (activeTab === 'redeem' || activeTab === 'lostUnlost')
-                                        && sourceLoading)
+                                        && AUTOFILL_TABS.has(activeTab)
+                                        && (sourceLoading || Boolean(sourceError)))
                                         || reportDatesLoading
                                         || Boolean(reportDatesError)}
                                     className="rounded-md bg-blue-950 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"

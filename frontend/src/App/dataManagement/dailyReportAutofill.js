@@ -8,6 +8,7 @@ import {
     getPaidRedeemRenewRows,
     summarizePaidRedeemRenewRows,
 } from '../Report/paidRedeemRenewReportUtils.js';
+import { getLocalDateKey, isActivatedReportContract } from '../Report/activatedReportUtils.js';
 
 export function getReportMonthToDateRange(date) {
     const match = String(date || '').match(/^(\d{4})-(\d{2})-\d{2}$/);
@@ -19,6 +20,57 @@ export function getReportMonthToDateRange(date) {
 }
 
 export function getDailyReportAutofill(type, date, contracts) {
+    if (type === 'stock') {
+        const cycleByCustomer = new Map();
+        const history = [...contracts]
+            .filter((contract) => ['activated', 'pending_redeem', 'pending_unenrole', 'redeemed'].includes(contract.status))
+            .sort((left, right) => (
+                String(left.createdAt || '').localeCompare(String(right.createdAt || ''))
+                || String(left._id || '').localeCompare(String(right._id || ''))
+            ));
+        const totals = {
+            renewalCustomerCount: 0,
+            renewalAmount: 0,
+            newCustomerCount: 0,
+            newAmount: 0,
+        };
+
+        for (const contract of history) {
+            const data = contract.data || {};
+            const brand = String(data.brand || '').trim().toLowerCase();
+            const customerId = String(data.customerId || '').trim().toLowerCase();
+            let cycle = 1;
+            if (brand && customerId) {
+                const key = `${brand}\0${customerId}`;
+                cycle = (cycleByCustomer.get(key) || 0) + 1;
+                cycleByCustomer.set(key, cycle);
+            }
+
+            if (
+                !isActivatedReportContract(contract)
+                || getLocalDateKey(contract.paymentSchedule.finalizedAt) !== date
+            ) continue;
+
+            const rawAmount = data.pawnPrice
+                ?? data.loanAmount
+                ?? contract.paymentSchedule.totalPrincipal
+                ?? contract.paymentSchedule.amount;
+            const amount = Number(String(rawAmount ?? '').replace(/[$,\s]/g, ''));
+            const loanAmount = Number.isFinite(amount) && amount > 0 ? amount : 0;
+            if (cycle > 1) {
+                totals.renewalCustomerCount += 1;
+                totals.renewalAmount += loanAmount;
+            } else {
+                totals.newCustomerCount += 1;
+                totals.newAmount += loanAmount;
+            }
+        }
+
+        totals.renewalAmount = Math.round((totals.renewalAmount + Number.EPSILON) * 100) / 100;
+        totals.newAmount = Math.round((totals.newAmount + Number.EPSILON) * 100) / 100;
+        return totals;
+    }
+
     if (type === 'redeem') {
         const rows = filterPaidRedeemRenewRows(getPaidRedeemRenewRows(contracts), {
             fromDate: date,
