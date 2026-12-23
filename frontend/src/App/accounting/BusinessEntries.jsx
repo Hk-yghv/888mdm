@@ -21,6 +21,7 @@ import {
     createEmptyIncomeBreakdown,
     getEntryOtherRows,
     hydrateIncomeBreakdown,
+    summarizeBusinessEntries,
     validateIncomeForm,
 } from './businessIncomeUtils';
 
@@ -73,6 +74,16 @@ function formatAmount(value, currency) {
 function formatBreakdownCell(value, currency) {
     const numeric = Number(value || 0);
     return numeric > 0 ? formatAmount(numeric, currency) : '—';
+}
+
+function renderTotalCell(currencyTotals, activeCurrencies) {
+    return (
+        <div className="flex flex-col items-end leading-tight tabular-nums">
+            {activeCurrencies.map((currency) => (
+                <span key={currency}>{formatAmount(currencyTotals?.[currency] || 0, currency)}</span>
+            ))}
+        </div>
+    );
 }
 
 export default function BusinessEntries({ type }) {
@@ -152,6 +163,11 @@ export default function BusinessEntries({ type }) {
     const otherSubtotal = useMemo(
         () => (isIncome ? computeIncomeOtherTotal(form.otherItems, form.currency) : 0),
         [isIncome, form.otherItems, form.currency],
+    );
+
+    const tableSummary = useMemo(
+        () => summarizeBusinessEntries(visibleEntries),
+        [visibleEntries],
     );
 
     useEffect(() => {
@@ -429,6 +445,30 @@ export default function BusinessEntries({ type }) {
                                     </tr>
                                 ))}
                             </tbody>
+                            {!loading && visibleEntries.length > 0 && (
+                                <tfoot className="sticky bottom-0 z-10 bg-slate-100 font-bold text-slate-900 shadow-[0_-1px_0_0_#cbd5e1]">
+                                    {isIncome ? (
+                                        <tr>
+                                            <td colSpan={4} className="px-4 py-3 uppercase tracking-wide text-slate-700">Total</td>
+                                            <td className="px-4 py-3 text-right">{renderTotalCell(tableSummary.totals.principal, tableSummary.activeCurrencies)}</td>
+                                            <td className="px-4 py-3 text-right">{renderTotalCell(tableSummary.totals.interest, tableSummary.activeCurrencies)}</td>
+                                            <td className="px-4 py-3 text-right">{renderTotalCell(tableSummary.totals.latePenalty, tableSummary.activeCurrencies)}</td>
+                                            <td className="px-4 py-3 text-right">{renderTotalCell(tableSummary.totals.nonCompliancePenalty, tableSummary.activeCurrencies)}</td>
+                                            <td className="px-4 py-3 text-right">{renderTotalCell(tableSummary.totals.systemFee, tableSummary.activeCurrencies)}</td>
+                                            <td className="border-l border-slate-200 px-4 py-3 text-slate-400">—</td>
+                                            <td className="border-r border-slate-200 px-4 py-3 text-right">{renderTotalCell(tableSummary.totals.other, tableSummary.activeCurrencies)}</td>
+                                            <td className="px-4 py-3 text-right text-blue-900">{renderTotalCell(tableSummary.totals.amount, tableSummary.activeCurrencies)}</td>
+                                            <td colSpan={2} className="px-4 py-3" />
+                                        </tr>
+                                    ) : (
+                                        <tr>
+                                            <td colSpan={4} className="px-4 py-3 uppercase tracking-wide text-slate-700">Total</td>
+                                            <td className="px-4 py-3 text-right text-blue-900">{renderTotalCell(tableSummary.totals.amount, tableSummary.activeCurrencies)}</td>
+                                            <td colSpan={2} className="px-4 py-3" />
+                                        </tr>
+                                    )}
+                                </tfoot>
+                            )}
                         </table>
                     </div>
                 )}

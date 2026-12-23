@@ -4,6 +4,7 @@ import {
     computeIncomeBreakdownTotal,
     getEntryOtherRows,
     hydrateIncomeBreakdown,
+    summarizeBusinessEntries,
     validateIncomeForm,
 } from './businessIncomeUtils.js';
 
@@ -61,4 +62,34 @@ test('hydrates legacy records and normalizes table rows for other items', () => 
 
     assert.deepEqual(getEntryOtherRows({ otherItems: [] }), [{ name: '', amount: null }]);
     assert.equal(getEntryOtherRows({ otherItems: [{ name: 'A', amount: 5 }, { name: 'B', amount: 10 }] }).length, 2);
+});
+
+test('summarizes business expense and income entries per currency', () => {
+    const summary = summarizeBusinessEntries([
+        {
+            currency: 'USD',
+            amount: 165.5,
+            principal: 100,
+            interest: 50,
+            latePenalty: 5.5,
+            nonCompliancePenalty: 0,
+            systemFee: 2,
+            otherItems: [{ name: 'Other 1', amount: 8 }],
+        },
+        {
+            currency: 'KHR',
+            amount: 200000,
+            principal: 150000,
+            interest: 50000,
+            latePenalty: 0,
+            nonCompliancePenalty: 0,
+            systemFee: 0,
+            otherItems: [],
+        },
+    ]);
+
+    assert.deepEqual(summary.activeCurrencies, ['USD', 'KHR']);
+    assert.deepEqual(summary.totals.amount, { USD: 165.5, KHR: 200000 });
+    assert.deepEqual(summary.totals.principal, { USD: 100, KHR: 150000 });
+    assert.deepEqual(summary.totals.other, { USD: 8, KHR: 0 });
 });

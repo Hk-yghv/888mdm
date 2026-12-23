@@ -131,3 +131,42 @@ export function getEntryOtherRows(entry) {
     }
     return [{ name: '', amount: null }];
 }
+
+export function summarizeBusinessEntries(entries = []) {
+    const emptyTotals = () => ({ USD: 0, KHR: 0 });
+    const totals = {
+        amount: emptyTotals(),
+        principal: emptyTotals(),
+        interest: emptyTotals(),
+        latePenalty: emptyTotals(),
+        nonCompliancePenalty: emptyTotals(),
+        systemFee: emptyTotals(),
+        other: emptyTotals(),
+    };
+    const seenCurrencies = new Set();
+
+    for (const entry of entries) {
+        const currency = entry?.currency === 'KHR' ? 'KHR' : 'USD';
+        seenCurrencies.add(currency);
+
+        const addValue = (bucket, rawValue) => {
+            const num = Number(rawValue || 0);
+            if (Number.isFinite(num) && num > 0) {
+                bucket[currency] = roundCurrency(bucket[currency] + num, currency);
+            }
+        };
+
+        addValue(totals.amount, entry?.amount);
+        for (const { key } of INCOME_BREAKDOWN_FIELDS) {
+            addValue(totals[key], entry?.[key]);
+        }
+        if (Array.isArray(entry?.otherItems)) {
+            for (const other of entry.otherItems) {
+                addValue(totals.other, other?.amount);
+            }
+        }
+    }
+
+    const activeCurrencies = ['USD', 'KHR'].filter((currency) => seenCurrencies.has(currency));
+    return { totals, activeCurrencies };
+}
