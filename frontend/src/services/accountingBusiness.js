@@ -6,7 +6,7 @@ function requireList(payload, key, label) {
 }
 
 export async function listAccountingItems() {
-    const payload = await apiRequest('/accounting/items', { subBrandContext: false });
+    const payload = await apiRequest('/accounting/items');
     return requireList(payload, 'items', 'Accounting Items');
 }
 

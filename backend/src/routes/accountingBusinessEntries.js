@@ -40,7 +40,7 @@ function createRoute(type) {
   }
 
   async function normalizeValues(body, req) {
-    const values = normalizeAccountingBusinessEntry(body);
+    const values = normalizeAccountingBusinessEntry(body, { type });
     if (!mongoose.isValidObjectId(values.itemId)) throw routeError(400, 'Select a valid Item');
     const itemExists = await AccountingItem.exists({ _id: values.itemId, brandId: req.brandId });
     if (!itemExists) throw routeError(400, 'The selected Item does not belong to this Brand');

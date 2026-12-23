@@ -4,7 +4,7 @@ import AccountingBusinessEntry from '../models/AccountingBusinessEntry.js';
 import AccountingItem from '../models/AccountingItem.js';
 import Brand from '../models/Brand.js';
 import { dailyEntryConnection } from '../db/connections.js';
-import { normalizeAccountingItem } from '../utils/accountingItem.js';
+import { attachAccountingItemTotals, normalizeAccountingItem } from '../utils/accountingItem.js';
 
 const router = Router();
 const ITEMS_ROUTE = '/accounting/items';
@@ -48,7 +48,32 @@ router.get('/', async (req, res, next) => {
       .limit(1000)
       .lean()
       .exec();
-    return res.json({ items });
+    const subBrandIds = (req.allSubBrands ? (req.availableSubBrandIds || []) : [req.subBrandId])
+      .filter((id) => mongoose.isValidObjectId(id))
+      .map((id) => new mongoose.Types.ObjectId(String(id)));
+    const itemIds = items.map((item) => item._id);
+    const groupedTotals = itemIds.length && subBrandIds.length
+      ? await AccountingBusinessEntry.aggregate([
+        {
+          $match: {
+            brandId: new mongoose.Types.ObjectId(String(req.brandId)),
+            subBrandId: { $in: subBrandIds },
+            itemId: { $in: itemIds },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              itemId: '$itemId',
+              type: '$type',
+              currency: { $ifNull: ['$currency', 'USD'] },
+            },
+            total: { $sum: '$amount' },
+          },
+        },
+      ])
+      : [];
+    return res.json({ items: attachAccountingItemTotals(items, groupedTotals) });
   } catch (error) {
     return next(error);
   }

@@ -14,6 +14,15 @@ import { usePageActionPermissions } from '../../utils/pageTabPermissions';
 import { animateTableRows } from '../../utils/tableRowAnimation';
 import CustomDatePicker from '../contract/applicent/components/create_contract/CustomDatePicker';
 import CustomSelect from '../contract/applicent/components/create_contract/CustomSelect';
+import {
+    INCOME_BREAKDOWN_FIELDS,
+    computeIncomeBreakdownTotal,
+    computeIncomeOtherTotal,
+    createEmptyIncomeBreakdown,
+    getEntryOtherRows,
+    hydrateIncomeBreakdown,
+    validateIncomeForm,
+} from './businessIncomeUtils';
 
 const INPUT_CLASS = 'mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-100';
 const CURRENCY_OPTIONS = [
@@ -32,9 +41,16 @@ function todayIso() {
     return `${values.year}-${values.month}-${values.day}`;
 }
 
-function emptyForm() {
+function emptyForm(type) {
     const today = todayIso();
-    return { itemId: '', fromDate: today, toDate: today, currency: 'USD', amount: '' };
+    return {
+        itemId: '',
+        fromDate: today,
+        toDate: today,
+        currency: 'USD',
+        amount: '',
+        ...(type === 'income' ? createEmptyIncomeBreakdown() : {}),
+    };
 }
 
 function itemName(item) {
@@ -54,9 +70,15 @@ function formatAmount(value, currency) {
         : `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function formatBreakdownCell(value, currency) {
+    const numeric = Number(value || 0);
+    return numeric > 0 ? formatAmount(numeric, currency) : '—';
+}
+
 export default function BusinessEntries({ type }) {
-    const route = type === 'income' ? Route.accounting.businessIncome : Route.accounting.businessExpense;
-    const title = type === 'income' ? 'Business Income' : 'Business Expense';
+    const isIncome = type === 'income';
+    const route = isIncome ? Route.accounting.businessIncome : Route.accounting.businessExpense;
+    const title = isIncome ? 'Business Income' : 'Business Expense';
     const canPerform = usePageActionPermissions(route);
     const [entries, setEntries] = useState([]);
     const [items, setItems] = useState([]);
@@ -69,7 +91,7 @@ export default function BusinessEntries({ type }) {
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [isClosing, setIsClosing] = useState(false);
     const [editingEntry, setEditingEntry] = useState(null);
-    const [form, setForm] = useState(emptyForm);
+    const [form, setForm] = useState(() => emptyForm(type));
     const [formError, setFormError] = useState('');
     const [saving, setSaving] = useState(false);
     const [pendingDelete, setPendingDelete] = useState(null);
@@ -118,8 +140,19 @@ export default function BusinessEntries({ type }) {
             entry.fromDate,
             entry.toDate,
             entry.currency,
+            ...(Array.isArray(entry.otherItems) ? entry.otherItems.map((other) => other?.name) : []),
         ].some((value) => String(value || '').toLocaleLowerCase().includes(query)));
     }, [entries, search]);
+
+    const autoIncomeTotal = useMemo(
+        () => (isIncome ? computeIncomeBreakdownTotal(form) : 0),
+        [isIncome, form],
+    );
+
+    const otherSubtotal = useMemo(
+        () => (isIncome ? computeIncomeOtherTotal(form.otherItems, form.currency) : 0),
+        [isIncome, form.otherItems, form.currency],
+    );
 
     useEffect(() => {
         if (!loading && tableBodyRef.current && visibleEntries.length) {
@@ -154,26 +187,78 @@ export default function BusinessEntries({ type }) {
             toDate: entry.toDate || todayIso(),
             currency: entry.currency || 'USD',
             amount: String(entry.amount ?? ''),
-        } : emptyForm());
+            ...(isIncome ? hydrateIncomeBreakdown(entry) : {}),
+        } : emptyForm(type));
         setFormError('');
         setSuccessMessage('');
         setIsFormOpen(true);
     };
 
+    const addOtherItemRow = () => {
+        setForm((current) => ({
+            ...current,
+            otherItems: [...(current.otherItems || []), { name: '', amount: '' }],
+        }));
+    };
+
+    const updateOtherItemRow = (index, field, value) => {
+        setForm((current) => ({
+            ...current,
+            otherItems: (current.otherItems || []).map((row, rowIndex) => (
+                rowIndex === index ? { ...row, [field]: value } : row
+            )),
+        }));
+    };
+
+    const removeOtherItemRow = (index) => {
+        setForm((current) => ({
+            ...current,
+            otherItems: (current.otherItems || []).filter((_, rowIndex) => rowIndex !== index),
+        }));
+    };
+
     const handleSubmit = async (event) => {
         event.preventDefault();
         if (saving || isClosing) return;
-        const amount = Number(form.amount);
-        if (!form.itemId || !form.fromDate || !form.toDate || form.fromDate > form.toDate
-            || !Number.isFinite(amount) || amount <= 0
-            || (form.currency === 'KHR' && !Number.isSafeInteger(amount))) {
-            setFormError('សូមពិនិត្យ Item, From Date, To Date និងទឹកប្រាក់។ ប្រាក់រៀលត្រូវបញ្ចូលជាចំនួនគត់ ហើយ From Date មិនអាចលើស To Date បានទេ។');
+
+        if (!form.itemId || !form.fromDate || !form.toDate || form.fromDate > form.toDate) {
+            setFormError('សូមពិនិត្យ Item, From Date និង To Date។ From Date មិនអាចលើស To Date បានទេ។');
             return;
         }
+
+        let values;
+        if (isIncome) {
+            const validation = validateIncomeForm(form);
+            if (validation.error) {
+                setFormError(validation.error);
+                return;
+            }
+            values = {
+                itemId: form.itemId,
+                fromDate: form.fromDate,
+                toDate: form.toDate,
+                currency: form.currency,
+                ...validation.values,
+            };
+        } else {
+            const amount = Number(form.amount);
+            if (!Number.isFinite(amount) || amount <= 0
+                || (form.currency === 'KHR' && !Number.isSafeInteger(amount))) {
+                setFormError('សូមពិនិត្យ Item, From Date, To Date និងទឹកប្រាក់។ ប្រាក់រៀលត្រូវបញ្ចូលជាចំនួនគត់ ហើយ From Date មិនអាចលើស To Date បានទេ។');
+                return;
+            }
+            values = {
+                itemId: form.itemId,
+                fromDate: form.fromDate,
+                toDate: form.toDate,
+                currency: form.currency,
+                amount,
+            };
+        }
+
         setSaving(true);
         setFormError('');
         try {
-            const values = { ...form, amount };
             await (editingEntry
                 ? updateAccountingBusinessEntry(type, editingEntry._id, values)
                 : createAccountingBusinessEntry(type, values));
@@ -247,22 +332,86 @@ export default function BusinessEntries({ type }) {
                 ) : (
                     <div className="min-h-0 flex-1 overflow-auto">
                         <table className="min-w-full whitespace-nowrap text-left text-xs">
-                            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 shadow-[0_1px_0_0_#e2e8f0]">
-                                <tr className="uppercase tracking-wide">
-                                    <th className="px-4 py-3">Item</th>
-                                    <th className="px-4 py-3">From Date</th>
-                                    <th className="px-4 py-3">To Date</th>
-                                    <th className="px-4 py-3">Currency</th>
-                                    <th className="px-4 py-3 text-right">Amount</th>
-                                    <th className="px-4 py-3">Created By</th>
-                                    <th className="px-4 py-3 text-center">Actions</th>
-                                </tr>
-                            </thead>
+                            {isIncome ? (
+                                <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 shadow-[0_1px_0_0_#e2e8f0]">
+                                    <tr className="border-b border-slate-200 uppercase tracking-wide">
+                                        <th rowSpan={2} className="px-4 py-3 align-middle">Item</th>
+                                        <th rowSpan={2} className="px-4 py-3 align-middle">From Date</th>
+                                        <th rowSpan={2} className="px-4 py-3 align-middle">To Date</th>
+                                        <th rowSpan={2} className="px-4 py-3 align-middle">Currency</th>
+                                        <th rowSpan={2} className="px-4 py-3 text-right align-middle">ប្រាក់ដើម</th>
+                                        <th rowSpan={2} className="px-4 py-3 text-right align-middle">ការប្រាក់</th>
+                                        <th rowSpan={2} className="px-4 py-3 text-right align-middle">ពិន័យយឺត</th>
+                                        <th rowSpan={2} className="px-4 py-3 text-right align-middle">ពិន័យធ្វើខុសលក្ខណ្ឌ</th>
+                                        <th rowSpan={2} className="px-4 py-3 text-right align-middle">System Fee</th>
+                                        <th colSpan={2} className="border-x border-b border-slate-200 bg-slate-100/70 px-4 py-2 text-center">ផ្សេងៗ</th>
+                                        <th rowSpan={2} className="px-4 py-3 text-right align-middle">Amount</th>
+                                        <th rowSpan={2} className="px-4 py-3 align-middle">Created By</th>
+                                        <th rowSpan={2} className="px-4 py-3 text-center align-middle">Actions</th>
+                                    </tr>
+                                    <tr className="uppercase tracking-wide">
+                                        <th className="border-l border-slate-200 bg-slate-100/70 px-4 py-2">ឈ្មោះ</th>
+                                        <th className="border-r border-slate-200 bg-slate-100/70 px-4 py-2 text-right">ទឹកលុយ</th>
+                                    </tr>
+                                </thead>
+                            ) : (
+                                <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 shadow-[0_1px_0_0_#e2e8f0]">
+                                    <tr className="uppercase tracking-wide">
+                                        <th className="px-4 py-3">Item</th>
+                                        <th className="px-4 py-3">From Date</th>
+                                        <th className="px-4 py-3">To Date</th>
+                                        <th className="px-4 py-3">Currency</th>
+                                        <th className="px-4 py-3 text-right">Amount</th>
+                                        <th className="px-4 py-3">Created By</th>
+                                        <th className="px-4 py-3 text-center">Actions</th>
+                                    </tr>
+                                </thead>
+                            )}
                             <tbody ref={tableBodyRef} className="divide-y divide-slate-100 text-slate-800">
                                 {loading ? (
-                                    <tr><td colSpan={7} className="p-8 text-center text-slate-500">Loading records...</td></tr>
+                                    <tr><td colSpan={isIncome ? 14 : 7} className="p-8 text-center text-slate-500">Loading records...</td></tr>
                                 ) : visibleEntries.length === 0 ? (
-                                    <tr><td colSpan={7} className="p-8 text-center text-slate-500">No records found.</td></tr>
+                                    <tr><td colSpan={isIncome ? 14 : 7} className="p-8 text-center text-slate-500">No records found.</td></tr>
+                                ) : isIncome ? (
+                                    visibleEntries.flatMap((entry) => {
+                                        const currency = entry.currency || 'USD';
+                                        const otherRows = getEntryOtherRows(entry);
+                                        const span = otherRows.length > 1 ? otherRows.length : undefined;
+
+                                        return otherRows.map((otherRow, otherIndex) => (
+                                            <tr key={`${entry._id}-${otherIndex}`} className="transition-colors hover:bg-blue-50/40">
+                                                {otherIndex === 0 && (
+                                                    <>
+                                                        <td rowSpan={span} className="px-4 py-3 align-middle font-medium">{itemName(entry.itemId)}</td>
+                                                        <td rowSpan={span} className="px-4 py-3 align-middle">{formatDate(entry.fromDate)}</td>
+                                                        <td rowSpan={span} className="px-4 py-3 align-middle">{formatDate(entry.toDate)}</td>
+                                                        <td rowSpan={span} className="px-4 py-3 align-middle">{currency}</td>
+                                                        <td rowSpan={span} className="px-4 py-3 text-right align-middle">{formatBreakdownCell(entry.principal, currency)}</td>
+                                                        <td rowSpan={span} className="px-4 py-3 text-right align-middle">{formatBreakdownCell(entry.interest, currency)}</td>
+                                                        <td rowSpan={span} className="px-4 py-3 text-right align-middle">{formatBreakdownCell(entry.latePenalty, currency)}</td>
+                                                        <td rowSpan={span} className="px-4 py-3 text-right align-middle">{formatBreakdownCell(entry.nonCompliancePenalty, currency)}</td>
+                                                        <td rowSpan={span} className="px-4 py-3 text-right align-middle">{formatBreakdownCell(entry.systemFee, currency)}</td>
+                                                    </>
+                                                )}
+                                                <td className="border-l border-slate-100 bg-slate-50/40 px-4 py-2.5 text-slate-700">{otherRow.name || '—'}</td>
+                                                <td className="border-r border-slate-100 bg-slate-50/40 px-4 py-2.5 text-right font-medium text-slate-700">
+                                                    {otherRow.amount != null ? formatAmount(otherRow.amount, currency) : '—'}
+                                                </td>
+                                                {otherIndex === 0 && (
+                                                    <>
+                                                        <td rowSpan={span} className="px-4 py-3 text-right align-middle font-bold text-slate-900">{formatAmount(entry.amount, currency)}</td>
+                                                        <td rowSpan={span} className="px-4 py-3 align-middle">{entry.createdBy || '—'}</td>
+                                                        <td rowSpan={span} className="px-4 py-3 align-middle">
+                                                            <div className="flex justify-center gap-1">
+                                                                {canPerform('edit') && <button type="button" onClick={() => openForm(entry)} className="rounded p-2 text-blue-700 hover:bg-blue-50" aria-label={`Edit ${itemName(entry.itemId)}`}><FaEdit aria-hidden="true" /></button>}
+                                                                {canPerform('delete') && <button type="button" onClick={() => setPendingDelete(entry)} className="rounded p-2 text-rose-700 hover:bg-rose-50" aria-label={`Delete ${itemName(entry.itemId)}`}><FaTrashAlt aria-hidden="true" /></button>}
+                                                            </div>
+                                                        </td>
+                                                    </>
+                                                )}
+                                            </tr>
+                                        ));
+                                    })
                                 ) : visibleEntries.map((entry) => (
                                     <tr key={entry._id} className="transition-colors hover:bg-blue-50/40">
                                         <td className="px-4 py-3 font-medium">{itemName(entry.itemId)}</td>
@@ -287,48 +436,159 @@ export default function BusinessEntries({ type }) {
 
             {isFormOpen && (
                 <div className={`fixed inset-0 z-[120] flex items-center justify-center bg-gray-950/50 p-4 ${isClosing ? 'animate-backdrop-out' : 'animate-backdrop'}`}>
-                    <section role="dialog" aria-modal="true" aria-labelledby="accounting-business-title" className={`w-full max-w-2xl overflow-hidden rounded-xl bg-white shadow-2xl ${isClosing ? 'animate-modal-out' : 'animate-modal'}`}>
-                        <header className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+                    <section role="dialog" aria-modal="true" aria-labelledby="accounting-business-title" className={`flex max-h-[90vh] w-full ${isIncome ? 'max-w-3xl' : 'max-w-2xl'} flex-col overflow-hidden rounded-xl bg-white shadow-2xl ${isClosing ? 'animate-modal-out' : 'animate-modal'}`}>
+                        <header className="flex shrink-0 items-center justify-between border-b border-gray-200 px-5 py-4">
                             <div>
                                 <h2 id="accounting-business-title" className="text-lg font-bold text-gray-900">{editingEntry ? `Edit ${title}` : `Create ${title}`}</h2>
-                                <p className="mt-1 text-xs text-gray-500">Set the Item, From Date, To Date, and amount</p>
+                                <p className="mt-1 text-xs text-gray-500">
+                                    {isIncome
+                                        ? 'បញ្ចូលតាមប្រភេទចំណូលនីមួយៗ ហើយទឹកប្រាក់សរុប (Amount) នឹងបូកដោយស្វ័យប្រវត្តិ'
+                                        : 'Set the Item, From Date, To Date, and amount'}
+                                </p>
                             </div>
                             <button type="button" onClick={beginFormClose} disabled={saving} aria-label="Close form" className="rounded-md p-2 text-gray-500 hover:bg-gray-100"><MdClose className="text-xl" /></button>
                         </header>
-                        <form onSubmit={handleSubmit} className={`space-y-4 p-5 ${isClosing ? 'pointer-events-none' : ''}`}>
-                            {formError && <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{formError}</p>}
-                            <label className="block text-xs font-semibold text-gray-700">
-                                Item <span className="text-rose-600">*</span>
-                                <CustomSelect
-                                    value={form.itemId}
-                                    onChange={(value) => setForm((current) => ({ ...current, itemId: value }))}
-                                    options={itemOptions}
-                                    ariaLabel="Select Item"
-                                    placeholder={itemsLoading ? 'Loading Items...' : 'Select Item'}
-                                    disabled={saving || itemsLoading || items.length === 0}
-                                    className="mt-1"
-                                />
-                            </label>
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <label className="text-xs font-semibold text-gray-700">
-                                    From Date <span className="text-rose-600">*</span>
-                                    <CustomDatePicker value={form.fromDate} onChange={(value) => setForm((current) => ({ ...current, fromDate: value }))} valueFormat="iso" ariaLabel="Business entry From Date" disabled={saving} className="mt-1" />
+                        <form onSubmit={handleSubmit} className={`flex min-h-0 flex-1 flex-col ${isClosing ? 'pointer-events-none' : ''}`}>
+                            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+                                {formError && <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{formError}</p>}
+                                <label className="block text-xs font-semibold text-gray-700">
+                                    Item <span className="text-rose-600">*</span>
+                                    <CustomSelect
+                                        value={form.itemId}
+                                        onChange={(value) => setForm((current) => ({ ...current, itemId: value }))}
+                                        options={itemOptions}
+                                        ariaLabel="Select Item"
+                                        placeholder={itemsLoading ? 'Loading Items...' : 'Select Item'}
+                                        disabled={saving || itemsLoading || items.length === 0}
+                                        className="mt-1"
+                                    />
                                 </label>
-                                <label className="text-xs font-semibold text-gray-700">
-                                    To Date <span className="text-rose-600">*</span>
-                                    <CustomDatePicker value={form.toDate} onChange={(value) => setForm((current) => ({ ...current, toDate: value }))} valueFormat="iso" ariaLabel="Business entry To Date" disabled={saving} className="mt-1" />
-                                </label>
-                                <label className="text-xs font-semibold text-gray-700">
-                                    Currency <span className="text-rose-600">*</span>
-                                    <CustomSelect value={form.currency} onChange={(value) => setForm((current) => ({ ...current, currency: value }))} options={CURRENCY_OPTIONS} ariaLabel="Business entry currency" disabled={saving} className="mt-1" />
-                                </label>
-                                <label className="text-xs font-semibold text-gray-700">
-                                    Amount <span className="text-rose-600">*</span>
-                                    <input type="number" min={form.currency === 'KHR' ? '1' : '0.01'} step={form.currency === 'KHR' ? '1' : '0.01'} required value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} disabled={saving} className={INPUT_CLASS} />
-                                    {form.currency === 'KHR' && <span className="mt-1 block text-[11px] font-normal text-gray-500">បញ្ចូលជាចំនួនរៀលគត់</span>}
-                                </label>
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                    <label className="text-xs font-semibold text-gray-700">
+                                        From Date <span className="text-rose-600">*</span>
+                                        <CustomDatePicker value={form.fromDate} onChange={(value) => setForm((current) => ({ ...current, fromDate: value }))} valueFormat="iso" ariaLabel="Business entry From Date" disabled={saving} className="mt-1" />
+                                    </label>
+                                    <label className="text-xs font-semibold text-gray-700">
+                                        To Date <span className="text-rose-600">*</span>
+                                        <CustomDatePicker value={form.toDate} onChange={(value) => setForm((current) => ({ ...current, toDate: value }))} valueFormat="iso" ariaLabel="Business entry To Date" disabled={saving} className="mt-1" />
+                                    </label>
+                                    <label className="text-xs font-semibold text-gray-700">
+                                        Currency <span className="text-rose-600">*</span>
+                                        <CustomSelect value={form.currency} onChange={(value) => setForm((current) => ({ ...current, currency: value }))} options={CURRENCY_OPTIONS} ariaLabel="Business entry currency" disabled={saving} className="mt-1" />
+                                    </label>
+                                    {isIncome ? (
+                                        <div className="text-xs font-semibold text-gray-700">
+                                            <span>Amount (Auto Total)</span>
+                                            <div className="mt-1 flex h-[38px] items-center justify-between rounded-md border border-blue-200 bg-blue-50/70 px-3 text-sm font-bold text-blue-900">
+                                                <span className="tabular-nums">{formatAmount(autoIncomeTotal, form.currency)}</span>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <label className="text-xs font-semibold text-gray-700">
+                                            Amount <span className="text-rose-600">*</span>
+                                            <input type="number" min={form.currency === 'KHR' ? '1' : '0.01'} step={form.currency === 'KHR' ? '1' : '0.01'} required value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} disabled={saving} className={INPUT_CLASS} />
+                                            {form.currency === 'KHR' && <span className="mt-1 block text-[11px] font-normal text-gray-500">បញ្ចូលជាចំនួនរៀលគត់</span>}
+                                        </label>
+                                    )}
+                                </div>
+
+                                {isIncome && (
+                                    <>
+                                        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4">
+                                            <div className="mb-3 flex items-center justify-between">
+                                                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">ប្រភេទទឹកប្រាក់ចំណូល</h3>
+                                                {form.currency === 'KHR' && <span className="text-[11px] text-slate-500">បញ្ចូលជាចំនួនរៀលគត់</span>}
+                                            </div>
+                                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                                {INCOME_BREAKDOWN_FIELDS.map(({ key, label }) => (
+                                                    <label key={key} className="text-xs font-semibold text-gray-700">
+                                                        {label}
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step={form.currency === 'KHR' ? '1' : '0.01'}
+                                                            placeholder={form.currency === 'KHR' ? '0' : '0.00'}
+                                                            value={form[key] ?? ''}
+                                                            onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))}
+                                                            disabled={saving}
+                                                            className={INPUT_CLASS}
+                                                        />
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div className="rounded-lg border border-slate-200 bg-white p-4">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div>
+                                                    <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">ផ្សេងៗ</h3>
+                                                    {form.otherItems?.length > 0 && (
+                                                        <p className="mt-0.5 text-[11px] text-slate-500">
+                                                            សរុបផ្សេងៗ: <span className="font-semibold text-slate-700">{formatAmount(otherSubtotal, form.currency)}</span>
+                                                        </p>
+                                                    )}
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={addOtherItemRow}
+                                                    disabled={saving}
+                                                    className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800 transition hover:bg-blue-100 disabled:opacity-50"
+                                                >
+                                                    <FaPlus className="text-[10px]" aria-hidden="true" /> បន្ថែមផ្សេងៗ
+                                                </button>
+                                            </div>
+
+                                            {(!form.otherItems || form.otherItems.length === 0) ? (
+                                                <p className="mt-3 rounded-md border border-dashed border-slate-200 bg-slate-50 px-3 py-3 text-center text-xs text-slate-500">
+                                                    ចុចប៊ូតុង &quot;+ បន្ថែមផ្សេងៗ&quot; ដើម្បីបញ្ចូលឈ្មោះ និងទឹកលុយបន្ថែម។
+                                                </p>
+                                            ) : (
+                                                <div className="mt-3 space-y-2.5">
+                                                    {form.otherItems.map((otherRow, index) => (
+                                                        <div key={index} className="grid items-end gap-2.5 rounded-md border border-slate-200 bg-slate-50/60 p-2.5 sm:grid-cols-[1fr_160px_auto]">
+                                                            <label className="text-xs font-semibold text-gray-700">
+                                                                ឈ្មោះ <span className="text-rose-600">*</span>
+                                                                <input
+                                                                    type="text"
+                                                                    maxLength={120}
+                                                                    placeholder="បញ្ចូលឈ្មោះផ្សេងៗ..."
+                                                                    value={otherRow.name}
+                                                                    onChange={(event) => updateOtherItemRow(index, 'name', event.target.value)}
+                                                                    disabled={saving}
+                                                                    className={INPUT_CLASS}
+                                                                />
+                                                            </label>
+                                                            <label className="text-xs font-semibold text-gray-700">
+                                                                ទឹកលុយ <span className="text-rose-600">*</span>
+                                                                <input
+                                                                    type="number"
+                                                                    min={form.currency === 'KHR' ? '1' : '0.01'}
+                                                                    step={form.currency === 'KHR' ? '1' : '0.01'}
+                                                                    placeholder={form.currency === 'KHR' ? '0' : '0.00'}
+                                                                    value={otherRow.amount}
+                                                                    onChange={(event) => updateOtherItemRow(index, 'amount', event.target.value)}
+                                                                    disabled={saving}
+                                                                    className={INPUT_CLASS}
+                                                                />
+                                                            </label>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => removeOtherItemRow(index)}
+                                                                disabled={saving}
+                                                                aria-label={`Remove other item ${index + 1}`}
+                                                                className="inline-flex h-[38px] items-center justify-center rounded-md border border-rose-200 bg-white px-3 text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                                                            >
+                                                                <FaTrashAlt aria-hidden="true" />
+                                                            </button>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </>
+                                )}
                             </div>
-                            <footer className="flex justify-end gap-2 border-t border-gray-100 pt-4">
+                            <footer className="flex shrink-0 justify-end gap-2 border-t border-gray-100 bg-white px-5 py-4">
                                 <button type="button" onClick={beginFormClose} disabled={saving} className="rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">Cancel</button>
                                 <button type="submit" disabled={saving} className="rounded-md bg-blue-800 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60">{saving ? 'Saving...' : editingEntry ? 'Save Changes' : 'Create'}</button>
                             </footer>

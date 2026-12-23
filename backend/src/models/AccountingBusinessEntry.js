@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 import { dailyEntryConnection } from '../db/connections.js';
 
+const otherIncomeItemSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, maxlength: 120 },
+  amount: { type: Number, required: true, min: 0.01 },
+}, { _id: false });
+
 const accountingBusinessEntrySchema = new mongoose.Schema({
   brandId: { type: mongoose.Schema.Types.ObjectId, ref: 'Brand', required: true, index: true },
   subBrandId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
@@ -10,6 +15,12 @@ const accountingBusinessEntrySchema = new mongoose.Schema({
   toDate: { type: String, required: true },
   currency: { type: String, enum: ['USD', 'KHR'], default: 'USD' },
   amount: { type: Number, required: true, min: 0.01 },
+  principal: { type: Number, default: 0, min: 0 },
+  interest: { type: Number, default: 0, min: 0 },
+  latePenalty: { type: Number, default: 0, min: 0 },
+  nonCompliancePenalty: { type: Number, default: 0, min: 0 },
+  systemFee: { type: Number, default: 0, min: 0 },
+  otherItems: { type: [otherIncomeItemSchema], default: [] },
   createdBy: { type: String, required: true, trim: true, maxlength: 120 },
 }, { timestamps: true });
 

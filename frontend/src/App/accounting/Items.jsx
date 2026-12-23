@@ -23,6 +23,26 @@ function brandLabel(brand) {
     return [brand.name, brand.code].filter(Boolean).join(' · ') || '—';
 }
 
+function renderCurrencyTotals(totals, toneClass) {
+    const usd = Number(totals?.USD || 0);
+    const khr = Number(totals?.KHR || 0);
+    const parts = [];
+    if (usd > 0) {
+        parts.push(`$${usd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+    }
+    if (khr > 0) {
+        parts.push(`៛${khr.toLocaleString('en-US', { maximumFractionDigits: 0 })}`);
+    }
+    if (!parts.length) {
+        return <span className="font-normal text-slate-400">—</span>;
+    }
+    return (
+        <div className={`flex flex-col items-end leading-tight font-semibold tabular-nums ${toneClass}`}>
+            {parts.map((value) => <span key={value}>{value}</span>)}
+        </div>
+    );
+}
+
 export default function Items() {
     const canPerform = usePageActionPermissions(ROUTE);
     const [items, setItems] = useState([]);
@@ -176,6 +196,8 @@ export default function Items() {
                                 <tr className="uppercase tracking-wide">
                                     <th className="px-4 py-3">English Name</th>
                                     <th className="px-4 py-3">Khmer Name</th>
+                                    <th className="px-4 py-3 text-right">Amount Expense</th>
+                                    <th className="px-4 py-3 text-right">Amount Income</th>
                                     <th className="px-4 py-3">Created By</th>
                                     <th className="px-4 py-3">Brand</th>
                                     <th className="px-4 py-3 text-center">Actions</th>
@@ -183,13 +205,15 @@ export default function Items() {
                             </thead>
                             <tbody ref={tableBodyRef} className="divide-y divide-slate-100 text-slate-800">
                                 {loading ? (
-                                    <tr><td colSpan={5} className="p-8 text-center text-slate-500">Loading Items...</td></tr>
+                                    <tr><td colSpan={7} className="p-8 text-center text-slate-500">Loading Items...</td></tr>
                                 ) : visibleItems.length === 0 ? (
-                                    <tr><td colSpan={5} className="p-8 text-center text-slate-500">No Items found.</td></tr>
+                                    <tr><td colSpan={7} className="p-8 text-center text-slate-500">No Items found.</td></tr>
                                 ) : visibleItems.map((item) => (
                                     <tr key={item._id} className="transition-colors hover:bg-blue-50/40">
                                         <td className="px-4 py-3 font-medium">{item.nameEn}</td>
                                         <td className="px-4 py-3">{item.nameKh}</td>
+                                        <td className="px-4 py-3 text-right">{renderCurrencyTotals(item.expenseTotals, 'text-rose-700')}</td>
+                                        <td className="px-4 py-3 text-right">{renderCurrencyTotals(item.incomeTotals, 'text-emerald-700')}</td>
                                         <td className="px-4 py-3">{item.createdBy || '—'}</td>
                                         <td className="px-4 py-3">{brandLabel(item.brandId)}</td>
                                         <td className="px-4 py-3">
