@@ -30,6 +30,7 @@ const getExpirationIsoDate = (comment) => {
 };
 
 const formatExpiration = (comment) => {
+    if (comment.expiredAt) return 'Expired';
     const expirationDate = getExpirationIsoDate(comment);
     if (expirationDate) {
         const [, year, month, day] = expirationDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -40,6 +41,7 @@ const formatExpiration = (comment) => {
 };
 
 const isCommentExpired = (comment, today) => {
+    if (comment.expiredAt) return true;
     if (comment.expirationType === 'untilNext') return false;
     const expirationDate = getExpirationIsoDate(comment);
     return Boolean(expirationDate && today > expirationDate);
@@ -86,6 +88,8 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
     const [editExpiration, setEditExpiration] = useState('');
     const [editError, setEditError] = useState('');
     const [isSaving, setIsSaving] = useState(false);
+    const [isExpiring, setIsExpiring] = useState(false);
+    const [actionError, setActionError] = useState('');
     const [historyContract, setHistoryContract] = useState(null);
     const [today, setToday] = useState(getCambodiaToday);
 
@@ -150,10 +154,31 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
         }
     };
 
+    const expireComment = async (contract, latest) => {
+        if (!latest || isExpiring) return;
+        setIsExpiring(true);
+        setActionError('');
+        try {
+            await applyContractAction(contract._id, {
+                action: 'expireComment',
+                commentIndex: latest.index,
+                commentId: latest.comment.commentId || '',
+                originalText: latest.comment.text || latest.comment.comment || '',
+                createdAt: latest.comment.createdAt || '',
+            });
+            await refresh();
+        } catch (requestError) {
+            setActionError(requestError.message || 'Could not expire comment');
+        } finally {
+            setIsExpiring(false);
+        }
+    };
+
     const history = historyContract ? getOrderedComments(historyContract) : [];
 
     return (
         <>
+            {actionError && <p role='alert' className='mb-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700'>{actionError}</p>}
             <table className='min-w-full text-left text-xs whitespace-nowrap'>
                 <thead className='bg-slate-50 text-slate-700 uppercase tracking-wider border-b border-slate-200 sticky top-0 z-10'>
                     <tr className='select-none'>
@@ -194,6 +219,7 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
                                         commentCanEdit={Boolean(latest)}
                                         onAction={(selectedContract, action) => {
                                             if (action === 'editComment' && latest) openEdit(selectedContract, latest);
+                                            if (action === 'expireComment' && latest) expireComment(selectedContract, latest);
                                             if (action === 'showHistory') setHistoryContract(selectedContract);
                                         }}
                                     />

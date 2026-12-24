@@ -2684,6 +2684,62 @@ router.patch('/:id/actions', async (req, res, next) => {
         { $set: { [`comments.${commentIndex}.text`]: text } },
         { new: true },
       );
+    } else if (action === 'expireComment') {
+      const commentIndex = Number(details.commentIndex);
+      if (!Number.isInteger(commentIndex) || commentIndex < 0) {
+        return res.status(400).json({ message: 'Comment index is invalid' });
+      }
+
+      const contract = await Contract.findById(req.params.id).select('comments').lean();
+      if (!contract) {
+        return res.status(404).json({ message: 'Contract was not found' });
+      }
+      const comments = Array.isArray(contract.comments) ? contract.comments : [];
+      const target = comments[commentIndex];
+      if (!target) {
+        return res.status(404).json({ message: 'Comment was not found' });
+      }
+      if (details.commentId && target.commentId !== details.commentId) {
+        return res.status(409).json({ message: 'Comment changed; refresh and try again' });
+      }
+      const textField = typeof target.text === 'string' ? 'text' : 'comment';
+      if (typeof details.originalText === 'string' && target[textField] !== details.originalText) {
+        return res.status(409).json({ message: 'Comment changed; refresh and try again' });
+      }
+      if (details.createdAt && new Date(target.createdAt).getTime() !== new Date(details.createdAt).getTime()) {
+        return res.status(409).json({ message: 'Comment changed; refresh and try again' });
+      }
+      const latestIndex = comments.reduce((currentIndex, comment, index) => {
+        if (currentIndex < 0) return index;
+        const currentTime = new Date(comments[currentIndex].createdAt || 0).getTime() || 0;
+        const commentTime = new Date(comment.createdAt || 0).getTime() || 0;
+        return commentTime > currentTime || (commentTime === currentTime && index < currentIndex)
+          ? index
+          : currentIndex;
+      }, -1);
+      if (commentIndex !== latestIndex) {
+        return res.status(409).json({ message: 'Only the latest comment can be expired' });
+      }
+      if (target.expiredAt) {
+        return res.status(409).json({ message: 'Comment is already expired' });
+      }
+
+      const filter = {
+        _id: req.params.id,
+        [`comments.${commentIndex}.${textField}`]: target[textField],
+        [`comments.${commentIndex}.expiredAt`]: { $exists: false },
+      };
+      if (target.commentId) {
+        filter[`comments.${commentIndex}.commentId`] = target.commentId;
+      }
+      if (target.createdAt) {
+        filter[`comments.${commentIndex}.createdAt`] = target.createdAt;
+      }
+      updated = await Contract.findOneAndUpdate(
+        filter,
+        { $set: { [`comments.${commentIndex}.expiredAt`]: new Date() } },
+        { new: true },
+      );
     } else {
       return res.status(400).json({ message: 'Unsupported contract action' });
     }

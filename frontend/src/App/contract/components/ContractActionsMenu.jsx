@@ -196,6 +196,7 @@ export default function ContractActionsMenu({ contract, stage, onAction, comment
   } else if (stage === 'comments') {
     items = [
       ...(commentCanEdit ? [['Edit', <MdEdit className="text-sm text-blue-600" />, () => action('editComment'), 'edit']] : []),
+      ...(commentCanEdit ? [['Expire', <MdOutlineCancel className="text-sm text-red-600" />, () => action('expireComment'), 'edit']] : []),
       ['Show History', <MdHistory className="text-sm text-gray-600" />, () => action('showHistory'), 'show_history'],
     ];
   } else {
