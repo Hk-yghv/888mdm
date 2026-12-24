@@ -4,6 +4,8 @@ export function buildCustomerCountCycle(historyContracts) {
   const metadataByContractId = new Map();
 
   for (const contract of historyContracts) {
+    if (contract.status !== 'activated') continue;
+
     const brand = String(contract.data?.brand || '').trim().toLowerCase();
     const customerId = String(contract.data?.customerId || '').trim().toLowerCase();
     if (!brand || !customerId) continue;

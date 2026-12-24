@@ -722,8 +722,8 @@ router.get('/', async (req, res, next) => {
         allSubBrands: true,
         availableSubBrandIds: subBrands.map(({ _id }) => String(_id)),
       }, async () => Contract.find({
-        status: { $in: ['activated', 'pending_redeem', 'pending_unenrole', 'redeemed'] },
-      }).select('_id data.brand data.customerId createdAt').sort({ createdAt: 1, _id: 1 }).lean().exec());
+        status: 'activated',
+      }).select('_id status data.brand data.customerId createdAt').sort({ createdAt: 1, _id: 1 }).lean().exec());
 
       const metadataByContractId = buildCustomerCountCycle(historyContracts);
       for (const [contractId, metadata] of metadataByContractId) {
@@ -740,7 +740,10 @@ router.get('/', async (req, res, next) => {
         ...contract,
         dailyPenaltyAmount: brand ? getDailyPenaltyAmount(brand) : 1,
         ...(stage === 'activated_list'
-          ? customerCountCycleByContractId.get(String(contract._id)) || { customerCount: 1, cycle: 1 }
+          ? customerCountCycleByContractId.get(String(contract._id))
+            || (contract.status === 'activated'
+              ? { customerCount: 1, cycle: 1 }
+              : { customerCount: null, cycle: null })
           : {}),
       };
     });
