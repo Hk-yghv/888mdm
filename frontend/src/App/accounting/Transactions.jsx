@@ -520,10 +520,7 @@ export default function Transactions() {
                                             <td className="px-3 py-3">
                                                 <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">Recorded</span>
                                             </td>
-                                            <td className="px-3 py-3">
-                                                <span className="block">{formatDate(entry.date)}</span>
-                                                <span className="mt-1 block text-[10px] text-slate-500">{entry.time || getTimeFromCreatedAt(entry.createdAt) || '—'}</span>
-                                            </td>
+                                            <td className="px-3 py-3">{formatDate(entry.date)} {entry.time || getTimeFromCreatedAt(entry.createdAt) || '—'}</td>
                                             <td className="px-3 py-3">
                                                 <div className="flex justify-center gap-1">
                                                     <button
