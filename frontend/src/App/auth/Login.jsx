@@ -17,7 +17,7 @@ import {
 import { loginAccount, verifyAccountTwoFactor } from '../../services/accounts';
 import './login.css';
 
-const REMEMBER_USERNAME_KEY = 'system_mdm_remembered_username';
+const REMEMBER_DEVICE_KEY = 'system_mdm_remember_device';
 const OTP_LENGTH = 6;
 
 const FEATURE_CARDS = [
@@ -37,20 +37,19 @@ const FEATURE_CARDS = [
     },
 ];
 
-function readRememberedUsername() {
-    if (typeof window === 'undefined') return '';
+function readRememberDevicePreference() {
+    if (typeof window === 'undefined') return false;
     try {
-        return window.localStorage.getItem(REMEMBER_USERNAME_KEY) || '';
+        return window.localStorage.getItem(REMEMBER_DEVICE_KEY) === 'true';
     } catch {
-        return '';
+        return false;
     }
 }
 
 export default function Login({ onAuthenticated }) {
-    const remembered = readRememberedUsername();
-    const [username, setUsername] = useState(remembered);
+    const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
-    const [rememberMe, setRememberMe] = useState(Boolean(remembered));
+    const [rememberDevice, setRememberDevice] = useState(readRememberDevicePreference);
     const [showPassword, setShowPassword] = useState(false);
     const [capsLockOn, setCapsLockOn] = useState(false);
     const [challengeToken, setChallengeToken] = useState('');
@@ -70,12 +69,10 @@ export default function Login({ onAuthenticated }) {
     useEffect(() => {
         if (challengeToken) {
             otpInputRefs.current[0]?.focus();
-        } else if (remembered) {
-            passwordInputRef.current?.focus();
         } else {
             usernameInputRef.current?.focus();
         }
-    }, [challengeToken, remembered]);
+    }, [challengeToken]);
 
     useEffect(() => {
         if (!error) return undefined;
@@ -100,14 +97,10 @@ export default function Login({ onAuthenticated }) {
         }
     };
 
-    const persistRememberedUsername = (trimmedUsername) => {
+    const persistRememberDevicePreference = (enabled) => {
         if (typeof window === 'undefined') return;
         try {
-            if (rememberMe && trimmedUsername) {
-                window.localStorage.setItem(REMEMBER_USERNAME_KEY, trimmedUsername);
-            } else {
-                window.localStorage.removeItem(REMEMBER_USERNAME_KEY);
-            }
+            window.localStorage.setItem(REMEMBER_DEVICE_KEY, enabled ? 'true' : 'false');
         } catch {
             // Ignore storage restrictions
         }
@@ -126,7 +119,7 @@ export default function Login({ onAuthenticated }) {
             }
             setLoading(true);
             try {
-                const session = await verifyAccountTwoFactor(challengeToken, finalCode);
+                const session = await verifyAccountTwoFactor(challengeToken, finalCode, rememberDevice);
                 onAuthenticated(session);
             } catch (requestError) {
                 setError(requestError.message || 'Verification failed');
@@ -152,8 +145,8 @@ export default function Login({ onAuthenticated }) {
 
         setLoading(true);
         try {
-            const result = await loginAccount(trimmedUsername, password);
-            persistRememberedUsername(trimmedUsername);
+            const result = await loginAccount(trimmedUsername, password, rememberDevice);
+            persistRememberDevicePreference(rememberDevice);
             if (result.requiresTwoFactor) {
                 setChallengeToken(result.challengeToken);
                 setOtpDigits(Array(OTP_LENGTH).fill(''));
@@ -413,17 +406,24 @@ export default function Login({ onAuthenticated }) {
                                 </div>
 
                                 <div className="flex items-center justify-between pt-0.5 text-xs">
-                                    <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-slate-600 select-none">
+                                    <label
+                                        className="inline-flex cursor-pointer items-center gap-2 font-medium text-slate-600 select-none"
+                                        title="Trust this device for 1 month so OTP verification is only required on the first sign-in"
+                                    >
                                         <input
                                             type="checkbox"
-                                            checked={rememberMe}
-                                            onChange={(event) => setRememberMe(event.target.checked)}
+                                            checked={rememberDevice}
+                                            onChange={(event) => {
+                                                const checked = event.target.checked;
+                                                setRememberDevice(checked);
+                                                persistRememberDevicePreference(checked);
+                                            }}
                                             disabled={loading}
                                             className="h-4 w-4 rounded border-slate-300 text-blue-800 accent-blue-900"
                                         />
-                                        <span>Remember username</span>
+                                        <span>Remember Device</span>
                                     </label>
-                                    <span className="font-medium text-slate-400">Protected session</span>
+                                    <span className="font-medium text-slate-400">1 month OTP trust</span>
                                 </div>
                             </div>
                         ) : (

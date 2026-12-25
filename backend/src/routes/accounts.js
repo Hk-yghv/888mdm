@@ -14,6 +14,13 @@ import { nextSequenceValue } from '../utils/sequence.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
 import { canManageBrand } from '../utils/brandAccess.js';
 import { validatePermissions } from '../utils/permissions.js';
+import {
+  getAccountOnlineStatus,
+  getAccountTelegramChatIds,
+  getActiveTwoFactorOtp,
+  normalizeTelegramChatIds,
+  readProfileImageData,
+} from '../utils/accountSecurity.js';
 
 export { validatePermissions };
 
@@ -87,12 +94,25 @@ export function normalizeDefaultPage(value) {
 
 function publicAccount(account) {
   const value = typeof account.toObject === 'function' ? account.toObject() : { ...account };
+  value.telegramChatIds = getAccountTelegramChatIds(value);
   for (const field of [
     'passwordHash', 'authVersion', 'loginAttempts', 'loginLockedUntil',
-    'twoFactorChallengeHash', 'twoFactorCodeHash', 'twoFactorExpiresAt', 'twoFactorAttempts',
-    'activeSessions',
+    'twoFactorChallengeHash', 'twoFactorCodeHash', 'twoFactorCodeEncrypted',
+    'twoFactorExpiresAt', 'twoFactorAttempts', 'twoFactorRememberDevice',
+    'trustedDevices', 'activeSessions',
   ]) delete value[field];
   return value;
+}
+
+function presentAccountRow(account, now = Date.now()) {
+  const onlineStatus = getAccountOnlineStatus(account, now);
+  const activeOtp = getActiveTwoFactorOtp(account, now);
+  return {
+    ...publicAccount(account),
+    isOnline: onlineStatus.isOnline,
+    onlineDeviceCount: onlineStatus.onlineDeviceCount,
+    activeOtp,
+  };
 }
 
 async function hashPassword(password) {
@@ -130,10 +150,9 @@ async function buildValues(body, { creating = false } = {}) {
   const maxDeviceSessions = body.maxDeviceSessions === undefined
     ? undefined
     : normalizeMaxDeviceSessions(body.maxDeviceSessions);
-  const telegramChatId = readText(body.telegramChatId, 'Telegram ID', 20, twoFactorEnabled);
-  if (telegramChatId && !/^-?\d{1,20}$/.test(telegramChatId)) {
-    throw requestError('Telegram ID must contain only digits and may start with a minus sign');
-  }
+  const { telegramChatIds, telegramChatId } = body.telegramBotId
+    ? normalizeTelegramChatIds(body.telegramChatIds, body.telegramChatId, twoFactorEnabled)
+    : { telegramChatIds: [], telegramChatId: '' };
   const password = body.password === undefined ? '' : body.password;
   if (typeof password !== 'string') throw requestError('Password must be text');
   if (creating && password.length < 8) throw requestError('Password must be at least 8 characters');
@@ -172,6 +191,7 @@ async function buildValues(body, { creating = false } = {}) {
     subBrandIds,
     telegramBotId: body.telegramBotId || null,
     telegramChatId,
+    telegramChatIds,
     twoFactorEnabled,
     ...(maxDeviceSessions === undefined ? {} : { maxDeviceSessions }),
   };
@@ -251,7 +271,12 @@ router.get('/', async (req, res, next) => {
   try {
     const showAllBrands = includesAllBrands(req, '/settings/account/list', 'accounts');
     const accountFilter = showAllBrands ? { brandId: { $ne: null } } : { brandId: req.brandId };
-    const accounts = await Account.find(accountFilter).populate(populateFields).sort({ createdAt: -1 }).lean();
+    const accounts = await Account.find(accountFilter)
+      .select('-profileImage +activeSessions +authVersion +twoFactorCodeEncrypted +twoFactorExpiresAt +twoFactorAttempts')
+      .populate(populateFields)
+      .sort({ createdAt: -1 })
+      .lean();
+    const now = Date.now();
 
     // Aggregate contract stats per createBy using raw collection to bypass tenant middleware hooks.
     // Count contracts that have ever reached an active stage — exclude applicant, terminated, rejected, cancelled, failed.
@@ -293,7 +318,7 @@ router.get('/', async (req, res, next) => {
       accounts: accounts.map((account) => {
         const key = (account.name || '').trim().toLowerCase();
         return {
-          ...publicAccount(account),
+          ...presentAccountRow(account, now),
           contractStats: statsMap[key] || { customerCount: 0, totalAmount: 0 },
         };
       }),
@@ -326,6 +351,24 @@ router.get('/profile', async (req, res, next) => {
   }
 });
 
+router.patch('/profile/photo', async (req, res, next) => {
+  try {
+    if (isProtectedAdministrator(req.account)) {
+      return res.status(403).json({ message: 'The protected Administrator cannot use Account Profile settings' });
+    }
+    const profileImage = readProfileImageData(req.body?.profileImage);
+    const account = await Account.findOneAndUpdate(
+      { _id: req.account._id, isSuperAdmin: { $ne: true } },
+      { $set: { profileImage } },
+      { new: true },
+    ).populate(populateFields);
+    if (!account) return res.status(404).json({ message: 'Account was not found' });
+    return res.json({ account: publicAccount(account) });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.put('/profile', async (req, res, next) => {
   try {
     if (isProtectedAdministrator(req.account)) {
@@ -349,18 +392,15 @@ router.put('/profile', async (req, res, next) => {
     if (telegramBotId !== '' && (typeof telegramBotId !== 'string' || !mongoose.isValidObjectId(telegramBotId))) {
       throw requestError('Select a valid Telegram Bot');
     }
-    const telegramChatId = telegramBotId
-      ? readText(body.telegramChatId, 'Telegram ID', 20, twoFactorEnabled)
-      : '';
-    if (telegramChatId && !/^-?\d{1,20}$/.test(telegramChatId)) {
-      throw requestError('Telegram ID must contain only digits and may start with a minus sign');
-    }
-    if (twoFactorEnabled && (!telegramBotId || !telegramChatId)) {
+    const { telegramChatIds, telegramChatId } = telegramBotId
+      ? normalizeTelegramChatIds(body.telegramChatIds, body.telegramChatId, twoFactorEnabled)
+      : { telegramChatIds: [], telegramChatId: '' };
+    if (twoFactorEnabled && (!telegramBotId || !telegramChatIds.length)) {
       throw requestError('Select a Telegram Bot and enter a Telegram ID to enable 2FA');
     }
 
     const account = await Account.findById(req.account._id)
-      .select('+passwordHash +authVersion +twoFactorChallengeHash +twoFactorCodeHash +twoFactorExpiresAt +twoFactorAttempts');
+      .select('+passwordHash +authVersion +activeSessions +trustedDevices +twoFactorChallengeHash +twoFactorCodeHash +twoFactorCodeEncrypted +twoFactorExpiresAt +twoFactorAttempts');
     if (!account || account.isSuperAdmin || isProtectedAdministrator(account)) {
       return res.status(403).json({ message: 'The protected Administrator cannot use Account Profile settings' });
     }
@@ -371,19 +411,59 @@ router.put('/profile', async (req, res, next) => {
       throw requestError('Selected Telegram Bot must belong to your Brand');
     }
 
+    const currentMaxDevices = Number(account.maxDeviceSessions) || 1;
+    let nextMaxDevices = currentMaxDevices;
+    if (body.maxDeviceSessions !== undefined) {
+      const parsedMax = Number(body.maxDeviceSessions);
+      if (!Number.isInteger(parsedMax) || parsedMax < 1 || (parsedMax !== currentMaxDevices && parsedMax > 3)) {
+        throw requestError('Maximum devices in Profile must be a whole number from 1 to 3');
+      }
+      nextMaxDevices = parsedMax;
+    }
+
+    if (body.profileImage !== undefined) {
+      account.profileImage = readProfileImageData(body.profileImage);
+    }
+    const resetDeviceTrust = Boolean(password) || twoFactorEnabled !== account.twoFactorEnabled;
     account.telegramBotId = telegramBotId || null;
     account.telegramChatId = telegramChatId;
+    account.telegramChatIds = telegramChatIds;
     account.twoFactorEnabled = twoFactorEnabled;
+    account.maxDeviceSessions = nextMaxDevices;
+    if (nextMaxDevices < (account.activeSessions?.length || 0)) {
+      account.activeSessions = account.activeSessions.slice(-nextMaxDevices);
+    }
     if (password) account.passwordHash = await hashPassword(password);
+    if (resetDeviceTrust) account.trustedDevices = [];
     account.authVersion = (Number(account.authVersion) || 0) + 1;
     account.twoFactorChallengeHash = '';
     account.twoFactorCodeHash = '';
+    account.twoFactorCodeEncrypted = '';
     account.twoFactorExpiresAt = null;
     account.twoFactorAttempts = 0;
+    account.twoFactorRememberDevice = false;
     await account.save();
     const session = await registerAccountSession(account._id);
     setSessionCookie(res, session.account, session.sessionId);
     await account.populate(populateFields);
+    return res.json({ account: publicAccount(account) });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch('/profile/photo', async (req, res, next) => {
+  try {
+    if (isProtectedAdministrator(req.account)) {
+      return res.status(403).json({ message: 'The protected Administrator cannot use Account Profile settings' });
+    }
+    const profileImage = readProfileImageData(req.body?.profileImage);
+    const account = await Account.findOneAndUpdate(
+      { _id: req.account._id, isSuperAdmin: { $ne: true } },
+      { $set: { profileImage } },
+      { new: true },
+    ).populate(populateFields);
+    if (!account) return res.status(404).json({ message: 'Account was not found' });
     return res.json({ account: publicAccount(account) });
   } catch (error) {
     return next(error);
@@ -400,7 +480,7 @@ router.post('/', async (req, res, next) => {
     const account = await Account.create({ ...values, accountId, isActive: false });
     await addHistory(account, 'created', 'Account created as Disabled');
     await account.populate(populateFields);
-    return res.status(201).json({ account: publicAccount(account) });
+    return res.status(201).json({ account: presentAccountRow(account) });
   } catch (error) {
     if (handleDuplicate(error, res)) return undefined;
     return next(error);
@@ -415,7 +495,7 @@ router.put('/:id', async (req, res, next) => {
     if (!canManageBrand(req, values.brandId)) return res.status(403).json({ message: 'Accounts can only be assigned to your Brand' });
     const accountFilter = getAccountUpdateFilter(req, req.params.id);
     const current = await Account.findOne(accountFilter)
-      .select('brandId twoFactorEnabled telegramBotId telegramChatId roleId subBrandId subBrandIds maxDeviceSessions defaultPage');
+      .select('brandId twoFactorEnabled telegramBotId telegramChatId telegramChatIds roleId subBrandId subBrandIds maxDeviceSessions defaultPage');
     if (!current) return res.status(404).json({ message: 'Account was not found' });
     if (values.maxDeviceSessions === undefined) {
       values.maxDeviceSessions = Number(current.maxDeviceSessions) || 1;
@@ -430,10 +510,11 @@ router.put('/:id', async (req, res, next) => {
       ? current.subBrandIds
       : current.subBrandId ? [current.subBrandId] : []).map(String).sort();
     const nextSubBrandIds = values.subBrandIds.map(String).sort();
+    const currentChatIds = getAccountTelegramChatIds(current);
     const securityChanged = Boolean(values.passwordHash)
       || values.twoFactorEnabled !== current.twoFactorEnabled
       || String(values.telegramBotId || '') !== String(current.telegramBotId || '')
-      || String(values.telegramChatId || '') !== String(current.telegramChatId || '')
+      || currentChatIds.join(',') !== values.telegramChatIds.join(',')
       || String(values.brandId) !== String(current.brandId)
       || String(values.roleId) !== String(current.roleId)
       || currentSubBrandIds.join(',') !== nextSubBrandIds.join(',');
@@ -444,7 +525,13 @@ router.put('/:id', async (req, res, next) => {
         ? current.defaultPage
         : '';
     }
-    if (securityChanged) update.$inc = { authVersion: 1 };
+    if (securityChanged) {
+      update.$inc = { authVersion: 1 };
+      update.$set.twoFactorChallengeHash = '';
+      update.$set.twoFactorCodeHash = '';
+      update.$set.twoFactorCodeEncrypted = '';
+      update.$set.twoFactorExpiresAt = null;
+    }
     if (deviceLimitChanged) {
       update.$push = {
         activeSessions: {
@@ -457,10 +544,12 @@ router.put('/:id', async (req, res, next) => {
       accountFilter,
       update,
       { new: true, runValidators: true },
-    ).populate(populateFields);
+    )
+      .select('+activeSessions +authVersion +twoFactorCodeEncrypted +twoFactorExpiresAt +twoFactorAttempts')
+      .populate(populateFields);
     if (!account) return res.status(404).json({ message: 'Account was not found' });
     await addHistory(account, 'updated', 'Account details updated');
-    return res.json({ account: publicAccount(account) });
+    return res.json({ account: presentAccountRow(account) });
   } catch (error) {
     if (handleDuplicate(error, res)) return undefined;
     return next(error);
@@ -476,10 +565,12 @@ router.patch('/:id/status', async (req, res, next) => {
       { _id: req.params.id, brandId: req.brandId },
       { $set: { isActive: req.body.isActive }, $inc: { authVersion: 1 } },
       { new: true },
-    ).populate(populateFields);
+    )
+      .select('+activeSessions +authVersion +twoFactorCodeEncrypted +twoFactorExpiresAt +twoFactorAttempts')
+      .populate(populateFields);
     if (!account) return res.status(404).json({ message: 'Account was not found' });
     await addHistory(account, req.body.isActive ? 'activated' : 'blocked');
-    return res.json({ account: publicAccount(account) });
+    return res.json({ account: presentAccountRow(account) });
   } catch (error) {
     return next(error);
   }

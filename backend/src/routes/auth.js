@@ -7,6 +7,15 @@ import SubBrand from '../models/SubBrand.js';
 import TelegramBot from '../models/TelegramBot.js';
 import { decryptTelegramBotToken } from '../utils/telegramBotToken.js';
 import {
+  TRUSTED_DEVICE_COOKIE,
+  buildUpdatedTrustedDevices,
+  encryptTwoFactorCode,
+  getAccountTelegramChatIds,
+  getTrustedDeviceCookieAttributes,
+  hasValidTrustedDevice,
+  hashTrustedDeviceToken,
+} from '../utils/accountSecurity.js';
+import {
   clearSessionCookie,
   publicAccountSession,
   registerAccountSession,
@@ -22,6 +31,12 @@ const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
 const MAX_TWO_FACTOR_ATTEMPTS = 5;
+
+function getCookieValue(req, name) {
+  const cookies = String(req.headers.cookie || '').split(';');
+  const cookie = cookies.find((item) => item.trim().startsWith(`${name}=`));
+  return cookie ? decodeURIComponent(cookie.trim().slice(name.length + 1)) : '';
+}
 
 function authError(message, status = 401) {
   const error = new Error(message);
@@ -64,29 +79,31 @@ async function sendTwoFactorCode(account, code) {
     .lean();
   if (!bot) throw authError('The Account 2FA Telegram Bot is unavailable', 503);
 
+  const chatIds = getAccountTelegramChatIds(account);
+  if (!chatIds.length) {
+    throw authError('Account 2FA is not configured with a Telegram ID', 503);
+  }
+
   const token = decryptTelegramBotToken(bot.tokenEncrypted);
-  let response;
-  try {
-    response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+  const deliverToChat = async (chatId) => {
+    const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        chat_id: account.telegramChatId,
-        text: `Your SYSTEM MDM verification code is ${code}. It expires in 5 minutes.`,
+        chat_id: chatId,
+        parse_mode: 'HTML',
+        text: `Your SYSTEM MDM verification code is <code>${code}</code>\nTap the code above to copy. It expires in 5 minutes.`,
       }),
       signal: AbortSignal.timeout(10000),
     });
-  } catch {
-    throw authError('Telegram could not be reached to send the verification code', 502);
-  }
+    const result = await response.json();
+    if (!response.ok || !result?.ok) {
+      throw new Error('Telegram rejected delivery');
+    }
+  };
 
-  let result;
-  try {
-    result = await response.json();
-  } catch {
-    throw authError('Telegram returned an invalid response while sending the verification code', 502);
-  }
-  if (!response.ok || !result?.ok) {
+  const deliveries = await Promise.allSettled(chatIds.map(deliverToChat));
+  if (!deliveries.some((outcome) => outcome.status === 'fulfilled')) {
     throw authError('Telegram could not send the verification code; check the Bot and Telegram ID settings', 502);
   }
 }
@@ -112,12 +129,13 @@ router.post('/login', loginIpRateLimiter, async (req, res, next) => {
   try {
     const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const rememberDevice = Boolean(req.body?.rememberDevice);
     if (!/^@[a-z0-9._-]{2,63}$/.test(username) || !password || password.length > 128) {
       return res.status(401).json({ message: 'Username or password is incorrect' });
     }
 
     const account = await Account.findOne({ username })
-      .select('+passwordHash +authVersion +loginAttempts +loginLockedUntil +twoFactorChallengeHash +twoFactorCodeHash +twoFactorExpiresAt +twoFactorAttempts');
+      .select('+passwordHash +authVersion +loginAttempts +loginLockedUntil +twoFactorChallengeHash +twoFactorCodeHash +twoFactorExpiresAt +twoFactorAttempts +twoFactorRememberDevice +trustedDevices');
     const now = new Date();
     if (!account || !account.isActive || (account.loginLockedUntil && account.loginLockedUntil > now)) {
       return res.status(401).json({ message: 'Username or password is incorrect' });
@@ -135,8 +153,13 @@ router.post('/login', loginIpRateLimiter, async (req, res, next) => {
 
     account.loginAttempts = 0;
     account.loginLockedUntil = null;
-    if (account.twoFactorEnabled) {
-      if (!account.telegramBotId || !account.telegramChatId) {
+    const rawDeviceToken = getCookieValue(req, TRUSTED_DEVICE_COOKIE);
+    const isDeviceTrusted = account.twoFactorEnabled
+      && hasValidTrustedDevice(account, rawDeviceToken, now.getTime());
+
+    if (account.twoFactorEnabled && !isDeviceTrusted) {
+      const chatIds = getAccountTelegramChatIds(account);
+      if (!account.telegramBotId || !chatIds.length) {
         return res.status(503).json({ message: 'Account 2FA is not configured with a Telegram Bot and Telegram ID' });
       }
       const challengeToken = randomBytes(32).toString('base64url');
@@ -144,16 +167,20 @@ router.post('/login', loginIpRateLimiter, async (req, res, next) => {
       const expiresAt = new Date(now.getTime() + CHALLENGE_TTL_MS);
       account.twoFactorChallengeHash = hashChallengeToken(challengeToken);
       account.twoFactorCodeHash = hashTwoFactorCode(account._id, code);
+      account.twoFactorCodeEncrypted = encryptTwoFactorCode(code);
       account.twoFactorExpiresAt = expiresAt;
       account.twoFactorAttempts = 0;
+      account.twoFactorRememberDevice = rememberDevice;
       await account.save();
       try {
         await sendTwoFactorCode(account, code);
       } catch (error) {
         account.twoFactorChallengeHash = '';
         account.twoFactorCodeHash = '';
+        account.twoFactorCodeEncrypted = '';
         account.twoFactorExpiresAt = null;
         account.twoFactorAttempts = 0;
+        account.twoFactorRememberDevice = false;
         await account.save();
         throw error;
       }
@@ -178,7 +205,7 @@ router.post('/verify-two-factor', async (req, res, next) => {
     }
 
     const account = await Account.findOne({ twoFactorChallengeHash: hashChallengeToken(challengeToken) })
-      .select('+authVersion +twoFactorChallengeHash +twoFactorCodeHash +twoFactorExpiresAt +twoFactorAttempts');
+      .select('+authVersion +twoFactorChallengeHash +twoFactorCodeHash +twoFactorExpiresAt +twoFactorAttempts +twoFactorRememberDevice +trustedDevices');
     if (!account || !account.isActive || !account.twoFactorEnabled
       || !account.twoFactorExpiresAt || account.twoFactorExpiresAt <= new Date()
       || account.twoFactorAttempts >= MAX_TWO_FACTOR_ATTEMPTS) {
@@ -190,19 +217,43 @@ router.post('/verify-two-factor', async (req, res, next) => {
       if (account.twoFactorAttempts >= MAX_TWO_FACTOR_ATTEMPTS) {
         account.twoFactorChallengeHash = '';
         account.twoFactorCodeHash = '';
+        account.twoFactorCodeEncrypted = '';
         account.twoFactorExpiresAt = null;
+        account.twoFactorRememberDevice = false;
       }
       await account.save();
       return res.status(401).json({ message: 'Verification code is invalid or expired' });
     }
 
+    const shouldRememberDevice = Boolean(req.body?.rememberDevice ?? account.twoFactorRememberDevice);
+    let deviceTokenToSet = '';
+    if (shouldRememberDevice) {
+      const existingToken = getCookieValue(req, TRUSTED_DEVICE_COOKIE);
+      deviceTokenToSet = hashTrustedDeviceToken(existingToken)
+        ? existingToken
+        : randomBytes(32).toString('base64url');
+      account.trustedDevices = buildUpdatedTrustedDevices(
+        account.trustedDevices,
+        deviceTokenToSet,
+        new Date(),
+      );
+    }
+
     account.twoFactorChallengeHash = '';
     account.twoFactorCodeHash = '';
+    account.twoFactorCodeEncrypted = '';
     account.twoFactorExpiresAt = null;
     account.twoFactorAttempts = 0;
+    account.twoFactorRememberDevice = false;
     await account.save();
     const session = await registerAccountSession(account._id);
     setSessionCookie(res, session.account, session.sessionId);
+    if (deviceTokenToSet) {
+      res.append(
+        'Set-Cookie',
+        `${TRUSTED_DEVICE_COOKIE}=${encodeURIComponent(deviceTokenToSet)}; ${getTrustedDeviceCookieAttributes()}`,
+      );
+    }
     return res.json(await getSessionData(account._id));
   } catch (error) {
     return next(error);

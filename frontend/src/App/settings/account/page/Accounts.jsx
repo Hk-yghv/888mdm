@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FaEllipsisV, FaPlus, FaSearch, FaUserShield } from 'react-icons/fa';
+import { FaEllipsisV, FaPlus, FaSearch, FaSyncAlt, FaTrashAlt, FaUserShield } from 'react-icons/fa';
 import { MdKeyboardArrowLeft, MdKeyboardArrowRight } from 'react-icons/md';
 import Route from '../../../../routes/Routes.json';
 import HorizontalTabPanel from '../../../components/HorizontalTabPanel';
@@ -33,6 +33,8 @@ const ACCOUNT_TABS = [
     { id: 'permissions', label: 'Permission' },
 ];
 
+const AUTO_REFRESH_INTERVAL_MS = 3 * 60 * 1000;
+
 const EMPTY_FORM = {
     name: '',
     username: '',
@@ -40,7 +42,7 @@ const EMPTY_FORM = {
     maxDeviceSessions: 1,
     twoFactorEnabled: false,
     telegramBotId: '',
-    telegramChatId: '',
+    telegramChatIds: [''],
     roleId: '',
     brandId: '',
     subBrandIds: [],
@@ -55,9 +57,25 @@ function getAccountSubBrands(account) {
     return account.subBrandId ? [account.subBrandId] : [];
 }
 
+function getAccountTelegramIds(account) {
+    const ids = Array.isArray(account?.telegramChatIds)
+        ? account.telegramChatIds.map((id) => String(id || '').trim()).filter(Boolean)
+        : [];
+    if (ids.length) return ids;
+    const single = String(account?.telegramChatId || '').trim();
+    return single ? [single] : [];
+}
+
 function isStaffRole(role) {
     return [role?.code, role?.name]
         .some((value) => String(value || '').trim().toUpperCase() === 'STAFF');
+}
+
+function formatOtpCountdown(expiresAt, nowMs) {
+    const remainingSeconds = Math.max(0, Math.floor((new Date(expiresAt).getTime() - nowMs) / 1000));
+    const minutes = Math.floor(remainingSeconds / 60);
+    const seconds = remainingSeconds % 60;
+    return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
 const Accounts = () => {
@@ -80,6 +98,9 @@ const Accounts = () => {
     const [loadingPermissions, setLoadingPermissions] = useState(false);
     const [savingPermissions, setSavingPermissions] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [refreshingLive, setRefreshingLive] = useState(false);
+    const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
+    const [nowMs, setNowMs] = useState(() => Date.now());
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [message, setMessage] = useState('');
@@ -94,9 +115,13 @@ const Accounts = () => {
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
 
-    const refresh = useCallback(async () => {
-        setLoading(true);
-        setError('');
+    const refresh = useCallback(async ({ silent = false } = {}) => {
+        if (silent) {
+            setRefreshingLive(true);
+        } else {
+            setLoading(true);
+            setError('');
+        }
         try {
             const [accountRows, brandRows, subBrandRows, roleRows, botRows] = await Promise.all([
                 listAccounts({ includeAllBrands: canReadAccountsTab }),
@@ -110,16 +135,46 @@ const Accounts = () => {
             setSubBrands(subBrandRows);
             setRoles(roleRows);
             setBots(botRows);
+            const updatedNow = Date.now();
+            setNowMs(updatedNow);
+            setLastUpdatedAt(updatedNow);
         } catch (requestError) {
-            setError(requestError.message || 'Could not load Accounts');
+            if (!silent) {
+                setError(requestError.message || 'Could not load Accounts');
+            }
         } finally {
-            setLoading(false);
+            if (silent) {
+                setRefreshingLive(false);
+            } else {
+                setLoading(false);
+            }
         }
     }, [canReadAccountsTab, isSuperAdmin]);
 
     useEffect(() => {
         refresh();
     }, [refresh]);
+
+    // Auto-update account online status, device counts, and unexpired OTP every 3 minutes
+    useEffect(() => {
+        const intervalId = window.setInterval(() => {
+            refresh({ silent: true });
+        }, AUTO_REFRESH_INTERVAL_MS);
+        return () => window.clearInterval(intervalId);
+    }, [refresh]);
+
+    const hasActiveOtps = useMemo(
+        () => accounts.some((account) => (
+            account.activeOtp?.code && new Date(account.activeOtp.expiresAt).getTime() > nowMs
+        )),
+        [accounts, nowMs],
+    );
+
+    useEffect(() => {
+        if (!hasActiveOtps) return undefined;
+        const timerId = window.setInterval(() => setNowMs(Date.now()), 1000);
+        return () => window.clearInterval(timerId);
+    }, [hasActiveOtps]);
 
     const filteredAccounts = useMemo(() => {
         const query = search.trim().toLocaleLowerCase();
@@ -132,6 +187,8 @@ const Accounts = () => {
             account.brandId?.name,
             ...getAccountSubBrands(account).map((subBrand) => subBrand?.name),
             account.telegramBotId?.name,
+            ...getAccountTelegramIds(account),
+            account.isOnline ? 'online' : 'offline',
             account.isActive ? 'active' : 'disabled',
         ].some((value) => String(value ?? '').toLocaleLowerCase().includes(query)));
     }, [accounts, search]);
@@ -157,7 +214,6 @@ const Accounts = () => {
 
         const updatePosition = () => {
             if (!actionButtonRef.current) return;
-
             const rect = actionButtonRef.current.getBoundingClientRect();
             const menuHeight = 200;
             const spaceBelow = window.innerHeight - rect.bottom - 8;
@@ -196,6 +252,7 @@ const Accounts = () => {
     };
 
     const openEdit = (account) => {
+        const existingTelegramIds = getAccountTelegramIds(account);
         setFormAccount(account);
         setForm({
             name: account.name || '',
@@ -204,7 +261,7 @@ const Accounts = () => {
             maxDeviceSessions: Number(account.maxDeviceSessions) || 1,
             twoFactorEnabled: Boolean(account.twoFactorEnabled),
             telegramBotId: getId(account.telegramBotId),
-            telegramChatId: account.telegramChatId || '',
+            telegramChatIds: existingTelegramIds.length ? existingTelegramIds : [''],
             roleId: getId(account.roleId),
             brandId: getId(account.brandId),
             subBrandIds: getAccountSubBrands(account).map(getId),
@@ -214,6 +271,32 @@ const Accounts = () => {
 
     const closeForm = () => {
         if (!saving) setFormAccount(null);
+    };
+
+    const addTelegramChatIdRow = () => {
+        setForm((value) => ({
+            ...value,
+            telegramChatIds: [...(value.telegramChatIds || []), ''],
+        }));
+    };
+
+    const updateTelegramChatIdRow = (index, chatIdValue) => {
+        setForm((value) => ({
+            ...value,
+            telegramChatIds: (value.telegramChatIds || []).map((entry, idx) => (
+                idx === index ? chatIdValue : entry
+            )),
+        }));
+    };
+
+    const removeTelegramChatIdRow = (index) => {
+        setForm((value) => {
+            const next = (value.telegramChatIds || []).filter((_, idx) => idx !== index);
+            return {
+                ...value,
+                telegramChatIds: next.length ? next : [''],
+            };
+        });
     };
 
     const handleFormSubmit = async (event) => {
@@ -230,14 +313,30 @@ const Accounts = () => {
                 : 'Enter a Name');
             return;
         }
-        if (form.twoFactorEnabled && (!form.telegramBotId || !form.telegramChatId.trim())) {
-            setError('Select a Telegram Bot and enter a Telegram ID to enable 2FA');
+        const cleanedTelegramIds = (form.telegramChatIds || [])
+            .map((id) => String(id || '').trim())
+            .filter(Boolean);
+        if (cleanedTelegramIds.some((id) => !/^-?\d{1,20}$/.test(id))) {
+            setError('Telegram ID must contain only digits and may start with a minus sign');
+            return;
+        }
+        if (form.twoFactorEnabled && (!form.telegramBotId || !cleanedTelegramIds.length)) {
+            setError('Select a Telegram Bot and enter at least one Telegram ID to enable 2FA');
             return;
         }
         setSaving(true);
         const values = {
-            ...form,
+            name: form.name,
+            username: form.username,
+            password: form.password,
+            maxDeviceSessions: form.maxDeviceSessions,
+            twoFactorEnabled: form.twoFactorEnabled,
             telegramBotId: form.telegramBotId || null,
+            telegramChatIds: form.telegramBotId ? cleanedTelegramIds : [],
+            telegramChatId: form.telegramBotId ? (cleanedTelegramIds[0] || '') : '',
+            roleId: form.roleId,
+            brandId: form.brandId,
+            subBrandIds: form.subBrandIds,
         };
         try {
             const account = formAccount?._id
@@ -397,28 +496,55 @@ const Accounts = () => {
         <main className="flex h-[calc(100vh-52px)] min-w-0 flex-1 flex-col overflow-hidden bg-gray-50 p-6">
             <div className="flex min-h-0 flex-1 flex-col">
                 <header className="flex shrink-0 flex-wrap items-center justify-between gap-4">
-                    <h1 className="text-2xl font-bold leading-tight text-gray-800">Account / Permission</h1>
-                    {activeTab === 'accounts' && canPerform('create') && (
-                        <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
-                            <form
-                                className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 transition focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100 sm:w-64 sm:flex-none"
-                                onSubmit={(event) => event.preventDefault()}
-                            >
-                                <FaSearch className="shrink-0 text-gray-400" />
-                                <input
-                                    value={search}
-                                    onChange={(event) => setSearch(event.target.value)}
-                                    placeholder="Search account..."
-                                    className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-gray-400"
-                                />
-                            </form>
-                            <button
-                                type="button"
-                                onClick={openCreate}
-                                className="flex shrink-0 items-center justify-center gap-2 rounded-[5px] bg-blue-950 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800"
-                            >
-                                <FaPlus /> Create Account
-                            </button>
+                    <div>
+                        <h1 className="text-2xl font-bold leading-tight text-gray-800">Account / Permission</h1>
+                        {activeTab === 'accounts' && (
+                            <p className="mt-1 flex items-center gap-2 text-xs text-slate-500">
+                                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
+                                    <span className={`h-1.5 w-1.5 rounded-full bg-emerald-500 ${refreshingLive ? 'animate-ping' : 'animate-pulse'}`} />
+                                    Auto-update 3 នាទីម្តង
+                                </span>
+                                {lastUpdatedAt && (
+                                    <span>Last sync: {new Date(lastUpdatedAt).toLocaleTimeString()}</span>
+                                )}
+                            </p>
+                        )}
+                    </div>
+                    {activeTab === 'accounts' && (
+                        <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
+                            {canPerform('create') && (
+                                <>
+                                    <form
+                                        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 transition focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100 sm:w-64 sm:flex-none"
+                                        onSubmit={(event) => event.preventDefault()}
+                                    >
+                                        <FaSearch className="shrink-0 text-gray-400" />
+                                        <input
+                                            value={search}
+                                            onChange={(event) => setSearch(event.target.value)}
+                                            placeholder="Search account..."
+                                            className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-gray-400"
+                                        />
+                                    </form>
+                                    <button
+                                        type="button"
+                                        onClick={() => refresh({ silent: true })}
+                                        disabled={loading || refreshingLive}
+                                        title="Refresh now"
+                                        className="inline-flex items-center gap-2 rounded-[5px] border border-gray-300 bg-white px-3 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-100 disabled:opacity-60"
+                                    >
+                                        <FaSyncAlt className={refreshingLive ? 'animate-spin text-blue-700' : ''} />
+                                        <span className="hidden sm:inline">Refresh</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={openCreate}
+                                        className="flex shrink-0 items-center justify-center gap-2 rounded-[5px] bg-blue-950 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800"
+                                    >
+                                        <FaPlus /> Create Account
+                                    </button>
+                                </>
+                            )}
                         </div>
                     )}
                 </header>
@@ -427,7 +553,7 @@ const Accounts = () => {
                 {error && (
                     <div className="mt-3 flex shrink-0 items-center justify-between gap-3 rounded-[5px] border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" role="alert">
                         <span>{error}</span>
-                        <button type="button" onClick={refresh} className="shrink-0 font-semibold underline">Try again</button>
+                        <button type="button" onClick={() => refresh()} className="shrink-0 font-semibold underline">Try again</button>
                     </div>
                 )}
 
@@ -462,7 +588,9 @@ const Accounts = () => {
                                             <th className="px-3 py-3">ID Account</th>
                                             <th className="px-3 py-3">Name</th>
                                             <th className="px-3 py-3">Username</th>
+                                            <th className="px-3 py-3">Status Account</th>
                                             <th className="px-3 py-3">2FA</th>
+                                            <th className="px-3 py-3">OTP</th>
                                             <th className="px-3 py-3">Max Devices</th>
                                             <th className="px-3 py-3">Telegram Bot</th>
                                             <th className="px-3 py-3">Role</th>
@@ -473,68 +601,119 @@ const Accounts = () => {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                                        {loading && <tr><td colSpan="11" className="p-6 text-center text-gray-500">Loading…</td></tr>}
-                                        {!loading && pageRows.map((account) => (
-                                            <tr key={account._id} className="hover:bg-gray-50">
-                                                <td className="px-3 py-2 font-mono">{account.accountId}</td>
-                                                <td className="px-3 py-2 font-semibold">{account.name}</td>
-                                                <td className="px-3 py-2">{account.usernameDisplay || account.username}</td>
-                                                <td className="px-3 py-2">{account.twoFactorEnabled ? 'Enabled' : 'Disabled'}</td>
-                                                <td className="px-3 py-2">{Number(account.maxDeviceSessions) || 1}</td>
-                                                <td className="px-3 py-2">{account.telegramBotId?.name || '—'}</td>
-                                                <td className="px-3 py-2">{account.roleId?.name || '—'}</td>
-                                                <td className="px-3 py-2">{account.brandId?.name || '—'}</td>
-                                                <td className="px-3 py-2">{getAccountSubBrands(account).map((subBrand) => subBrand?.name).filter(Boolean).join(', ') || '—'}</td>
-                                                <td className="px-3 py-2">
-                                                    <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${account.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'}`}>
-                                                        {account.isActive ? 'Active' : 'Disabled'}
-                                                    </span>
-                                                </td>
-                                                <td className="relative px-3 py-2 text-right">
-                                                    {(canEditAccount(account) || (isInCurrentBrand(account) && (canPerform('delete')
-                                                        || canPerform('history')
-                                                        || canPerform('permissions')
-                                                        || canPerform(account.isActive ? 'block' : 'activate')))) && (
-                                                            <button
-                                                                ref={actionMenuId === account._id ? actionButtonRef : null}
-                                                                type="button"
-                                                                onClick={() => setActionMenuId((id) => id === account._id ? '' : account._id)}
-                                                                aria-label={`Actions for ${account.name}`}
-                                                                aria-expanded={actionMenuId === account._id}
-                                                                className="rounded border border-gray-200 bg-white p-2 text-gray-600 hover:bg-gray-100"
-                                                            >
-                                                                <FaEllipsisV />
-                                                            </button>
+                                        {loading && <tr><td colSpan="13" className="p-6 text-center text-gray-500">Loading…</td></tr>}
+                                        {!loading && pageRows.map((account) => {
+                                            const maxDevices = Number(account.maxDeviceSessions) || 1;
+                                            const onlineCount = Number(account.onlineDeviceCount) || 0;
+                                            const telegramIds = getAccountTelegramIds(account);
+                                            const activeOtp = account.activeOtp?.code
+                                                && new Date(account.activeOtp.expiresAt).getTime() > nowMs
+                                                ? account.activeOtp
+                                                : null;
+
+                                            return (
+                                                <tr key={account._id} className="hover:bg-gray-50">
+                                                    <td className="px-3 py-2 font-mono">{account.accountId}</td>
+                                                    <td className="px-3 py-2 font-semibold">{account.name}</td>
+                                                    <td className="px-3 py-2">{account.usernameDisplay || account.username}</td>
+                                                    <td className="px-3 py-2">
+                                                        {account.isOnline ? (
+                                                            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                                                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                                                                Online
+                                                            </span>
+                                                        ) : (
+                                                            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-500">
+                                                                <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                                                                Offline
+                                                            </span>
                                                         )}
-                                                    {actionMenuId === account._id && actionMenuPosition && createPortal(
-                                                        <div
-                                                            className="fixed z-[9999] min-w-44 overflow-y-auto rounded-[5px] border border-gray-200 bg-white py-1 text-left shadow-lg"
-                                                            style={{
-                                                                top: actionMenuPosition.top,
-                                                                left: actionMenuPosition.left,
-                                                                maxHeight: actionMenuPosition.maxHeight,
-                                                            }}
-                                                        >
-                                                            {isInCurrentBrand(account) && canPerform(account.isActive ? 'block' : 'activate') && (
-                                                                <button type="button" onClick={() => toggleStatus(account)} className="w-full px-3 py-2 text-left hover:bg-gray-50">
-                                                                    {account.isActive ? 'Block' : 'Activate Account'}
+                                                    </td>
+                                                    <td className="px-3 py-2">{account.twoFactorEnabled ? 'Enabled' : 'Disabled'}</td>
+                                                    <td className="px-3 py-2">
+                                                        {activeOtp ? (
+                                                            <span
+                                                                title={`Expires in ${formatOtpCountdown(activeOtp.expiresAt, nowMs)}`}
+                                                                className="inline-flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs font-bold tracking-wider text-blue-900"
+                                                            >
+                                                                <span>{activeOtp.code}</span>
+                                                                <span className="text-[10px] font-semibold text-blue-600">
+                                                                    {formatOtpCountdown(activeOtp.expiresAt, nowMs)}
+                                                                </span>
+                                                            </span>
+                                                        ) : (
+                                                            <span className="text-slate-400">—</span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-2 font-mono font-semibold">
+                                                        <span className="text-slate-800">{maxDevices}</span>
+                                                        <span className="mx-1 text-slate-400">/</span>
+                                                        <span className={onlineCount > 0 ? 'text-emerald-700' : 'text-slate-500'}>
+                                                            {onlineCount}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        <div>{account.telegramBotId?.name || '—'}</div>
+                                                        {telegramIds.length > 0 && (
+                                                            <div className="mt-0.5 text-[10px] text-slate-500" title={telegramIds.join(', ')}>
+                                                                ID: {telegramIds[0]}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-2">{account.roleId?.name || '—'}</td>
+                                                    <td className="px-3 py-2">{account.brandId?.name || '—'}</td>
+                                                    <td className="px-3 py-2">{getAccountSubBrands(account).map((subBrand) => subBrand?.name).filter(Boolean).join(', ') || '—'}</td>
+                                                    <td className="px-3 py-2">
+                                                        <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${account.isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'}`}>
+                                                            {account.isActive ? 'Active' : 'Disabled'}
+                                                        </span>
+                                                    </td>
+                                                    <td className="relative px-3 py-2 text-right">
+                                                        {(canEditAccount(account) || (isInCurrentBrand(account) && (canPerform('delete')
+                                                            || canPerform('history')
+                                                            || canPerform('permissions')
+                                                            || canPerform(account.isActive ? 'block' : 'activate')))) && (
+                                                                <button
+                                                                    ref={actionMenuId === account._id ? actionButtonRef : null}
+                                                                    type="button"
+                                                                    onClick={() => setActionMenuId((id) => id === account._id ? '' : account._id)}
+                                                                    aria-label={`Actions for ${account.name}`}
+                                                                    aria-expanded={actionMenuId === account._id}
+                                                                    className="rounded border border-gray-200 bg-white p-2 text-gray-600 hover:bg-gray-100"
+                                                                >
+                                                                    <FaEllipsisV />
                                                                 </button>
                                                             )}
-                                                            {canEditAccount(account) && <button type="button" onClick={() => { setActionMenuId(''); openEdit(account); }} className="w-full px-3 py-2 text-left hover:bg-gray-50">Edit</button>}
-                                                            {isInCurrentBrand(account) && canPerform('history') && <button type="button" onClick={() => openHistory(account)} className="w-full px-3 py-2 text-left hover:bg-gray-50">History</button>}
-                                                            {isInCurrentBrand(account) && canPerform('permissions') && (
-                                                                <button type="button" onClick={() => openPermissions(account)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-gray-50">
-                                                                    <FaUserShield /> Permissions
-                                                                </button>
-                                                            )}
-                                                            {isInCurrentBrand(account) && canPerform('delete') && <button type="button" onClick={() => { setActionMenuId(''); setDeleteTarget(account); }} className="w-full px-3 py-2 text-left text-rose-700 hover:bg-rose-50">Delete Account</button>}
-                                                        </div>,
-                                                        document.body,
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                        {!loading && !error && !filteredAccounts.length && <tr><td colSpan="11" className="p-6 text-center text-gray-500">No Accounts found</td></tr>}
+                                                        {actionMenuId === account._id && actionMenuPosition && createPortal(
+                                                            <div
+                                                                className="fixed z-[9999] min-w-44 overflow-y-auto rounded-[5px] border border-gray-200 bg-white py-1 text-left shadow-lg"
+                                                                style={{
+                                                                    top: actionMenuPosition.top,
+                                                                    left: actionMenuPosition.left,
+                                                                    maxHeight: actionMenuPosition.maxHeight,
+                                                                }}
+                                                            >
+                                                                {isInCurrentBrand(account) && canPerform(account.isActive ? 'block' : 'activate') && (
+                                                                    <button type="button" onClick={() => toggleStatus(account)} className="w-full px-3 py-2 text-left hover:bg-gray-50">
+                                                                        {account.isActive ? 'Block' : 'Activate Account'}
+                                                                    </button>
+                                                                )}
+                                                                {canEditAccount(account) && <button type="button" onClick={() => { setActionMenuId(''); openEdit(account); }} className="w-full px-3 py-2 text-left hover:bg-gray-50">Edit</button>}
+                                                                {isInCurrentBrand(account) && canPerform('history') && <button type="button" onClick={() => openHistory(account)} className="w-full px-3 py-2 text-left hover:bg-gray-50">History</button>}
+                                                                {isInCurrentBrand(account) && canPerform('permissions') && (
+                                                                    <button type="button" onClick={() => openPermissions(account)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-gray-50">
+                                                                        <FaUserShield /> Permissions
+                                                                    </button>
+                                                                )}
+                                                                {isInCurrentBrand(account) && canPerform('delete') && <button type="button" onClick={() => { setActionMenuId(''); setDeleteTarget(account); }} className="w-full px-3 py-2 text-left text-rose-700 hover:bg-rose-50">Delete Account</button>}
+                                                            </div>,
+                                                            document.body,
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                        {!loading && !error && !filteredAccounts.length && <tr><td colSpan="13" className="p-6 text-center text-gray-500">No Accounts found</td></tr>}
                                     </tbody>
                                 </table>
                             </section>
@@ -675,7 +854,7 @@ const Accounts = () => {
                                             roleId: '',
                                             subBrandIds: [],
                                             telegramBotId: '',
-                                            telegramChatId: '',
+                                            telegramChatIds: [''],
                                             twoFactorEnabled: false,
                                         }))}
                                         options={[
@@ -724,14 +903,14 @@ const Accounts = () => {
                                         className="mt-1.5"
                                     />
                                 </label>
-                                <label className="text-xs font-semibold text-gray-700">
+                                <label className="text-xs font-semibold text-gray-700 sm:col-span-2">
                                     Telegram Bot
                                     <CustomSelect
                                         value={form.telegramBotId}
                                         onChange={(telegramBotId) => setForm((value) => ({
                                             ...value,
                                             telegramBotId,
-                                            ...(!telegramBotId ? { twoFactorEnabled: false, telegramChatId: '' } : {}),
+                                            ...(!telegramBotId ? { twoFactorEnabled: false, telegramChatIds: [''] } : {}),
                                         }))}
                                         options={[
                                             { value: '', label: 'No Telegram Bot' },
@@ -742,19 +921,49 @@ const Accounts = () => {
                                     />
                                 </label>
                                 {form.telegramBotId && (
-                                    <label className="text-xs font-semibold text-gray-700">
-                                        Telegram ID {form.twoFactorEnabled ? '*' : ''}
-                                        <input
-                                            value={form.telegramChatId}
-                                            onChange={(event) => setForm((value) => ({ ...value, telegramChatId: event.target.value }))}
-                                            inputMode="numeric"
-                                            pattern="-?[0-9]{1,20}"
-                                            maxLength="20"
-                                            required={form.twoFactorEnabled}
-                                            placeholder="Telegram chat ID"
-                                            className="mt-1.5 w-full rounded-[5px] border border-gray-200 px-3 py-2 text-sm font-normal outline-none focus:border-blue-500"
-                                        />
-                                    </label>
+                                    <div className="sm:col-span-2 rounded-[5px] border border-slate-200 bg-slate-50/70 p-3">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="text-xs font-semibold text-gray-700">
+                                                Telegram IDs {form.twoFactorEnabled ? '*' : ''}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={addTelegramChatIdRow}
+                                                disabled={saving}
+                                                className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-800 hover:bg-blue-100 disabled:opacity-50"
+                                            >
+                                                <FaPlus className="text-[10px]" aria-hidden="true" /> Add Telegram ID
+                                            </button>
+                                        </div>
+                                        <div className="mt-2 space-y-2">
+                                            {(form.telegramChatIds || ['']).map((chatId, index) => (
+                                                <div key={index} className="flex items-center gap-2">
+                                                    <input
+                                                        value={chatId}
+                                                        onChange={(event) => updateTelegramChatIdRow(index, event.target.value)}
+                                                        inputMode="numeric"
+                                                        pattern="-?[0-9]{1,20}"
+                                                        maxLength="20"
+                                                        required={form.twoFactorEnabled && index === 0}
+                                                        placeholder={`Telegram chat ID #${index + 1}`}
+                                                        aria-label={`Telegram ID ${index + 1}`}
+                                                        className="w-full rounded-[5px] border border-gray-200 bg-white px-3 py-2 text-sm font-normal outline-none focus:border-blue-500"
+                                                    />
+                                                    {(form.telegramChatIds?.length > 1 || chatId) && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removeTelegramChatIdRow(index)}
+                                                            disabled={saving}
+                                                            aria-label={`Remove Telegram ID ${index + 1}`}
+                                                            className="inline-flex h-9 shrink-0 items-center justify-center rounded-[5px] border border-rose-200 bg-white px-3 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                                                        >
+                                                            <FaTrashAlt aria-hidden="true" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
                                 )}
                             </div>
                             <label className="flex cursor-pointer items-center gap-3 rounded-[5px] border border-gray-200 p-3 text-sm text-gray-700">

@@ -4,12 +4,14 @@ import { settingsConnection } from '../db/connections.js';
 const accountSchema = new mongoose.Schema({
   accountId: { type: String, required: true, unique: true, trim: true },
   name: { type: String, required: true, trim: true },
+  profileImage: { type: String, default: '' },
   username: { type: String, required: true, unique: true, trim: true, lowercase: true },
   usernameDisplay: { type: String, default: '', trim: true },
   passwordHash: { type: String, required: true, select: false },
   twoFactorEnabled: { type: Boolean, default: false },
   telegramBotId: { type: mongoose.Schema.Types.ObjectId, ref: 'TelegramBot', default: null },
   telegramChatId: { type: String, default: '', trim: true },
+  telegramChatIds: { type: [String], default: undefined },
   roleId: { type: mongoose.Schema.Types.ObjectId, ref: 'Role', default: null, index: true },
   brandId: { type: mongoose.Schema.Types.ObjectId, ref: 'Brand', default: null, index: true },
   subBrandId: { type: mongoose.Schema.Types.ObjectId, ref: 'SubBrand', default: null },
@@ -22,6 +24,7 @@ const accountSchema = new mongoose.Schema({
       sessionId: { type: String, required: true },
       authVersion: { type: Number, required: true },
       createdAt: { type: Date, required: true },
+      lastSeenAt: { type: Date, default: null },
       expiresAt: { type: Date, required: true },
     }],
     default: [],
@@ -34,8 +37,19 @@ const accountSchema = new mongoose.Schema({
   loginLockedUntil: { type: Date, default: null, select: false },
   twoFactorChallengeHash: { type: String, default: '', select: false },
   twoFactorCodeHash: { type: String, default: '', select: false },
+  twoFactorCodeEncrypted: { type: String, default: '', select: false },
   twoFactorExpiresAt: { type: Date, default: null, select: false },
   twoFactorAttempts: { type: Number, default: 0, select: false },
+  twoFactorRememberDevice: { type: Boolean, default: false, select: false },
+  trustedDevices: {
+    type: [{
+      tokenHash: { type: String, required: true },
+      trustedAt: { type: Date, required: true },
+      expiresAt: { type: Date, required: true },
+    }],
+    default: [],
+    select: false,
+  },
 }, { timestamps: true, minimize: false });
 
 accountSchema.index({ brandId: 1, createdAt: -1, _id: -1 });

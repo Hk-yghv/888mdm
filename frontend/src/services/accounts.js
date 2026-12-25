@@ -4,19 +4,19 @@ async function request(path, options = {}) {
     return apiRequest(`/accounts${path}`, options);
 }
 
-export function loginAccount(username, password) {
+export function loginAccount(username, password, rememberDevice = false) {
     return apiRequest('/auth/login', {
         method: 'POST',
         tenantContext: false,
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username, password, rememberDevice }),
     });
 }
 
-export function verifyAccountTwoFactor(challengeToken, code) {
+export function verifyAccountTwoFactor(challengeToken, code, rememberDevice = false) {
     return apiRequest('/auth/verify-two-factor', {
         method: 'POST',
         tenantContext: false,
-        body: JSON.stringify({ challengeToken, code }),
+        body: JSON.stringify({ challengeToken, code, rememberDevice }),
     });
 }
 
@@ -43,11 +43,22 @@ export async function updateMyAccountProfile(values) {
     return payload.account;
 }
 
+export async function updateMyAccountProfilePhoto(profileImage) {
+    const payload = await request('/profile/photo', {
+        method: 'PATCH',
+        body: JSON.stringify({ profileImage }),
+    });
+    if (!payload.account?._id) throw new Error('The server returned an invalid Account Profile');
+    return payload.account;
+}
+
 export async function listAccounts(options = {}) {
     const suffix = options.includeAllBrands ? '?includeAllBrands=true' : '';
-    const payload = await request(suffix);
+    const payload = await request(suffix, {
+        headers: { 'Cache-Control': 'no-cache' },
+    });
     if (!Array.isArray(payload.accounts)) throw new Error('The server returned an invalid Account list');
-    return payload.accounts; // each account now has contractStats: { customerCount, totalAmount }
+    return payload.accounts; // each account includes contractStats, isOnline, onlineDeviceCount, activeOtp
 }
 
 export async function createAccount(values) {

@@ -1,0 +1,227 @@
+.profile-shell {
+    --px: 50%;
+    --py: 18%;
+    position: relative;
+    background:
+        radial-gradient(960px 440px at -6% -8%, rgba(37, 99, 235, 0.08), transparent 60%),
+        radial-gradient(860px 440px at 106% 6%, rgba(14, 165, 233, 0.08), transparent 60%),
+        linear-gradient(180deg, #f4f7fb 0%, #f8fafc 55%, #f1f5f9 100%);
+}
+
+.profile-pointer-glow {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background: radial-gradient(
+        520px circle at var(--px) var(--py),
+        rgba(37, 99, 235, 0.065),
+        rgba(14, 165, 233, 0.03) 45%,
+        transparent 72%
+    );
+}
+
+.profile-enter {
+    animation: profileCardEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.profile-enter-delay-1 {
+    animation-delay: 70ms;
+}
+
+.profile-enter-delay-2 {
+    animation-delay: 140ms;
+}
+
+.profile-enter-delay-3 {
+    animation-delay: 210ms;
+}
+
+.profile-drop-card {
+    animation: profileCardEnter 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.profile-hero-banner {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(120deg, #0f172a 0%, #1e3a8a 52%, #1d4ed8 100%);
+}
+
+.profile-hero-banner::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle at 85% 20%, rgba(56, 189, 248, 0.28), transparent 55%);
+}
+
+.profile-avatar-ring {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 68px;
+    height: 68px;
+    border-radius: 20px;
+    border: 2px solid rgba(255, 255, 255, 0.38);
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.32), rgba(37, 99, 235, 0.55));
+    color: #ffffff;
+    box-shadow: 0 12px 26px -8px rgba(15, 23, 42, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    animation: profileAvatarFloat 4.8s ease-in-out infinite;
+}
+
+.profile-icon-pill {
+    display: inline-flex;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 200ms ease;
+}
+
+.profile-info-tile {
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.profile-info-tile:hover {
+    transform: translateY(-2px);
+    border-color: #bfdbfe;
+    box-shadow: 0 8px 18px -10px rgba(37, 99, 235, 0.22);
+}
+
+.profile-info-tile:hover .profile-icon-pill,
+.profile-section-card:hover .profile-section-icon {
+    transform: scale(1.1) rotate(-5deg);
+}
+
+.profile-section-icon {
+    display: inline-flex;
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.profile-icon-pulse {
+    animation: profileIconPulse 2.4s ease-in-out infinite;
+}
+
+.profile-telegram-float {
+    animation: profileTelegramBob 3.2s ease-in-out infinite;
+}
+
+.profile-save-btn {
+    position: relative;
+    overflow: hidden;
+}
+
+.profile-save-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-110%) skewX(-18deg);
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.24) 50%,
+        transparent 100%
+    );
+    transition: transform 0.6s ease;
+    pointer-events: none;
+}
+
+.profile-save-btn:hover:not(:disabled)::after {
+    transform: translateX(115%) skewX(-18deg);
+}
+
+.profile-scroll::-webkit-scrollbar {
+    width: 6px;
+}
+
+.profile-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.profile-scroll::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: rgba(148, 163, 184, 0.4);
+}
+
+@keyframes profileCardEnter {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.99);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes profileAvatarFloat {
+    0%,
+    100% {
+        transform: translateY(0px);
+    }
+    50% {
+        transform: translateY(-4px);
+    }
+}
+
+@keyframes profileIconPulse {
+    0%,
+    100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.08);
+    }
+}
+
+@keyframes profileTelegramBob {
+    0%,
+    100% {
+        transform: translate(0, 0) rotate(0deg);
+    }
+    50% {
+        transform: translate(1px, -2px) rotate(-6deg);
+    }
+}
+
+html[data-theme="dark"] .profile-shell {
+    background: linear-gradient(180deg, #0b1120 0%, #0f172a 100%);
+}
+
+html[data-theme="dark"] .profile-section-card {
+    border-color: #334155;
+    background: #1e293b;
+}
+
+html[data-theme="dark"] .profile-info-tile {
+    border-color: #334155;
+    background: #0f172a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .profile-enter,
+    .profile-avatar-ring,
+    .profile-icon-pulse,
+    .profile-telegram-float {
+        animation: none !important;
+    }
+
+    .profile-info-tile,
+    .profile-icon-pill,
+    .profile-section-icon {
+        transition: none !important;
+    }
+
+    .profile-save-btn::after {
+        display: none;
+    }
+}

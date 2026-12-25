@@ -538,6 +538,20 @@ function AppShell() {
   }, []);
 
   useEffect(() => {
+    const handleProfileUpdated = (event) => {
+      const updates = event?.detail;
+      if (!updates || typeof updates !== "object") return;
+      setSession((current) => (
+        current?.account
+          ? { ...current, account: { ...current.account, ...updates } }
+          : current
+      ));
+    };
+    window.addEventListener("account-profile-updated", handleProfileUpdated);
+    return () => window.removeEventListener("account-profile-updated", handleProfileUpdated);
+  }, []);
+
+  useEffect(() => {
     if (!isAutoCopyEnabled) return undefined;
 
     const copyClickedText = async (event) => {

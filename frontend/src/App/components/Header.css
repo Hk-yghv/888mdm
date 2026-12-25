@@ -118,6 +118,18 @@ html[data-theme="dark"] .app-header {
     box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.24);
 }
 
+.header-action.header-action-avatar {
+    padding: 0;
+    overflow: hidden;
+}
+
+.header-action-avatar-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
 .header-action:active:not(:disabled) {
     transform: translateY(0) scale(0.93);
     box-shadow: inset 0 2px 5px rgba(15, 23, 42, 0.25);
@@ -195,9 +207,14 @@ html[data-theme="dark"] .app-header {
 }
 
 .header-profile-summary {
+    display: block;
     margin-bottom: 4px;
     border-bottom: 1px solid #e2e8f0;
     padding: 8px 10px 10px;
+}
+
+.header-profile-summary:hover p:first-child {
+    color: #1d4ed8;
 }
 
 html[data-theme="dark"] .header-popover {
@@ -230,6 +247,14 @@ html[data-theme="dark"] .header-option.is-danger:hover {
 
 html[data-theme="dark"] .header-profile-summary {
     border-bottom-color: #334155;
+}
+
+html[data-theme="dark"] .header-profile-summary:hover {
+    background: #1e3a5f;
+}
+
+html[data-theme="dark"] .header-profile-summary:hover p:first-child {
+    color: #bfdbfe;
 }
 
 html[data-theme="dark"] .logout-confirm-card {

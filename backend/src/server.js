@@ -65,6 +65,7 @@ app.use(cors({
 }));
 app.use('/api/product-settings', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, productSettingsRouter);
 app.use('/api/team-organizations', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, teamOrganizationsRouter);
+app.use('/api/accounts', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, accountsRouter);
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
@@ -92,7 +93,6 @@ app.use('/api/names', requireAccountAuth, responseCache, namesRouter);
 app.use('/api/lost-modes', requireAccountAuth, responseCache, lostModesRouter);
 app.use('/api/team-members', requireAccountAuth, responseCache, teamMembersRouter);
 app.use('/api/team-dayoffs', requireAccountAuth, responseCache, teamDayOffsRouter);
-app.use('/api/accounts', requireAccountAuth, responseCache, accountsRouter);
 app.use('/api/targets', requireAccountAuth, targetsRouter);
 
 app.use((error, _req, res, _next) => {

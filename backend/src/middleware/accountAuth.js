@@ -105,6 +105,7 @@ export async function registerAccountSession(accountId) {
                   sessionId: { $literal: sessionId },
                   authVersion: { $ifNull: ['$authVersion', 0] },
                   createdAt: { $literal: now },
+                  lastSeenAt: { $literal: now },
                   expiresAt: { $literal: expiresAt },
                 }],
               ],
@@ -164,6 +165,14 @@ export async function requireAccountAuth(req, res, next) {
     if (!account?.isActive || (Number(account.authVersion) || 0) !== token.version || !activeSession) {
       clearSessionCookie(res);
       return res.status(401).json({ message: 'This Account session is no longer active' });
+    }
+
+    const lastSeenMs = activeSession.lastSeenAt ? new Date(activeSession.lastSeenAt).getTime() : 0;
+    if (!lastSeenMs || now - lastSeenMs >= 45_000) {
+      Account.updateOne(
+        { _id: account._id, 'activeSessions.sessionId': activeSession.sessionId },
+        { $set: { 'activeSessions.$.lastSeenAt': new Date(now) } },
+      ).catch(() => {});
     }
 
     let brandId = String(account.brandId || '');
@@ -239,6 +248,7 @@ export function publicAccountSession(account) {
       _id: String(account._id),
       accountId: account.accountId,
       name: account.name,
+      profileImage: account.profileImage || '',
       username: account.username,
       twoFactorEnabled: Boolean(account.twoFactorEnabled),
       isSuperAdmin: Boolean(account.isSuperAdmin),

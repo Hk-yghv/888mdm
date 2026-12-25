@@ -585,25 +585,31 @@ const Header = ({
                                 aria-label="Account Profile menu"
                                 aria-expanded={openMenu === 'profile'}
                                 title={session?.account?.name || 'Account Profile'}
-                                className={`header-action ${openMenu === 'profile' ? 'is-open' : ''}`}
+                                className={`header-action ${session?.account?.profileImage ? 'header-action-avatar' : ''} ${openMenu === 'profile' ? 'is-open' : ''}`}
                             >
-                                <FaUserCircle />
+                                {session?.account?.profileImage ? (
+                                    <img
+                                        src={session.account.profileImage}
+                                        alt={session?.account?.name || 'Profile'}
+                                        className="header-action-avatar-img"
+                                    />
+                                ) : (
+                                    <FaUserCircle />
+                                )}
                             </button>
                             {openMenu === 'profile' && (
                                 <div className="header-popover absolute right-0 top-full z-[1000] mt-2 min-w-52 p-1.5">
-                                    <div className="header-profile-summary">
-                                        <p className="truncate text-sm font-semibold text-gray-800">{session?.account?.name}</p>
-                                        <p className="truncate text-xs text-gray-500">{session?.account?.username}</p>
-                                    </div>
                                     <button
                                         type="button"
                                         onClick={() => {
                                             navigate(Route.profile);
                                             setOpenMenu('');
                                         }}
-                                        className="header-option"
+                                        className="header-profile-summary w-full rounded-[10px] text-left transition hover:bg-blue-50"
+                                        title="Open Profile"
                                     >
-                                        Profile
+                                        <p className="truncate text-sm font-semibold text-gray-800">{session?.account?.name}</p>
+                                        <p className="truncate text-xs text-gray-500">{session?.account?.username}</p>
                                     </button>
                                     <button
                                         type="button"
