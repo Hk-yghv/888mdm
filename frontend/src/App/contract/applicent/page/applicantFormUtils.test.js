@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    computeCreateContractProgress,
     getAvailableHistoryServiceNameOptions,
     getHistoryServiceStatusOptions,
     getHistoryServiceEntriesForSave,
@@ -109,4 +110,28 @@ test('validates optional card dates and rejects invalid or reversed ranges', () 
     assert.equal(hasValidCardDateRange('01-01-2025', '01-01-2025'), true);
     assert.equal(hasValidCardDateRange('2025-01-02', '01-01-2025'), false);
     assert.equal(hasValidCardDateRange('31-02-2025', '01-03-2025'), false);
+});
+
+test('computes live contract form progress and section completion flags', () => {
+    const empty = computeCreateContractProgress({});
+    assert.equal(empty.percent, 0);
+    assert.equal(empty.customerInfoComplete, false);
+
+    const partial = computeCreateContractProgress({
+        nameEn: 'SOKHA',
+        phones: ['012 345 678'],
+        idType: 'National ID',
+        currentProvince: 'Phnom Penh',
+        product: 'iPhone',
+        pawnPrice: '500',
+        term: '3 Months',
+        paymentMethod1: 'Wing',
+        deviceModel: 'iPhone 15',
+        imei: '123456789012345',
+    });
+    assert.equal(partial.percent, 100);
+    assert.equal(partial.customerInfoComplete, true);
+    assert.equal(partial.customerAddressComplete, true);
+    assert.equal(partial.contractComplete, true);
+    assert.equal(partial.deviceComplete, true);
 });

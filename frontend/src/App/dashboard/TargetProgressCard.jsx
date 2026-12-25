@@ -42,6 +42,7 @@ function formatDate(value) {
 }
 
 function TargetBarChart({ target }) {
+    const [hoveredPeriodKey, setHoveredPeriodKey] = useState('');
     const periods = Array.isArray(target.periods) ? target.periods : [];
     const visiblePeriods = periods.slice(-MAX_VISIBLE_PERIODS);
     if (visiblePeriods.length === 0) {
@@ -60,8 +61,9 @@ function TargetBarChart({ target }) {
     const plotWidth = width - left - right;
     const slotWidth = plotWidth / visiblePeriods.length;
     const targetY = bottom - (goal / maxValue) * plotHeight;
-    const latestPeriod = periods[periods.length - 1];
-    const summary = getTargetProgressSummary(latestPeriod);
+    const activePeriod = visiblePeriods.find((item) => item.period === hoveredPeriodKey)
+        || periods[periods.length - 1];
+    const summary = getTargetProgressSummary(activePeriod);
     const deltaPercent = Math.abs(summary.percentage - 100);
     const progressWidth = Math.min(summary.percentage, 100);
 
@@ -69,7 +71,7 @@ function TargetBarChart({ target }) {
         <>
             <div className="dashboard-target-summary">
                 <div>
-                    <span className="dashboard-target-period-label">វឌ្ឍនភាពរយៈពេល {formatPeriod(latestPeriod.period, target.period)}</span>
+                    <span className="dashboard-target-period-label">វឌ្ឍនភាពរយៈពេល {formatPeriod(activePeriod.period, target.period)}</span>
                     <strong className="dashboard-target-value">
                         {formatMetricValue(target.metric, summary.actual)}
                         <span> / {formatMetricValue(target.metric, summary.goal)}</span>
@@ -106,6 +108,10 @@ function TargetBarChart({ target }) {
                             <stop offset="0%" stopColor="#38bdf8" />
                             <stop offset="100%" stopColor="#2563eb" />
                         </linearGradient>
+                        <linearGradient id="target-achieved-gradient" x1="0" x2="0" y1="0" y2="1">
+                            <stop offset="0%" stopColor="#34d399" />
+                            <stop offset="100%" stopColor="#059669" />
+                        </linearGradient>
                     </defs>
                     {[0, 0.5, 1].map((fraction) => {
                         const y = bottom - fraction * plotHeight;
@@ -136,25 +142,40 @@ function TargetBarChart({ target }) {
                         const x = left + index * slotWidth + (slotWidth - barWidth) / 2;
                         const y = bottom - barHeight;
                         const pointSummary = getTargetProgressSummary(period);
+                        const isHovered = hoveredPeriodKey === period.period;
                         return (
-                            <g key={period.period}>
+                            <g
+                                key={period.period}
+                                className={`dashboard-target-bar-group ${isHovered ? 'is-hovered' : ''}`}
+                                onMouseEnter={() => setHoveredPeriodKey(period.period)}
+                                onMouseLeave={() => setHoveredPeriodKey('')}
+                            >
                                 <title>
                                     {formatPeriod(period.period, target.period)}: {formatMetricValue(target.metric, actual)}
                                     {' / '}{formatMetricValue(target.metric, goal)} ({pointSummary.percentage.toFixed(1)}%)
                                 </title>
                                 <rect
+                                    x={left + index * slotWidth}
+                                    y={top}
+                                    width={slotWidth}
+                                    height={plotHeight}
+                                    fill="transparent"
+                                />
+                                <rect
                                     x={x}
                                     y={Math.min(y, bottom - 2)}
                                     width={barWidth}
                                     height={Math.max(2, barHeight)}
-                                    rx="4"
-                                    fill="url(#target-actual-gradient)"
+                                    rx="5"
+                                    fill={pointSummary.achieved ? 'url(#target-achieved-gradient)' : 'url(#target-actual-gradient)'}
+                                    className="dashboard-target-bar"
+                                    style={{ animationDelay: `${Math.min(index * 28, 360)}ms` }}
                                 />
                                 <text
                                     x={x + barWidth / 2}
                                     y={bottom + 19}
                                     textAnchor="middle"
-                                    className="dashboard-target-axis-label"
+                                    className={`dashboard-target-axis-label ${isHovered ? 'is-active' : ''}`}
                                 >
                                     {formatPeriod(period.period, target.period)}
                                 </text>
@@ -165,6 +186,7 @@ function TargetBarChart({ target }) {
             </div>
             <div className="dashboard-target-chart-legend">
                 <span><i className="dashboard-target-legend-bar" /> លទ្ធផលពិត</span>
+                <span><i className="dashboard-target-legend-bar is-achieved" /> ដល់គោលដៅ</span>
                 <span><i className="dashboard-target-legend-line" /> គោលដៅ {formatMetricValue(target.metric, goal)}</span>
                 {Number(target.periodsCount) > visiblePeriods.length && <span>បង្ហាញ {visiblePeriods.length} រយៈពេលថ្មីៗបំផុត</span>}
             </div>
@@ -220,7 +242,7 @@ export default function TargetProgressCard({ targets, loading, error }) {
                         })}
                     </div>
                     {selectedTarget && (
-                        <div id="dashboard-target-panel" role="tabpanel" className="dashboard-target-panel">
+                        <div key={String(selectedTarget._id)} id="dashboard-target-panel" role="tabpanel" className="dashboard-target-panel">
                             <div className="dashboard-target-detail">
                                 <strong>{METRIC_LABELS[selectedTarget.metric] || selectedTarget.metric} · រៀងរាល់ {PERIOD_LABELS[selectedTarget.period] || selectedTarget.period}</strong>
                                 <span>

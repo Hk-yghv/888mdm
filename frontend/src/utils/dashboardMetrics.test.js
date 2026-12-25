@@ -15,6 +15,7 @@ const contracts = [
         deviceStatus: 'Enroled',
         createdAt: '2026-03-01T00:00:00.000Z',
         dailyPenaltyAmount: 1,
+        comments: [{ commentId: 'cmt-1', text: 'Called customer yesterday', createdAt: '2026-05-20T00:00:00.000Z' }],
         data: { customerId: 'CUS-001', deviceModel: 'Phone', lostMode: 'LostMode' },
         paymentSchedule: {
             finalizedAt: '2026-03-01T00:00:00.000Z',
@@ -131,6 +132,7 @@ test('builds all-time financial, customer, status, device, and loss metrics', ()
         interestOutstanding: 10,
         penaltyOutstanding: 31,
         lostModeDeviceCount: 1,
+        lateCustomerCount: 1,
         collected: 177,
         collectedPenalty: 12,
         outstanding: 266,
@@ -146,6 +148,22 @@ test('builds all-time financial, customer, status, device, and loss metrics', ()
     ))?.value, 100);
     assert.equal(metrics.details.principalOutstanding.length, 3);
     assert.equal(metrics.details.lostModeDeviceCount.length, 1);
+    assert.equal(metrics.details.lateCustomerCount.length, 1);
+    assert.deepEqual({
+        contractId: metrics.details.lateCustomerCount[0].contractId,
+        date: metrics.details.lateCustomerCount[0].date,
+        lateDays: metrics.details.lateCustomerCount[0].lateDays,
+        lostStatus: metrics.details.lateCustomerCount[0].lostStatus,
+        comment: metrics.details.lateCustomerCount[0].comment,
+        value: metrics.details.lateCustomerCount[0].value,
+    }, {
+        contractId: 'activated-contract',
+        date: '2026-05-01',
+        lateDays: 31,
+        lostStatus: 'Lost',
+        comment: 'Called customer yesterday',
+        value: 141,
+    });
     assert.deepEqual(metrics.statusGroups.map(({ label, count }) => [label, count]), [
         ['New', 2],
         ['Redeem', 1],

@@ -1,0 +1,190 @@
+.contract-create-shell {
+    position: relative;
+    background:
+        radial-gradient(960px 460px at -6% -8%, rgba(37, 99, 235, 0.08), transparent 60%),
+        radial-gradient(880px 440px at 106% 4%, rgba(14, 165, 233, 0.08), transparent 60%),
+        linear-gradient(180deg, #f5f8fc 0%, #f8fafc 55%, #f3f7fb 100%);
+}
+
+.contract-create-card {
+    animation: contractCardIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.contract-progress-track {
+    position: relative;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: #e2e8f0;
+}
+
+.contract-progress-fill {
+    height: 100%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #1d4ed8 0%, #0ea5e9 55%, #10b981 100%);
+    transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.contract-step-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #f8fafc;
+    padding: 9px 14px;
+    color: #475569;
+    text-align: left;
+    transition:
+        transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 180ms ease,
+        background-color 180ms ease,
+        color 180ms ease,
+        box-shadow 180ms ease;
+}
+
+.contract-step-tab:hover {
+    transform: translateY(-1px);
+    border-color: #bfdbfe;
+    background: #ffffff;
+    color: #1e3a8a;
+    box-shadow: 0 6px 14px -8px rgba(30, 58, 138, 0.2);
+}
+
+.contract-step-tab.is-active {
+    border-color: #2563eb;
+    background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%);
+    color: #172554;
+    box-shadow: 0 8px 18px -8px rgba(37, 99, 235, 0.28), 0 0 0 1px rgba(37, 99, 235, 0.14);
+}
+
+.contract-step-badge {
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: #e2e8f0;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 800;
+    transition: background-color 180ms ease, color 180ms ease, transform 180ms ease;
+}
+
+.contract-step-tab.is-active .contract-step-badge {
+    background: linear-gradient(135deg, #172554 0%, #1d4ed8 100%);
+    color: #ffffff;
+    transform: scale(1.05);
+}
+
+.contract-step-tab.is-complete:not(.is-active) .contract-step-badge {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.contract-subtab-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9999px;
+    background: #f1f5f9;
+    padding: 6px 14px;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 600;
+    transition:
+        transform 160ms ease,
+        background-color 160ms ease,
+        border-color 160ms ease,
+        color 160ms ease,
+        box-shadow 160ms ease;
+}
+
+.contract-subtab-pill:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.contract-subtab-pill.is-active {
+    border-color: #1e3a8a;
+    background: linear-gradient(135deg, #172554 0%, #1e40af 100%);
+    color: #ffffff;
+    box-shadow: 0 6px 14px -6px rgba(30, 58, 138, 0.45);
+}
+
+.contract-form-scroll::-webkit-scrollbar {
+    width: 6px;
+}
+
+.contract-form-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.contract-form-scroll::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: rgba(148, 163, 184, 0.4);
+}
+
+.contract-form-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.65);
+}
+
+.contract-form-stage > div > * {
+    animation: contractPanelReveal 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.contract-toast {
+    animation: contractToastIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes contractCardIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.992);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes contractPanelReveal {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes contractToastIn {
+    from {
+        opacity: 0;
+        transform: translate(-50%, 10px) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(1);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .contract-create-card,
+    .contract-form-stage > div > *,
+    .contract-toast {
+        animation: none !important;
+    }
+
+    .contract-progress-fill,
+    .contract-step-tab,
+    .contract-step-badge,
+    .contract-subtab-pill {
+        transition: none !important;
+    }
+}

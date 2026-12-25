@@ -73,7 +73,7 @@ const cards = [
     { key: 'principalOutstanding', label: 'ប្រាក់ដើមនៅសល់', sublabel: 'Principal outstanding', icon: FaWallet, tone: 'indigo', color: 'color-purple' },
     { key: 'interestOutstanding', label: 'ការប្រាក់នៅសល់', sublabel: 'Interest outstanding', icon: FaChartLine, tone: 'orange', color: 'color-orange' },
     { key: 'penaltyOutstanding', label: 'ពិន័យនៅសល់', sublabel: 'Penalties outstanding', icon: FaExclamationTriangle, tone: 'red', color: 'color-red' },
-    { key: 'lostModeDeviceCount', label: 'ឧបករណ៍ Lost បច្ចុប្បន្ន', sublabel: 'Devices currently in Lost Mode', icon: FaMobileAlt, tone: 'red', color: 'color-red', numeric: true },
+    { key: 'lateCustomerCount', label: 'អតិថិជនយឺតបង់ប្រាក់', sublabel: 'Overdue payment customers', icon: FaExclamationTriangle, tone: 'red', color: 'color-red', numeric: true },
 ];
 
 function AnimatedNumber({ value, numeric = false, duration = 620 }) {
@@ -1239,6 +1239,8 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
     const [moneyFlowChartMode, setMoneyFlowChartMode] = useState('both');
     const [deviceCountStatusFilter, setDeviceCountStatusFilter] = useState('all');
     const [refreshing, setRefreshing] = useState(false);
+    const [showScrollTop, setShowScrollTop] = useState(false);
+    const dashboardRootRef = useRef(null);
     const today = getCambodiaDate();
 
     useEffect(() => {
@@ -1362,8 +1364,31 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
         navigate(`${Route.dashboardDetail.replace(':metric', card.key)}${searchParams}`);
     };
 
+    const handleDashboardPointerMove = (event) => {
+        const root = dashboardRootRef.current;
+        if (!root) return;
+        const rect = root.getBoundingClientRect();
+        root.style.setProperty('--dx', `${Math.round(event.clientX - rect.left)}px`);
+        root.style.setProperty('--dy', `${Math.round(event.clientY - rect.top)}px`);
+    };
+
+    const handleDashboardScroll = (event) => {
+        const shouldShow = event.currentTarget.scrollTop > 220;
+        setShowScrollTop((current) => (current === shouldShow ? current : shouldShow));
+    };
+
+    const scrollDashboardToTop = () => {
+        dashboardRootRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
     return (
-        <main className="dashboard-root">
+        <main
+            ref={dashboardRootRef}
+            onMouseMove={handleDashboardPointerMove}
+            onScroll={handleDashboardScroll}
+            className="dashboard-root"
+        >
+            <div className="dashboard-pointer-spotlight" aria-hidden="true" />
             <div className="dashboard-ambient-glow glow-left" aria-hidden="true" />
             <div className="dashboard-ambient-glow glow-right" aria-hidden="true" />
 
@@ -1543,7 +1568,7 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
                             </span>
                             <strong><AnimatedNumber value={metrics.contractCounts.total} numeric /></strong>
                         </div>
-                        <p className="dashboard-note">Outstanding និង Lost Mode គិតតាមស្ថានភាពបច្ចុប្បន្ន។</p>
+                        <p className="dashboard-note">Outstanding និងអតិថិជនយឺតបង់ប្រាក់ គិតតាមស្ថានភាពបច្ចុប្បន្ន។</p>
                     </aside>
                 </div>
 
@@ -1555,6 +1580,18 @@ function Dashboard({ targetProgressPermissionRoute = Route.target } = {}) {
                     />
                 )}
             </div>
+
+            {showScrollTop && (
+                <button
+                    type="button"
+                    onClick={scrollDashboardToTop}
+                    aria-label="Scroll to top"
+                    title="Scroll to top"
+                    className="dashboard-scroll-top dashboard-no-print"
+                >
+                    <FaArrowUp aria-hidden="true" />
+                </button>
+            )}
         </main>
     );
 }

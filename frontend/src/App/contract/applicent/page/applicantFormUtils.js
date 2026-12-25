@@ -113,3 +113,41 @@ export function hasValidCardDateRange(startDate, expiredDate) {
     if ((startDate && !startKey) || (expiredDate && !expiredKey)) return false;
     return !startKey || !expiredKey || startKey <= expiredKey;
 }
+
+const hasText = (value) => String(value ?? '').trim().length > 0;
+
+export function computeCreateContractProgress(formData = {}, isCustomerDeviceOnlyEdit = false) {
+    const hasPhone = Array.isArray(formData.phones) && formData.phones.some(hasText);
+    const infoChecks = [
+        hasText(formData.nameEn) || hasText(formData.nameKh),
+        hasPhone,
+        hasText(formData.idType) || hasText(formData.idNumber),
+    ];
+    const addressChecks = [
+        hasText(formData.currentProvince),
+    ];
+    const contractChecks = isCustomerDeviceOnlyEdit
+        ? []
+        : [
+            hasText(formData.product),
+            hasText(formData.pawnPrice),
+            hasText(formData.term) || hasText(formData.termPeriods),
+            hasText(formData.paymentMethod1) || hasText(formData.paymentMethod),
+        ];
+    const deviceChecks = [
+        hasText(formData.deviceModel),
+        hasText(formData.serialNumber) || hasText(formData.imei),
+    ];
+
+    const allChecks = [...infoChecks, ...addressChecks, ...contractChecks, ...deviceChecks];
+    const completed = allChecks.filter(Boolean).length;
+    const percent = allChecks.length ? Math.round((completed / allChecks.length) * 100) : 0;
+
+    return {
+        percent,
+        customerInfoComplete: infoChecks.every(Boolean),
+        customerAddressComplete: addressChecks.every(Boolean),
+        contractComplete: !isCustomerDeviceOnlyEdit && contractChecks.every(Boolean),
+        deviceComplete: deviceChecks.every(Boolean),
+    };
+}

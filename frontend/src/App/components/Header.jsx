@@ -1,7 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { FaBuilding, FaCodeBranch, FaFileExcel, FaFolderOpen, FaMoon, FaSignOutAlt, FaSun, FaSyncAlt, FaUserCircle } from 'react-icons/fa';
+import {
+    FaBuilding,
+    FaCheck,
+    FaCodeBranch,
+    FaFileExcel,
+    FaFolderOpen,
+    FaMoon,
+    FaShieldAlt,
+    FaSignOutAlt,
+    FaSun,
+    FaSyncAlt,
+    FaUserCircle,
+} from 'react-icons/fa';
 import { FaAnglesLeft, FaAnglesRight } from 'react-icons/fa6';
 import './Header.css';
 import Route from '../../routes/Routes.json';
@@ -297,8 +309,8 @@ const Header = ({
     };
 
     return (
-        <header ref={headerRef} className="app-header flex h-[52px] w-full items-center justify-between gap-3 px-4">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
+        <header ref={headerRef} className="app-header flex h-[52px] w-full items-center justify-between gap-3 px-3.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <button
                     type="button"
                     onClick={onToggleSidebar}
@@ -308,19 +320,37 @@ const Header = ({
                     title={isSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
                     className="header-action shrink-0"
                 >
-                    {isSidebarOpen ? <FaAnglesLeft /> : <FaAnglesRight />}
+                    <span className={`inline-flex transition-transform duration-300 ${isSidebarOpen ? 'rotate-0' : 'rotate-180'}`}>
+                        {isSidebarOpen ? <FaAnglesLeft /> : <FaAnglesRight />}
+                    </span>
                 </button>
                 <Link to="" className="header-brand flex shrink-0 items-center gap-2">
-                    <h3 className="text-sm font-bold text-white">SYSTEM</h3>
-                    {brand?.name && <span className="max-w-36 truncate text-xs font-semibold normal-case tracking-normal text-white/90">{brand.name}</span>}
+                    <span className="header-brand-mark" aria-hidden="true">
+                        <FaShieldAlt className="text-xs" />
+                    </span>
+                    <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-extrabold text-white">SYSTEM</h3>
+                        {brand?.name && (
+                            <span className="max-w-32 truncate rounded-full border border-white/25 bg-white/12 px-2 py-0.5 text-[11px] font-semibold normal-case tracking-normal text-sky-100">
+                                {brand.name}
+                            </span>
+                        )}
+                    </div>
                 </Link>
                 <div
                     role="group"
                     aria-label="All contract financial totals"
-                    className="header-financial-totals flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto"
+                    className="header-financial-totals flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pl-1"
                 >
                     {financialTotals.loading ? (
-                        <span className="shrink-0 text-[10px] font-medium text-white/85">Loading totals…</span>
+                        <div className="flex items-center gap-1.5">
+                            {['Requested', 'Received', 'Payable'].map((label) => (
+                                <div key={label} className="header-metric-pill animate-pulse opacity-75">
+                                    <span className="text-[8px] font-semibold uppercase tracking-wide text-white/75">{label}</span>
+                                    <span className="mt-0.5 h-3 w-12 rounded bg-white/25" />
+                                </div>
+                            ))}
+                        </div>
                     ) : financialTotals.error ? (
                         <span role="alert" title={financialTotals.error} className="shrink-0 text-[10px] font-medium text-white">
                             Totals unavailable
@@ -329,31 +359,37 @@ const Header = ({
                         {
                             label: 'Requested',
                             value: financialTotals.requested,
+                            dotClass: 'bg-sky-300',
                             title: 'Total loan requested, including redeemed contracts',
                         },
                         {
                             label: 'Received',
                             value: financialTotals.received,
+                            dotClass: 'bg-emerald-300',
                             title: 'Total received, including late and non-compliance penalties',
                         },
                         {
                             label: 'Payable',
                             value: financialTotals.payable,
+                            dotClass: 'bg-amber-300',
                             title: 'Total payable by schedule, including penalties',
                         },
                     ].map((item) => (
                         <div
                             key={item.label}
                             title={item.title}
-                            className="flex shrink-0 flex-col rounded-lg border border-white/35 bg-white/10 px-2 py-1 leading-tight text-white shadow-sm backdrop-blur-sm"
+                            className="header-metric-pill"
                         >
-                            <span className="text-[8px] font-semibold uppercase tracking-wide text-white/75">{item.label}</span>
-                            <span className="text-[10px] font-bold">{formatMoney(item.value)}</span>
+                            <span className="flex items-center gap-1 text-[8px] font-semibold uppercase tracking-wide text-blue-100/85">
+                                <span className={`h-1.5 w-1.5 rounded-full ${item.dotClass}`} aria-hidden="true" />
+                                {item.label}
+                            </span>
+                            <span className="text-[10.5px] font-bold tabular-nums">{formatMoney(item.value)}</span>
                         </div>
                     ))}
                 </div>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1.5">
                 {hasExportableTable && (
                     <div className="relative">
                         <button
@@ -393,25 +429,30 @@ const Header = ({
                         aria-label={`Brand: ${brand?.name || 'None'}`}
                         aria-expanded={openMenu === 'brand'}
                         title={brand?.name || 'Brand'}
-                        className="header-action"
+                        className={`header-action ${openMenu === 'brand' ? 'is-open' : ''}`}
                     >
                         <FaBuilding />
                     </button>
                     {openMenu === 'brand' && (
-                        <div className="header-popover absolute right-0 top-full z-[1000] mt-2 min-w-48 p-1.5">
-                            {brandOptions.map((option) => (
-                                <button
-                                    key={option.value}
-                                    type="button"
-                                    onClick={() => {
-                                        onBrandChange(option.value);
-                                        setOpenMenu('');
-                                    }}
-                                    className={`header-option ${option.value === selectedBrandId ? 'is-selected' : ''}`}
-                                >
-                                    {option.label}
-                                </button>
-                            ))}
+                        <div className="header-popover absolute right-0 top-full z-[1000] mt-2 min-w-52 p-1.5">
+                            <p className="header-popover-label">Select Brand</p>
+                            {brandOptions.map((option) => {
+                                const selected = option.value === selectedBrandId;
+                                return (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        onClick={() => {
+                                            onBrandChange(option.value);
+                                            setOpenMenu('');
+                                        }}
+                                        className={`header-option ${selected ? 'is-selected' : ''}`}
+                                    >
+                                        <span className="truncate">{option.label}</span>
+                                        {selected && <FaCheck className="shrink-0 text-[11px] text-blue-600" aria-hidden="true" />}
+                                    </button>
+                                );
+                            })}
                         </div>
                     )}
                 </div>
@@ -423,38 +464,43 @@ const Header = ({
                             aria-label={`Subbrand: ${selectedSubBrandLabel}`}
                             aria-expanded={openMenu === 'subbrand'}
                             title={selectedSubBrandLabel}
-                            className="header-action"
+                            className={`header-action ${openMenu === 'subbrand' ? 'is-open' : ''}`}
                         >
                             <FaCodeBranch />
                         </button>
                         {openMenu === 'subbrand' && (
-                            <div className="header-popover absolute right-0 top-full z-[1000] mt-2 min-w-48 p-1.5">
-                                {subBrandOptions.map((option) => (
-                                    <button
-                                        key={option.value}
-                                        type="button"
-                                        onClick={() => {
-                                            onSubBrandChange(option.value);
-                                            setOpenMenu('');
-                                        }}
-                                        className={`header-option ${option.value === selectedSubBrandId ? 'is-selected' : ''}`}
-                                    >
-                                        {option.label}
-                                    </button>
-                                ))}
+                            <div className="header-popover absolute right-0 top-full z-[1000] mt-2 min-w-52 p-1.5">
+                                <p className="header-popover-label">Select Subbrand</p>
+                                {subBrandOptions.map((option) => {
+                                    const selected = option.value === selectedSubBrandId;
+                                    return (
+                                        <button
+                                            key={option.value}
+                                            type="button"
+                                            onClick={() => {
+                                                onSubBrandChange(option.value);
+                                                setOpenMenu('');
+                                            }}
+                                            className={`header-option ${selected ? 'is-selected' : ''}`}
+                                        >
+                                            <span className="truncate">{option.label}</span>
+                                            {selected && <FaCheck className="shrink-0 text-[11px] text-blue-600" aria-hidden="true" />}
+                                        </button>
+                                    );
+                                })}
                             </div>
                         )}
                     </div>
                 )}
                 {session?.account?.isSuperAdmin && (
-                    <div className="relative ml-1">
+                    <div className="relative">
                         <button
                             type="button"
                             onClick={toggleAddressSync}
                             aria-label="Scan Firebase locations"
                             aria-expanded={openMenu === 'addressSync'}
                             title="Scan Firebase locations"
-                            className="header-action"
+                            className={`header-action ${openMenu === 'addressSync' ? 'is-open' : ''}`}
                         >
                             <FaSyncAlt className={addressSyncStatus?.running ? 'animate-spin' : ''} />
                         </button>
@@ -530,7 +576,7 @@ const Header = ({
                 >
                     {isDarkMode ? <FaSun /> : <FaMoon />}
                 </button>
-                <div className="relative ml-1">
+                <div className="relative">
                     {!session?.account?.isSuperAdmin ? (
                         <>
                             <button
@@ -539,7 +585,7 @@ const Header = ({
                                 aria-label="Account Profile menu"
                                 aria-expanded={openMenu === 'profile'}
                                 title={session?.account?.name || 'Account Profile'}
-                                className="header-action"
+                                className={`header-action ${openMenu === 'profile' ? 'is-open' : ''}`}
                             >
                                 <FaUserCircle />
                             </button>

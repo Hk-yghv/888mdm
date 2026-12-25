@@ -1,5 +1,9 @@
 import { getRenewedContractIds, isRenewalMarkedContract } from './contractRenewalUtils.js';
-import { getNonComplianceTotal, getSystemFeeTotal } from '../App/installment/installment/repaymentScheduleUtils.js';
+import {
+    getNonComplianceTotal,
+    getOtherChargesTotal,
+    getSystemFeeTotal,
+} from '../App/installment/installment/repaymentScheduleUtils.js';
 
 const DAY_MS = 86400000;
 
@@ -91,6 +95,22 @@ function getCustomerKey(contract) {
 }
 
 const isConfirmedPayment = (payment) => payment?.status === 'Paid' || payment?.status === 'Paid off';
+
+function getDeviceLostStatus(contract) {
+    return ['LostMode', 'Lost Mode'].includes(contract?.data?.lostMode) ? 'Lost' : 'Unlost';
+}
+
+function getLatestContractComment(contract) {
+    const comments = Array.isArray(contract?.comments) ? contract.comments : [];
+    const latest = comments
+        .map((comment, index) => ({ comment, index }))
+        .sort((left, right) => (
+            (new Date(right.comment?.createdAt || 0).getTime() || 0)
+            - (new Date(left.comment?.createdAt || 0).getTime() || 0)
+            || left.index - right.index
+        ))[0]?.comment;
+    return String(latest?.text || latest?.comment || contract?.data?.commentStatus || '').trim();
+}
 
 function getScheduleCollectionDate(paymentDate, dueDate) {
     const paidDate = getDateOnly(paymentDate);
@@ -262,6 +282,7 @@ export function buildDashboardMetrics(
     ));
     const dueRows = [];
     const paidPayments = [];
+    const lateByContract = new Map();
 
     finalizedContracts.forEach((contract) => {
         const scheduleRows = Array.isArray(contract.paymentSchedule.rows)
@@ -324,6 +345,7 @@ export function buildDashboardMetrics(
             );
             const penaltyDue = penaltyDays * dailyPenalty;
             const penaltyOutstanding = Math.max(0, penaltyDue - paidLatePenalty);
+            const otherRemaining = Math.max(0, getOtherChargesTotal(row) - amount(row.otherPaid));
             if (includeOutstandingForRange) {
                 dueRows.push({
                     contractId: String(contract._id || contract.id || ''),
@@ -332,6 +354,39 @@ export function buildDashboardMetrics(
                     interestOutstanding: interest * (1 - paidRatio),
                     penaltyOutstanding,
                 });
+            }
+
+            if (contract.status === 'activated'
+                && !payoffCoveredMonths.has(month)
+                && lateDays > 0
+                && isDateInRange(dueDate, range)) {
+                const contractKey = String(contract._id || contract.id || '');
+                const rowOverdueAmount = unpaidBase + penaltyOutstanding + otherRemaining;
+                const existingLate = lateByContract.get(contractKey);
+                if (existingLate) {
+                    existingLate.value = roundMoney(existingLate.value + rowOverdueAmount);
+                    existingLate.principalDue = roundMoney(existingLate.principalDue + principal * (1 - paidRatio));
+                    existingLate.interestDue = roundMoney(existingLate.interestDue + interest * (1 - paidRatio));
+                    existingLate.penaltyDue = roundMoney(existingLate.penaltyDue + penaltyOutstanding);
+                    existingLate.lateDays = Math.max(existingLate.lateDays, lateDays);
+                    if (dueDate && (!existingLate.date || dueDate < existingLate.date)) {
+                        existingLate.date = dueDate;
+                    }
+                } else {
+                    lateByContract.set(contractKey, {
+                        contract,
+                        contractId: contractKey,
+                        contractNumber: contract?.contractNumber || '',
+                        date: dueDate,
+                        lateDays,
+                        principalDue: roundMoney(principal * (1 - paidRatio)),
+                        interestDue: roundMoney(interest * (1 - paidRatio)),
+                        penaltyDue: roundMoney(penaltyOutstanding),
+                        lostStatus: getDeviceLostStatus(contract),
+                        comment: getLatestContractComment(contract),
+                        value: roundMoney(rowOverdueAmount),
+                    });
+                }
             }
 
             const payments = (Array.isArray(row.payments) ? row.payments : [])
@@ -688,6 +743,8 @@ export function buildDashboardMetrics(
                 ...getDetailContract(contract),
                 value: 1,
             })),
+        lateCustomerCount: Array.from(lateByContract.values())
+            .sort((left, right) => right.lateDays - left.lateDays || right.value - left.value),
     };
 
     const summary = {
@@ -702,6 +759,7 @@ export function buildDashboardMetrics(
         interestOutstanding,
         penaltyOutstanding,
         lostModeDeviceCount,
+        lateCustomerCount: details.lateCustomerCount.length,
         collected: totalCollected,
         collectedPenalty: roundMoney(collectedLatePenalty + collectedNonCompliancePenalty),
         outstanding: roundMoney(principalOutstanding + interestOutstanding + penaltyOutstanding),

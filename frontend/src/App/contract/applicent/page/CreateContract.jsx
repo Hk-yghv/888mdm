@@ -1,6 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { FaArrowLeft, FaCheck, FaSave, FaTimes } from 'react-icons/fa';
+import {
+    FaArrowLeft,
+    FaArrowRight,
+    FaCheck,
+    FaExclamationCircle,
+    FaFileContract,
+    FaIdBadge,
+    FaMobileAlt,
+    FaSave,
+    FaUser,
+} from 'react-icons/fa';
 import { MdOutlineInfo, MdLocationOn } from 'react-icons/md';
 
 import CustomerInformation from '../components/create_contract/CustomerInformation';
@@ -20,11 +30,13 @@ import { getCurrentBrandId, getCurrentSubBrandId } from '../../../../utils/curre
 import { usePageActionPermissions } from '../../../../utils/pageTabPermissions';
 import { createEmptyRelativePhone, normalizeRelativePhones } from '../../../../utils/relativePhones';
 import {
+    computeCreateContractProgress,
     getHistoryServiceEntriesForSave,
     hasIncompleteHistoryServiceEntries,
     hasValidCardDateRange,
     normalizeHistoryServiceEntries,
 } from './applicantFormUtils';
+import './CreateContract.css';
 
 const CreateContract = () => {
     const navigate = useNavigate();
@@ -64,9 +76,11 @@ const CreateContract = () => {
     const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
 
     // Toast message state
-    const [toastMessage, setToastMessage] = useState(null);
+    const [toastState, setToastState] = useState(null);
+    const toastTimerRef = useRef(null);
+    const contentScrollRef = useRef(null);
     const [isCustomerIdLoading, setIsCustomerIdLoading] = useState(!initialData.customerId);
-    const [generatedCustomerId, setGeneratedCustomerId] = useState(!initialData.customerId);
+    const [generatedCustomerId] = useState(!initialData.customerId);
 
     // Form Data State
     const [formData, setFormData] = useState({
@@ -147,24 +161,38 @@ const CreateContract = () => {
     });
 
     const updateFormData = (fields) => {
-        setFormData(prev => ({ ...prev, ...fields }));
+        setFormData((prev) => ({ ...prev, ...fields }));
+    };
+
+    const scrollStageTop = () => {
+        contentScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     const changeMainTab = (nextTab) => {
-        const order = ['customer', 'contract', 'device'];
+        const order = isCustomerDeviceOnlyEdit ? ['customer', 'device'] : ['customer', 'contract', 'device'];
         setTabDirection(order.indexOf(nextTab) >= order.indexOf(mainTab) ? 'right' : 'left');
         setMainTab(nextTab);
+        scrollStageTop();
     };
 
     const changeCustomerSubTab = (nextTab) => {
         setTabDirection(nextTab === 'address' ? 'right' : 'left');
         setCustomerSubTab(nextTab);
+        scrollStageTop();
     };
 
-    const showToast = (msg) => {
-        setToastMessage(msg);
-        setTimeout(() => setToastMessage(null), 2500);
-    };
+    const showToast = useCallback((text, tone = 'success', duration = 2600) => {
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        setToastState({ text, tone });
+        toastTimerRef.current = setTimeout(() => {
+            setToastState(null);
+            toastTimerRef.current = null;
+        }, duration);
+    }, []);
+
+    useEffect(() => () => {
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    }, []);
 
     useEffect(() => {
         if (initialData.customerId) return undefined;
@@ -179,8 +207,7 @@ const CreateContract = () => {
             })
             .catch((error) => {
                 if (isCurrentRequest) {
-                    setToastMessage(`មិនអាចបង្កើត Customer ID៖ ${error.message}`);
-                    setTimeout(() => setToastMessage(null), 3000);
+                    showToast(`មិនអាចបង្កើត Customer ID៖ ${error.message}`, 'error', 3200);
                 }
             })
             .finally(() => {
@@ -190,7 +217,7 @@ const CreateContract = () => {
         return () => {
             isCurrentRequest = false;
         };
-    }, [initialData.customerId]);
+    }, [initialData.customerId, showToast]);
 
     const refreshGeneratedCustomerId = async () => {
         const lastNumber = await getLastCustomerIdNumber();
@@ -198,19 +225,33 @@ const CreateContract = () => {
         setFormData((previous) => ({ ...previous, customerId }));
     };
 
+    const canSaveAction = canPerform(isEditMode ? 'edit' : 'create');
+
     // Open Save Confirmation Modal
-    const handleSave = () => {
+    const handleSave = useCallback(() => {
         setIsSaveModalOpen(true);
-    };
+    }, []);
+
+    useEffect(() => {
+        const handleKeyDown = (event) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+                if (!canSaveAction || isSaveModalOpen || isSubmitModalOpen) return;
+                event.preventDefault();
+                handleSave();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [canSaveAction, isSaveModalOpen, isSubmitModalOpen, handleSave]);
 
     // Action when user confirms Save inside modal
     const handleConfirmSave = async (createBy) => {
         if (hasIncompleteHistoryServiceEntries(formData.historyService)) {
-            showToast('Please select a Status for each History Service Name.');
+            showToast('Please select a Status for each History Service Name.', 'error');
             return false;
         }
         if (!hasValidCardDateRange(formData.idCardValidFrom, formData.idCardExpiredDate)) {
-            showToast('Card start date must be on or before the expired date.');
+            showToast('Card start date must be on or before the expired date.', 'error');
             return false;
         }
         const contractData = {
@@ -224,20 +265,20 @@ const CreateContract = () => {
                 await createContract({ action: 'save', data: contractData, createBy, generatedCustomerId });
             }
             setIsSaveModalOpen(false);
-            showToast(`រក្សាទុកបានជោគជ័យដោយ ${createBy}! (Saved successfully!)`);
+            showToast(`រក្សាទុកបានជោគជ័យដោយ ${createBy}! (Saved successfully!)`, 'success');
             setTimeout(() => navigate(returnPath), 700);
             return true;
         } catch (error) {
             if (error.status === 409 && generatedCustomerId) {
                 try {
                     await refreshGeneratedCustomerId();
-                    showToast('Customer ID មានអ្នកប្រើរួចហើយ។ បានបង្កើត ID ថ្មី សូមចុច Save ម្តងទៀត។');
+                    showToast('Customer ID មានអ្នកប្រើរួចហើយ។ បានបង្កើត ID ថ្មី សូមចុច Save ម្តងទៀត។', 'error', 3400);
                 } catch (refreshError) {
-                    showToast(`មិនអាចបង្កើត Customer ID ថ្មី៖ ${refreshError.message}`);
+                    showToast(`មិនអាចបង្កើត Customer ID ថ្មី៖ ${refreshError.message}`, 'error');
                 }
                 return false;
             }
-            showToast(`រក្សាទុកមិនបាន៖ ${error.message}`);
+            showToast(`រក្សាទុកមិនបាន៖ ${error.message}`, 'error');
             return false;
         }
     };
@@ -250,11 +291,11 @@ const CreateContract = () => {
     // Action when user confirms Submit inside modal
     const handleConfirmSubmit = async ({ createBy, executedBy, registrationsBy, date, time }) => {
         if (hasIncompleteHistoryServiceEntries(formData.historyService)) {
-            showToast('Please select a Status for each History Service Name.');
+            showToast('Please select a Status for each History Service Name.', 'error');
             return false;
         }
         if (!hasValidCardDateRange(formData.idCardValidFrom, formData.idCardExpiredDate)) {
-            showToast('Card start date must be on or before the expired date.');
+            showToast('Card start date must be on or before the expired date.', 'error');
             return false;
         }
         const contractData = {
@@ -287,22 +328,26 @@ const CreateContract = () => {
             }
             setIsSubmitModalOpen(false);
             const alertWarnings = Array.isArray(result?.alertWarnings) ? result.alertWarnings : [];
-            showToast(alertWarnings.length
-                ? `Contract submitted, but the Telegram alert has an issue: ${alertWarnings.join('; ')}`
-                : 'កុងត្រាត្រូវបានបញ្ជូនដោយជោគជ័យ! (Contract submitted successfully!)');
+            showToast(
+                alertWarnings.length
+                    ? `Contract submitted, but the Telegram alert has an issue: ${alertWarnings.join('; ')}`
+                    : 'កុងត្រាត្រូវបានបញ្ជូនដោយជោគជ័យ! (Contract submitted successfully!)',
+                alertWarnings.length ? 'error' : 'success',
+                3400,
+            );
             setTimeout(() => navigate('/contract/approve/approval_list'), 900);
             return true;
         } catch (error) {
             if (error.status === 409 && generatedCustomerId) {
                 try {
                     await refreshGeneratedCustomerId();
-                    showToast('Customer ID មានអ្នកប្រើរួចហើយ។ បានបង្កើត ID ថ្មី សូមចុច Submit ម្តងទៀត។');
+                    showToast('Customer ID មានអ្នកប្រើរួចហើយ។ បានបង្កើត ID ថ្មី សូមចុច Submit ម្តងទៀត។', 'error', 3400);
                 } catch (refreshError) {
-                    showToast(`មិនអាចបង្កើត Customer ID ថ្មី៖ ${refreshError.message}`);
+                    showToast(`មិនអាចបង្កើត Customer ID ថ្មី៖ ${refreshError.message}`, 'error');
                 }
                 return false;
             }
-            showToast(`បញ្ជូនមិនបាន៖ ${error.message}`);
+            showToast(`បញ្ជូនមិនបាន៖ ${error.message}`, 'error');
             return false;
         }
     };
@@ -311,108 +356,176 @@ const CreateContract = () => {
         navigate(returnPath);
     };
 
+    const progress = useMemo(
+        () => computeCreateContractProgress(formData, isCustomerDeviceOnlyEdit),
+        [formData, isCustomerDeviceOnlyEdit],
+    );
+
+    const stepFlow = useMemo(() => ([
+        { mainTab: 'customer', customerSubTab: 'information', label: 'Information' },
+        { mainTab: 'customer', customerSubTab: 'address', label: 'Address' },
+        ...(!isCustomerDeviceOnlyEdit
+            ? [{ mainTab: 'contract', customerSubTab: null, label: 'Contract Info' }]
+            : []),
+        { mainTab: 'device', customerSubTab: null, label: 'Device Info' },
+    ]), [isCustomerDeviceOnlyEdit]);
+
+    const currentFlowIndex = stepFlow.findIndex((step) => (
+        step.mainTab === mainTab && (step.mainTab !== 'customer' || step.customerSubTab === customerSubTab)
+    ));
+
+    const goToFlowStep = (nextIndex) => {
+        const target = stepFlow[nextIndex];
+        if (!target) return;
+        setTabDirection(nextIndex >= currentFlowIndex ? 'right' : 'left');
+        setMainTab(target.mainTab);
+        if (target.customerSubTab) setCustomerSubTab(target.customerSubTab);
+        scrollStageTop();
+    };
+
+    const mainTabs = useMemo(() => ([
+        {
+            id: 'customer',
+            stepNumber: 1,
+            title: 'Customer',
+            subtitle: 'Profile & Address',
+            icon: FaUser,
+            complete: progress.customerInfoComplete && progress.customerAddressComplete,
+        },
+        ...(!isCustomerDeviceOnlyEdit ? [{
+            id: 'contract',
+            stepNumber: 2,
+            title: 'Contract Info',
+            subtitle: formData.pawnPrice ? `${formData.product || 'Loan'} · $${formData.pawnPrice}` : 'Terms & Pricing',
+            icon: FaFileContract,
+            complete: progress.contractComplete,
+        }] : []),
+        {
+            id: 'device',
+            stepNumber: isCustomerDeviceOnlyEdit ? 2 : 3,
+            title: 'Device Info',
+            subtitle: formData.deviceModel || 'Model, IMEI & History',
+            icon: FaMobileAlt,
+            complete: progress.deviceComplete,
+        },
+    ]), [isCustomerDeviceOnlyEdit, progress, formData.pawnPrice, formData.product, formData.deviceModel]);
+
     const currentCustomerName = formData.nameEn || formData.nameKh || customerName;
-    const headerCustomerName = initialData.nameEn || initialData.nameKh || customerName;
+    const headerCustomerName = formData.nameEn || formData.nameKh || initialData.nameEn || initialData.nameKh || customerName;
 
     return (
-        <div className="flex-1 min-w-0 h-[calc(100vh-52px)] overflow-hidden flex flex-col">
-            <div className="flex flex-col flex-1 min-h-0 rounded-[5px] shadow-sm p-6 overflow-hidden">
+        <div className="contract-create-shell flex h-[calc(100vh-52px)] min-w-0 flex-1 flex-col overflow-hidden p-4 md:p-5">
+            <div className="contract-create-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 shadow-[0_12px_36px_-14px_rgba(15,23,42,0.12)] backdrop-blur-md">
+                <div className="h-1 w-full shrink-0 bg-gradient-to-r from-blue-950 via-blue-600 to-sky-400" />
 
                 {/* ============ Top Header ============ */}
-                <div className="flex items-center justify-between pb-4 border-b border-gray-200 select-none shrink-0">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5 select-none">
                     <div className="flex items-center gap-3">
                         <button
                             type="button"
                             onClick={handleCancel}
-                            className="p-2 rounded-[5px] border border-gray-200 text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition cursor-pointer"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-900 active:scale-95"
                             title="Back to Applicant List"
+                            aria-label="Back to Applicant List"
                         >
                             <FaArrowLeft className="text-sm" />
                         </button>
                         <div>
-                            <h1 className="font-bold text-2xl text-gray-800 leading-tight">
-                                {isEditMode ? 'Edit Contract' : 'Create Contract'}
-                            </h1>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h1 className="text-xl font-extrabold leading-tight tracking-tight text-slate-900 md:text-2xl">
+                                    {isEditMode ? 'Edit Contract' : 'Create Contract'}
+                                </h1>
+                                <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold text-blue-800">
+                                    <FaIdBadge className="text-[10px]" aria-hidden="true" />
+                                    {isCustomerIdLoading ? 'Generating ID…' : (formData.customerId || 'New Customer')}
+                                </span>
+                            </div>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                                Complete each step below · Press <kbd className="rounded border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">Ctrl+S</kbd> to save anytime
+                            </p>
                         </div>
                     </div>
 
-                    {headerCustomerName && (
-                        <div className="px-3 py-1 rounded-[5px] bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium">
-                            Customer: <span className="font-bold">{headerCustomerName}</span>
+                    <div className="flex flex-wrap items-center gap-3">
+                        {headerCustomerName && (
+                            <div className="rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-1.5 text-xs font-medium text-blue-900">
+                                Customer: <span className="font-bold">{headerCustomerName}</span>
+                            </div>
+                        )}
+                        <div className="w-40">
+                            <div className="mb-1 flex items-center justify-between text-[11px] font-bold">
+                                <span className="text-slate-500">Form Progress</span>
+                                <span className={progress.percent === 100 ? 'text-emerald-600' : 'text-blue-700'}>
+                                    {progress.percent}%
+                                </span>
+                            </div>
+                            <div className="contract-progress-track">
+                                <div className="contract-progress-fill" style={{ width: `${progress.percent}%` }} />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* ============ Main Stepper Tabs ============ */}
+                <div className="shrink-0 border-b border-slate-200/80 bg-slate-50/60 px-5 py-3 select-none">
+                    <div className="grid gap-2.5 sm:grid-cols-3">
+                        {mainTabs.map((tab) => {
+                            const Icon = tab.icon;
+                            const isActive = mainTab === tab.id;
+                            return (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    onClick={() => changeMainTab(tab.id)}
+                                    className={`contract-step-tab ${isActive ? 'is-active' : ''} ${tab.complete ? 'is-complete' : ''}`}
+                                >
+                                    <span className="contract-step-badge" aria-hidden="true">
+                                        {tab.complete && !isActive ? <FaCheck className="text-[11px]" /> : tab.stepNumber}
+                                    </span>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-1.5 text-xs font-bold">
+                                            <Icon className="shrink-0 text-[11px] opacity-80" aria-hidden="true" />
+                                            <span className="truncate">{tab.title}</span>
+                                        </div>
+                                        <p className="mt-0.5 truncate text-[11px] text-slate-500">{tab.subtitle}</p>
+                                    </div>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    {/* Sub Tabs (Only for Customer) */}
+                    {mainTab === 'customer' && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-2.5">
+                            <button
+                                type="button"
+                                onClick={() => changeCustomerSubTab('information')}
+                                className={`contract-subtab-pill ${customerSubTab === 'information' ? 'is-active' : ''}`}
+                            >
+                                <MdOutlineInfo className="text-sm" aria-hidden="true" />
+                                <span>Information</span>
+                                {progress.customerInfoComplete && (
+                                    <FaCheck className="text-[10px] text-emerald-400" aria-hidden="true" />
+                                )}
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => changeCustomerSubTab('address')}
+                                className={`contract-subtab-pill ${customerSubTab === 'address' ? 'is-active' : ''}`}
+                            >
+                                <MdLocationOn className="text-sm" aria-hidden="true" />
+                                <span>Address</span>
+                                {progress.customerAddressComplete && (
+                                    <FaCheck className="text-[10px] text-emerald-400" aria-hidden="true" />
+                                )}
+                            </button>
                         </div>
                     )}
                 </div>
 
-                {/* ============ Main Navigation Tabs ============ */}
-                <div className="flex items-center gap-2 pt-4 border-b border-gray-200 select-none shrink-0">
-                    {/* Tab 1: Customer */}
-                    <button
-                        type="button"
-                        onClick={() => changeMainTab('customer')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-t-[5px] text-xs font-bold transition cursor-pointer border-b-2 ${mainTab === 'customer'
-                            ? 'border-blue-700 text-blue-900 bg-blue-50/70'
-                            : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50'
-                            }`}
-                    >
-                        <span className='text-[11pt]'>Customer</span>
-                    </button>
-
-                    {/* Tab 2: Contract Info */}
-                    {!isCustomerDeviceOnlyEdit && <button
-                        type="button"
-                        onClick={() => changeMainTab('contract')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-t-[5px] text-xs font-bold transition cursor-pointer border-b-2 ${mainTab === 'contract'
-                            ? 'border-blue-700 text-blue-900 bg-blue-50/70'
-                            : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50'
-                            }`}
-                    >
-                        <span className='text-[11pt]'>Contract Info</span>
-                    </button>}
-
-                    {/* Tab 3: Device Info */}
-                    <button
-                        type="button"
-                        onClick={() => changeMainTab('device')}
-                        className={`flex items-center gap-2 px-4 py-2 rounded-t-[5px] text-xs font-bold transition cursor-pointer border-b-2 ${mainTab === 'device'
-                            ? 'border-blue-700 text-blue-900 bg-blue-50/70'
-                            : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-50'
-                            }`}
-                    >
-                        <span className='text-[11pt]'>Device Info</span>
-                    </button>
-                </div>
-
-                {/* ============ Sub Tabs (Only for Customer) ============ */}
-                {mainTab === 'customer' && (
-                    <div className="flex items-center gap-3 pt-3 pb-1 select-none shrink-0">
-                        <button
-                            type="button"
-                            onClick={() => changeCustomerSubTab('information')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-xs font-semibold transition cursor-pointer ${customerSubTab === 'information'
-                                ? 'bg-blue-950 text-white shadow-xs'
-                                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                                }`}
-                        >
-                            <MdOutlineInfo className="text-sm" />
-                            <span>Information</span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => changeCustomerSubTab('address')}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-xs font-semibold transition cursor-pointer ${customerSubTab === 'address'
-                                ? 'bg-blue-950 text-white shadow-xs'
-                                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                                }`}
-                        >
-                            <MdLocationOn className="text-sm" />
-                            <span>Address</span>
-                        </button>
-                    </div>
-                )}
-
                 {/* ============ Form Content Area ============ */}
-                <div className="flex-1 min-h-0 overflow-y-auto py-4 pb-28 pr-1">
+                <div ref={contentScrollRef} className="contract-form-scroll contract-form-stage min-h-0 flex-1 overflow-y-auto px-5 py-4 pb-24">
                     <div
                         key={`${mainTab}-${customerSubTab}`}
                         className={`subpage-transition subpage-enter-from-${tabDirection}`}
@@ -441,37 +554,53 @@ const CreateContract = () => {
                 </div>
 
                 {/* ============ Footer Action Buttons ============ */}
-                <div className="pt-4 border-t border-gray-200 flex items-center justify-between select-none shrink-0 bg-white">
-                    <div></div>
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white/95 px-5 py-3.5 select-none">
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => goToFlowStep(currentFlowIndex - 1)}
+                            disabled={currentFlowIndex <= 0}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                            <FaArrowLeft className="text-[11px]" aria-hidden="true" />
+                            <span>Previous</span>
+                        </button>
+                        {currentFlowIndex < stepFlow.length - 1 && (
+                            <button
+                                type="button"
+                                onClick={() => goToFlowStep(currentFlowIndex + 1)}
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-800 transition hover:bg-blue-100 active:scale-95"
+                            >
+                                <span>Next: {stepFlow[currentFlowIndex + 1].label}</span>
+                                <FaArrowRight className="text-[11px]" aria-hidden="true" />
+                            </button>
+                        )}
+                    </div>
 
-                    <div className="flex items-center gap-3">
-
-                        {/* Save Button (Available on all pages) */}
-                        {canPerform(isEditMode ? 'edit' : 'create') && (
+                    <div className="flex items-center gap-2.5">
+                        {canSaveAction && (
                             <button
                                 type="button"
                                 onClick={handleSave}
-                                className="flex items-center gap-1.5 px-5 py-2 rounded-[5px] bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-medium border border-gray-300 transition cursor-pointer active:scale-95"
+                                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-5 py-2 text-xs font-semibold text-slate-800 shadow-2xs transition hover:bg-slate-50 active:scale-95"
                             >
-                                <FaSave className="text-xs text-gray-600" />
+                                <FaSave className="text-xs text-slate-600" aria-hidden="true" />
                                 <span>Save</span>
                             </button>
                         )}
 
-                        {/* Submit Button (ONLY visible in Device Info) */}
                         {mainTab === 'device' && canPerform('submit') && (
                             <button
                                 type="button"
                                 onClick={handleSubmit}
-                                className="flex items-center gap-1.5 px-6 py-2 rounded-[5px] bg-blue-950 hover:bg-blue-800 text-white text-xs font-semibold shadow-sm transition duration-200 cursor-pointer active:scale-95"
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-950 via-blue-900 to-indigo-900 px-6 py-2 text-xs font-bold text-white shadow-md shadow-blue-950/20 transition hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-95"
                             >
-                                <FaCheck className="text-xs" />
+                                <FaCheck className="text-xs" aria-hidden="true" />
                                 <span>Submit</span>
                             </button>
                         )}
                     </div>
                 </div>
-
             </div>
 
             {/* ============ Modal: Save Confirmation ============ */}
@@ -493,10 +622,19 @@ const CreateContract = () => {
             />
 
             {/* Toast Notification */}
-            {toastMessage && (
-                <div className="fixed bottom-8 left-1/2 -translate-x-1/2 bg-gray-900/95 backdrop-blur-sm text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150 pointer-events-none select-none">
-                    <FaCheck className="text-emerald-400 text-xs" />
-                    <span>{toastMessage}</span>
+            {toastState && (
+                <div
+                    role={toastState.tone === 'error' ? 'alert' : 'status'}
+                    className={`contract-toast fixed bottom-8 left-1/2 z-50 flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-semibold shadow-2xl backdrop-blur-md pointer-events-none select-none ${
+                        toastState.tone === 'error'
+                            ? 'border-rose-400/40 bg-rose-950/95 text-rose-100'
+                            : 'border-emerald-400/30 bg-slate-900/95 text-white'
+                    }`}
+                >
+                    {toastState.tone === 'error'
+                        ? <FaExclamationCircle className="text-xs text-rose-400" aria-hidden="true" />
+                        : <FaCheck className="text-xs text-emerald-400" aria-hidden="true" />}
+                    <span>{toastState.text}</span>
                 </div>
             )}
         </div>
