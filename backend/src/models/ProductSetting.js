@@ -20,6 +20,7 @@ const productSettingSchema = new mongoose.Schema({
       'Interest & Principal',
       'History Service',
       'History Service Status',
+      'Contact',
     ],
     index: true,
   },

@@ -2616,9 +2616,11 @@ router.patch('/:id/actions', async (req, res, next) => {
         return res.status(400).json({ message: 'Until-next-comment expiration cannot include a date' });
       }
       const expiration = typeof details.expiration === 'string' ? details.expiration.trim() : '';
+      const contactVia = typeof details.contactVia === 'string' ? details.contactVia.trim().slice(0, 120) : '';
       const comment = {
         commentId: new mongoose.Types.ObjectId().toString(),
         text,
+        contactVia,
         expiration,
         expirationType: expirationType || '',
         expirationDate,
@@ -2679,9 +2681,13 @@ router.patch('/:id/actions', async (req, res, next) => {
       if (target.createdAt) {
         filter[`comments.${commentIndex}.createdAt`] = target.createdAt;
       }
+      const updateFields = { [`comments.${commentIndex}.text`]: text };
+      if (typeof details.contactVia === 'string') {
+        updateFields[`comments.${commentIndex}.contactVia`] = details.contactVia.trim().slice(0, 120);
+      }
       updated = await Contract.findOneAndUpdate(
         filter,
-        { $set: { [`comments.${commentIndex}.text`]: text } },
+        { $set: updateFields },
         { new: true },
       );
     } else if (action === 'expireComment') {

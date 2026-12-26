@@ -83,6 +83,7 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
         { id: 'interest_principal', value: 'Interest & Principal', label: 'Interest & Principal', actions: ['create', 'edit', 'delete'] },
         { id: 'history_service', value: 'History Service', label: 'History Service Name', actions: ['create', 'edit', 'delete'] },
         { id: 'history_service_status', value: 'History Service Status', label: 'History Service Status', actions: ['create', 'edit', 'delete'] },
+        { id: 'contact', value: 'Contact', label: 'Contact', actions: ['create', 'edit', 'delete'] },
     ],
     '/settings/lost_mode/list': [
         { id: 'lost', label: 'Code Alert/Send', actions: ['create', 'edit', 'delete'] },

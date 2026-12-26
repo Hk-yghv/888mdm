@@ -15,7 +15,7 @@ const contracts = [
         deviceStatus: 'Enroled',
         createdAt: '2026-03-01T00:00:00.000Z',
         dailyPenaltyAmount: 1,
-        comments: [{ commentId: 'cmt-1', text: 'Called customer yesterday', createdAt: '2026-05-20T00:00:00.000Z' }],
+        comments: [{ commentId: 'cmt-1', text: 'Called customer yesterday', contactVia: 'Telegram', createdAt: '2026-05-20T00:00:00.000Z' }],
         data: { customerId: 'CUS-001', deviceModel: 'Phone', lostMode: 'LostMode' },
         paymentSchedule: {
             finalizedAt: '2026-03-01T00:00:00.000Z',
@@ -154,6 +154,7 @@ test('builds all-time financial, customer, status, device, and loss metrics', ()
         date: metrics.details.lateCustomerCount[0].date,
         lateDays: metrics.details.lateCustomerCount[0].lateDays,
         lostStatus: metrics.details.lateCustomerCount[0].lostStatus,
+        contactVia: metrics.details.lateCustomerCount[0].contactVia,
         comment: metrics.details.lateCustomerCount[0].comment,
         value: metrics.details.lateCustomerCount[0].value,
     }, {
@@ -161,6 +162,7 @@ test('builds all-time financial, customer, status, device, and loss metrics', ()
         date: '2026-05-01',
         lateDays: 31,
         lostStatus: 'Lost',
+        contactVia: 'Telegram',
         comment: 'Called customer yesterday',
         value: 141,
     });

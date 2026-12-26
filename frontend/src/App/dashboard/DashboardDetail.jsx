@@ -181,6 +181,7 @@ export default function DashboardDetail() {
                 data.serialNumber,
                 data.imei,
                 row.date,
+                row.contactVia,
                 row.comment,
                 getDeviceLostStatus(row),
                 contract.status,
@@ -243,7 +244,7 @@ export default function DashboardDetail() {
         );
     }
 
-    const totalColumnCount = isLateMetric ? 6 : 5;
+    const totalColumnCount = isLateMetric ? 7 : 5;
 
     return (
         <main
@@ -371,9 +372,10 @@ export default function DashboardDetail() {
                                         <th>Contract</th>
                                         <th>Customer</th>
                                         <th>{isLateMetric ? 'Device (Lost / Unlost)' : 'Device'}</th>
-                                        {isLateMetric && <th>Comment</th>}
                                         <th>{isLateMetric ? 'Due Date' : 'Date'}</th>
                                         <th className="dashboard-detail-value">{isLateMetric ? 'ទឹកលុយយឺត' : 'Value'}</th>
+                                        {isLateMetric && <th>Contact Via</th>}
+                                        {isLateMetric && <th>Comment</th>}
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -441,15 +443,22 @@ export default function DashboardDetail() {
                                                         </div>
                                                         <small>{data.serialNumber || data.imei || '—'}</small>
                                                     </td>
+                                                    <td>{row.date || '—'}</td>
+                                                    <td className="dashboard-detail-value">
+                                                        <strong>{isLateMetric ? formatMoney(row.value) : formatValue(row.value)}</strong>
+                                                    </td>
+                                                    {isLateMetric && (
+                                                        <td>
+                                                            {row.contactVia ? (
+                                                                <span className="dashboard-detail-contact-badge">{row.contactVia}</span>
+                                                            ) : '—'}
+                                                        </td>
+                                                    )}
                                                     {isLateMetric && (
                                                         <td className="dashboard-detail-comment-cell" title={commentText || undefined}>
                                                             {commentText || '—'}
                                                         </td>
                                                     )}
-                                                    <td>{row.date || '—'}</td>
-                                                    <td className="dashboard-detail-value">
-                                                        <strong>{isLateMetric ? formatMoney(row.value) : formatValue(row.value)}</strong>
-                                                    </td>
                                                 </tr>
                                                 {isExpanded && (
                                                     <tr className="dashboard-detail-expanded-row">
@@ -485,6 +494,7 @@ export default function DashboardDetail() {
                                                                                 <div><dt>Principal Due</dt><dd>{formatMoney(row.principalDue)}</dd></div>
                                                                                 <div><dt>Interest Due</dt><dd>{formatMoney(row.interestDue)}</dd></div>
                                                                                 <div><dt>Penalty Due</dt><dd>{formatMoney(row.penaltyDue)}</dd></div>
+                                                                                <div><dt>Contact Via</dt><dd>{row.contactVia || '—'}</dd></div>
                                                                                 <div><dt>Comment</dt><dd>{commentText || '—'}</dd></div>
                                                                             </>
                                                                         ) : (

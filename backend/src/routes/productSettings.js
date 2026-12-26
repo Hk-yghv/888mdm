@@ -21,6 +21,7 @@ const SETTING_PREFIXES = {
   'Interest & Principal': 'IPR',
   'History Service': 'HSR',
   'History Service Status': 'HSS',
+  Contact: 'CNT',
 };
 const FREQUENCY_CODES = new Set(['Day', 'Week', 'Month', 'Year']);
 const REFERENCE_FIELDS = ['modelId', 'colorId', 'modelNumberId', 'productId', 'paymentMethodId', 'frequencyId'];
@@ -114,7 +115,7 @@ async function buildValues(body, excludedId = '', currentBrandId = '') {
   }
 
   const values = { settingType };
-  const nameRequired = ['Model', 'Color', 'Model Number', 'Capacity', 'ID Type', 'Product', 'Payment Method 1', 'Payment Method 2', 'Frequency', 'History Service', 'History Service Status'].includes(settingType);
+  const nameRequired = ['Model', 'Color', 'Model Number', 'Capacity', 'ID Type', 'Product', 'Payment Method 1', 'Payment Method 2', 'Frequency', 'History Service', 'History Service Status', 'Contact'].includes(settingType);
   if (nameRequired) values.name = readText(body.name, 'Name', 120, true);
   values.description = readText(body.description, 'Description', 1000);
   if (settingType === 'History Service' && body.status !== undefined) {
@@ -202,7 +203,7 @@ async function buildValues(body, excludedId = '', currentBrandId = '') {
     }
   }
 
-  if (['Model', 'Color', 'Model Number', 'Capacity', 'ID Type', 'Product', 'Payment Method 1', 'Payment Method 2', 'History Service', 'History Service Status'].includes(settingType)) {
+  if (['Model', 'Color', 'Model Number', 'Capacity', 'ID Type', 'Product', 'Payment Method 1', 'Payment Method 2', 'History Service', 'History Service Status', 'Contact'].includes(settingType)) {
     values.name = readText(body.name, settingType, 120, true);
   }
   return values;

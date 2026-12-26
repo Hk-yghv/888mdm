@@ -9,6 +9,7 @@ import {
     getInstallmentRows,
     getInstallmentReportRows,
     getUnpaidInstallmentRows,
+    sortInstallmentRowsByDueStatus,
 } from './installmentRows.js';
 
 test('selects the next unpaid installment and calculates its overdue balance', () => {
@@ -339,4 +340,26 @@ test('filters payoff rows by explicit allocations and the final installment', ()
 
     assert.deepEqual(filterInstallmentRowsByPaymentType(rows, 'payoff').map((item) => item.installment), [2, 4]);
     assert.deepEqual(filterInstallmentRowsByPaymentType(rows, 'principal').map((item) => item.installment), [1, 3]);
+});
+
+test('sorts installment rows by due status priority with longest overdue first and furthest upcoming last', () => {
+    const sorted = sortInstallmentRowsByDueStatus([
+        { id: 'paid', dueStatus: 'Paid', lateDays: 0, dueDay: 90, contract: { contractNumber: 'C-5' } },
+        { id: 'upcoming-far', dueStatus: 'Upcoming', lateDays: 0, dueDay: 115, contract: { contractNumber: 'C-4' } },
+        { id: 'overdue-short', dueStatus: 'Overdue', lateDays: 2, dueDay: 98, contract: { contractNumber: 'C-2' } },
+        { id: 'pending', dueStatus: 'Pending Paid', lateDays: 0, dueDay: 99, contract: { contractNumber: 'C-6' } },
+        { id: 'today', dueStatus: 'Due Today', lateDays: 0, dueDay: 100, contract: { contractNumber: 'C-3' } },
+        { id: 'upcoming-soon', dueStatus: 'Upcoming', lateDays: 0, dueDay: 102, contract: { contractNumber: 'C-7' } },
+        { id: 'overdue-long', dueStatus: 'Overdue', lateDays: 10, dueDay: 90, contract: { contractNumber: 'C-1' } },
+    ]);
+
+    assert.deepEqual(sorted.map((item) => item.id), [
+        'overdue-long',
+        'overdue-short',
+        'today',
+        'upcoming-soon',
+        'upcoming-far',
+        'pending',
+        'paid',
+    ]);
 });

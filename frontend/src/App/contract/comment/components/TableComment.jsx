@@ -1,105 +1,71 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { applyContractAction } from '../../../../services/contracts';
+import { listProductSettings } from '../../../../services/productSettings';
 import useContractList from '../../hooks/useContractList';
 import ContractActionsMenu from '../../components/ContractActionsMenu';
 import StatusBadge from '../../components/StatusBadge';
 import formatContractNumber from '../../utils/formatContractNumber';
 import ContractNumberLink from '../../components/ContractNumberLink';
-
-const expirationPattern = /\s+(ថ្ងៃទី\d{1,2}\s+ខែ\d{1,2}\s+ឆ្នាំ\s*\d{4})$/;
-const khmerDatePattern = /ថ្ងៃទី(\d{1,2})\s+ខែ(\d{1,2})\s+ឆ្នាំ\s*(\d{4})/;
-
-const getCambodiaToday = () => {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Phnom_Penh',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-    }).formatToParts(new Date());
-    const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-    return `${values.year}-${values.month}-${values.day}`;
-};
-
-const getExpirationIsoDate = (comment) => {
-    const storedDate = String(comment.expirationDate || '');
-    if (/^\d{4}-\d{2}-\d{2}$/.test(storedDate)) return storedDate;
-    const legacyText = String(comment.expiration || comment.text || comment.comment || '');
-    const match = legacyText.match(khmerDatePattern);
-    return match ? `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}` : '';
-};
-
-const formatExpiration = (comment) => {
-    if (comment.expiredAt) return 'Expired';
-    const expirationDate = getExpirationIsoDate(comment);
-    if (expirationDate) {
-        const [, year, month, day] = expirationDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-        return `ថ្ងៃទី${Number(day)} ខែ${Number(month)} ឆ្នាំ ${year}`;
-    }
-    return comment.expiration
-        || (comment.expirationType === 'untilNext' ? 'Until the next comment is created' : '—');
-};
-
-const isCommentExpired = (comment, today) => {
-    if (comment.expiredAt) return true;
-    if (comment.expirationType === 'untilNext') return false;
-    const expirationDate = getExpirationIsoDate(comment);
-    return Boolean(expirationDate && today > expirationDate);
-};
-
-const getCommentContent = (comment) => {
-    const text = String(comment.text || comment.comment || '');
-    const expirationMatch = text.match(expirationPattern);
-    const isLegacyExpirationSuffix = expirationMatch
-        && !comment.expirationType
-        && !comment.expirationDate
-        && (!comment.expiration || comment.expiration === expirationMatch[1]);
-    const fixedDateSuffix = expirationMatch
-        && (isLegacyExpirationSuffix || comment.expirationType)
-        ? expirationMatch[1]
-        : '';
-    return {
-        text: isLegacyExpirationSuffix ? text.slice(0, expirationMatch.index).trim() : text,
-        editText: fixedDateSuffix ? text.slice(0, expirationMatch.index).trim() : text,
-        expirationSuffix: fixedDateSuffix,
-        expiration: formatExpiration(comment) || expirationMatch?.[1] || '—',
-    };
-};
+import CustomSelect from '../../applicent/components/create_contract/CustomSelect';
+import {
+    formatCommentWithCurrentDate,
+    getCambodiaTodayDisplay,
+    getCambodiaTodayIso,
+    getCommentDisplayContent,
+    getOrderedComments,
+    isCommentExpired,
+    stripLeadingKhmerDatePrefix,
+} from '../commentDateUtils';
 
 const formatStatus = (status) => String(status || '—')
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 
-const getOrderedComments = (contract) => (contract.comments || [])
-    .map((comment, index) => ({ comment, index }))
-    .sort((left, right) => {
-        const leftTime = new Date(left.comment.createdAt || 0).getTime() || 0;
-        const rightTime = new Date(right.comment.createdAt || 0).getTime() || 0;
-        return rightTime - leftTime || left.index - right.index;
-    });
-
 const formatCommentDate = (value) => (value ? new Date(value).toLocaleString() : '—');
 
 export default function TableComment({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) {
     const { contracts, totalCount, loading, error, refresh } = useContractList('comments', onCountChange, false, query);
+    const [contactSettings, setContactSettings] = useState([]);
     const [editing, setEditing] = useState(null);
     const [editText, setEditText] = useState('');
-    const [editSuffix, setEditSuffix] = useState('');
+    const [editContactVia, setEditContactVia] = useState('');
+    const [editDateInserted, setEditDateInserted] = useState(false);
     const [editExpiration, setEditExpiration] = useState('');
     const [editError, setEditError] = useState('');
     const [isSaving, setIsSaving] = useState(false);
     const [isExpiring, setIsExpiring] = useState(false);
     const [actionError, setActionError] = useState('');
     const [historyContract, setHistoryContract] = useState(null);
-    const [today, setToday] = useState(getCambodiaToday);
+    const [today, setToday] = useState(getCambodiaTodayIso);
+
+    useEffect(() => {
+        let isCurrent = true;
+        listProductSettings('Contact')
+            .then((settings) => {
+                if (isCurrent) setContactSettings(settings);
+            })
+            .catch(() => {});
+        return () => { isCurrent = false; };
+    }, []);
 
     useEffect(() => {
         const timer = window.setInterval(() => {
-            const currentDate = getCambodiaToday();
+            const currentDate = getCambodiaTodayIso();
             setToday((previousDate) => (previousDate === currentDate ? previousDate : currentDate));
         }, 60000);
         return () => window.clearInterval(timer);
     }, []);
+
+    const contactOptions = useMemo(() => {
+        const options = contactSettings
+            .filter((setting) => setting.name)
+            .map((setting) => ({ value: setting.name, label: setting.name }));
+        if (editContactVia && !options.some((option) => option.value === editContactVia)) {
+            options.unshift({ value: editContactVia, label: editContactVia });
+        }
+        return options;
+    }, [contactSettings, editContactVia]);
 
     const rows = contracts
         .map((contract) => {
@@ -119,18 +85,25 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
     const rowCount = query ? totalCount : rows.length;
 
     const openEdit = (contract, latest) => {
-        const content = getCommentContent(latest.comment);
+        const content = getCommentDisplayContent(latest.comment);
         setEditing({ contract, comment: latest.comment, index: latest.index });
         setEditText(content.editText);
-        setEditSuffix(content.expirationSuffix);
+        setEditContactVia(String(latest.comment.contactVia || '').trim());
+        setEditDateInserted(false);
         setEditExpiration(content.expiration);
         setEditError('');
     };
 
     const saveEdit = async (event) => {
         event.preventDefault();
-        if (!editing || !editText.trim() || isSaving) {
+        if (!editing || !stripLeadingKhmerDatePrefix(editText) || isSaving) {
             setEditError('Please enter a comment.');
+            return;
+        }
+        if (!editDateInserted) {
+            setEditText(formatCommentWithCurrentDate(editText, getCambodiaTodayDisplay()));
+            setEditDateInserted(true);
+            setEditError('');
             return;
         }
 
@@ -139,7 +112,8 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
         try {
             await applyContractAction(editing.contract._id, {
                 action: 'editComment',
-                comment: `${editText.trim()}${editSuffix ? ` ${editSuffix}` : ''}`,
+                comment: editText.trim(),
+                contactVia: editContactVia.trim(),
                 commentIndex: editing.index,
                 commentId: editing.comment.commentId || '',
                 originalText: editing.comment.text || editing.comment.comment || '',
@@ -188,6 +162,7 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
                         <th className='py-2 px-2'>Customer Name</th>
                         <th className='py-2 px-2'>Create By</th>
                         <th className='py-2 px-2'>Comment By</th>
+                        <th className='py-2 px-2'>Contact</th>
                         <th className='py-2 px-2'>Comment</th>
                         <th className='py-2 px-2 text-center'>Expire</th>
                         <th className='py-2 px-2 text-center'>Comment Date</th>
@@ -195,12 +170,12 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
                     </tr>
                 </thead>
                 <tbody className='divide-y divide-slate-100 font-medium text-slate-800'>
-                    {loading && <tr><td colSpan={10} className='p-6 text-center text-gray-500'>Loading…</td></tr>}
-                    {!loading && error && <tr><td colSpan={10} role='alert' className='p-6 text-center text-red-600'>{error}</td></tr>}
-                    {!loading && !error && rows.length === 0 && <tr><td colSpan={10} className='p-6 text-center text-gray-500'>No comments found</td></tr>}
+                    {loading && <tr><td colSpan={11} className='p-6 text-center text-gray-500'>Loading…</td></tr>}
+                    {!loading && error && <tr><td colSpan={11} role='alert' className='p-6 text-center text-red-600'>{error}</td></tr>}
+                    {!loading && !error && rows.length === 0 && <tr><td colSpan={11} className='p-6 text-center text-gray-500'>No comments found</td></tr>}
                     {!loading && !error && pageRows.map(({ contract, latest }, index) => {
                         const comment = latest?.comment;
-                        const content = comment ? getCommentContent(comment) : null;
+                        const content = comment ? getCommentDisplayContent(comment) : null;
                         return (
                             <tr key={contract._id} className='hover:bg-gray-100'>
                                 <td className='py-2 px-2 text-center'>{rowCount - ((currentPage - 1) * itemsPerPage + index)}</td>
@@ -209,6 +184,7 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
                                 <td className='py-2 px-2'>{contract.data?.nameEn || contract.data?.nameKh || '—'}</td>
                                 <td className='py-2 px-2'>{contract.createBy || '—'}</td>
                                 <td className='py-2 px-2'>{comment?.createdBy || comment?.officerName || '—'}</td>
+                                <td className='py-2 px-2'>{comment?.contactVia || '—'}</td>
                                 <td className='py-2 px-2'>{content?.text || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{content?.expiration || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{formatCommentDate(comment?.createdAt)}</td>
@@ -238,6 +214,21 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
                             {editing.contract.data?.nameEn || editing.contract.data?.nameKh || 'Customer'} · Contract {formatContractNumber(editing.contract.contractNumber)}
                         </p>
                         <label className='mt-4 block text-sm font-medium text-gray-700'>
+                            Contact var
+                            <CustomSelect
+                                value={editContactVia}
+                                onChange={setEditContactVia}
+                                options={[
+                                    { value: '', label: '-- Select Contact var --' },
+                                    ...contactOptions,
+                                ]}
+                                ariaLabel='Contact var'
+                                placeholder='-- Select Contact var --'
+                                disabled={isSaving}
+                                className='mt-1'
+                            />
+                        </label>
+                        <label className='mt-4 block text-sm font-medium text-gray-700'>
                             Comment
                             <textarea value={editText} onChange={(event) => setEditText(event.target.value)} rows={4} disabled={isSaving} className='mt-1 w-full resize-y rounded border border-gray-300 px-3 py-2' />
                         </label>
@@ -248,7 +239,7 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
                                 Cancel
                             </button>
                             <button type='submit' disabled={isSaving} className='rounded bg-blue-800 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-50'>
-                                {isSaving ? 'Saving…' : 'Save Comment'}
+                                {isSaving ? 'Saving…' : !editDateInserted ? 'Set Date' : 'Save Comment'}
                             </button>
                         </div>
                     </form>
@@ -276,6 +267,7 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
                                 <thead className='sticky top-0 bg-slate-50 text-slate-700'>
                                     <tr>
                                         <th className='px-3 py-2 text-center'>No</th>
+                                        <th className='px-3 py-2'>Contact</th>
                                         <th className='px-3 py-2'>Comment</th>
                                         <th className='px-3 py-2'>Comment By</th>
                                         <th className='px-3 py-2'>Comment Date</th>
@@ -285,13 +277,14 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
                                 </thead>
                                 <tbody className='divide-y divide-gray-100'>
                                     {history.map(({ comment }, index) => {
-                                        const content = getCommentContent(comment);
+                                        const content = getCommentDisplayContent(comment);
                                         const status = isCommentExpired(comment, today)
                                             ? 'Expired'
                                             : index === 0 ? 'Current' : 'History';
                                         return (
                                             <tr key={comment.commentId || `${comment.createdAt}-${index}`}>
                                                 <td className='px-3 py-2 text-center'>{history.length - index}</td>
+                                                <td className='px-3 py-2'>{comment.contactVia || '—'}</td>
                                                 <td className='max-w-xl whitespace-pre-wrap px-3 py-2'>{content.text || '—'}</td>
                                                 <td className='px-3 py-2'>{comment.createdBy || comment.officerName || '—'}</td>
                                                 <td className='px-3 py-2'>{formatCommentDate(comment.createdAt)}</td>
@@ -300,7 +293,7 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
                                             </tr>
                                         );
                                     })}
-                                    {!history.length && <tr><td colSpan={6} className='px-3 py-6 text-center text-gray-500'>No comment history found</td></tr>}
+                                    {!history.length && <tr><td colSpan={7} className='px-3 py-6 text-center text-gray-500'>No comment history found</td></tr>}
                                 </tbody>
                             </table>
                         </div>

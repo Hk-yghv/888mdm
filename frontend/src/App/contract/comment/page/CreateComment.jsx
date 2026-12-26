@@ -1,12 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FaArrowLeft, FaCheck, FaPlus } from 'react-icons/fa';
 import { MdClose, MdKeyboardArrowDown } from 'react-icons/md';
 import { applyContractAction, listContracts } from '../../../../services/contracts';
+import { listProductSettings } from '../../../../services/productSettings';
 import { usePageActionPermissions } from '../../../../utils/pageTabPermissions';
 import CustomDatePicker from '../../applicent/components/create_contract/CustomDatePicker';
+import CustomSelect from '../../applicent/components/create_contract/CustomSelect';
 import formatContractNumber from '../../utils/formatContractNumber';
 import NameSelect from '../../../settings/Name/components/NameSelect';
+import {
+    formatCommentWithCurrentDate,
+    formatKhmerDateLabel,
+    getCambodiaTodayDisplay,
+    getCambodiaTomorrowDisplay,
+    getCommentDisplayContent,
+    getLatestActiveComment,
+    stripLeadingKhmerDatePrefix,
+} from '../commentDateUtils';
 
 const fieldDefinitions = [
     { key: 'customerName', label: 'Customer name' },
@@ -14,31 +25,13 @@ const fieldDefinitions = [
     { key: 'customerId', label: 'ID.Customer' },
 ];
 
-const getTomorrow = () => {
-    const [day, month, year] = getToday().split('-').map(Number);
-    const tomorrow = new Date(Date.UTC(year, month - 1, day + 1));
-    return `${String(tomorrow.getUTCDate()).padStart(2, '0')}-${String(tomorrow.getUTCMonth() + 1).padStart(2, '0')}-${tomorrow.getUTCFullYear()}`;
-};
-
-const formatExpirationDate = (value) => {
-    if (!value) return '';
-    const [day, month, year] = value.split('-');
-    return `ថ្ងៃទី${Number(day)} ខែ${Number(month)} ឆ្នាំ ${year}`;
-};
-
-const getToday = () => {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Phnom_Penh',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-    }).formatToParts(new Date());
-    const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-    return `${values.day}-${values.month}-${values.year}`;
-};
-
 const toIsoDate = (value) => {
     const match = String(value || '').match(/^(\d{2})-(\d{2})-(\d{4})$/);
+    return match ? `${match[3]}-${match[2]}-${match[1]}` : '';
+};
+
+const toDisplayDate = (isoDate) => {
+    const match = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
     return match ? `${match[3]}-${match[2]}-${match[1]}` : '';
 };
 
@@ -60,10 +53,20 @@ const CreateComment = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const requestedContractId = searchParams.get('contractId') || '';
+    const isUpdateMode = searchParams.get('mode') === 'update';
+    const returnTo = searchParams.get('returnTo') === 'installment'
+        ? '/installment/installment/installment_list'
+        : '/contract/comment/comment_list';
+    const backLabel = searchParams.get('returnTo') === 'installment'
+        ? 'Back to Installment List'
+        : 'Back to Comment List';
     const canPerform = usePageActionPermissions('/contract/comment/create');
     const dropdownRef = useRef(null);
     const expirationDropdownRef = useRef(null);
     const [contracts, setContracts] = useState([]);
+    const [contactSettings, setContactSettings] = useState([]);
+    const [contactsLoading, setContactsLoading] = useState(false);
+    const [contactsError, setContactsError] = useState('');
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
     const [selectedContract, setSelectedContract] = useState(null);
@@ -73,6 +76,7 @@ const CreateComment = () => {
         contractNumber: '',
         customerId: '',
     });
+    const [contactVia, setContactVia] = useState('');
     const [comment, setComment] = useState('');
     const [expiration, setExpiration] = useState('oneDay');
     const [customDate, setCustomDate] = useState('');
@@ -82,6 +86,23 @@ const CreateComment = () => {
     const [commentBy, setCommentBy] = useState('');
     const [error, setError] = useState('');
     const [isSaving, setIsSaving] = useState(false);
+
+    const loadContacts = useCallback(async () => {
+        setContactsLoading(true);
+        setContactsError('');
+        try {
+            const results = await listProductSettings('Contact');
+            setContactSettings(results);
+        } catch (requestError) {
+            setContactsError(requestError.message || 'Could not load Contact options');
+        } finally {
+            setContactsLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadContacts();
+    }, [loadContacts]);
 
     useEffect(() => {
         let isCurrent = true;
@@ -107,9 +128,22 @@ const CreateComment = () => {
         if (!contract) return;
         setSelectedContract(contract);
         setValues(getContractValues(contract));
+        if (isUpdateMode) {
+            const latestActive = getLatestActiveComment(contract);
+            if (latestActive?.comment) {
+                const existing = latestActive.comment;
+                const display = getCommentDisplayContent(existing);
+                setComment(display.editText || '');
+                setContactVia(String(existing.contactVia || '').trim());
+                if (existing.expirationType && ['oneDay', 'custom', 'untilNext'].includes(existing.expirationType)) {
+                    setExpiration(existing.expirationType);
+                    setCustomDate(existing.expirationType === 'custom' ? toDisplayDate(existing.expirationDate) : '');
+                }
+            }
+        }
         setActiveField('');
         setError('');
-    }, [contracts, isLoading, requestedContractId]);
+    }, [contracts, isLoading, isUpdateMode, requestedContractId]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {
@@ -144,8 +178,18 @@ const CreateComment = () => {
             .slice(0, 20);
     }, [activeField, contracts, values]);
 
-    const expirationDate = expiration === 'oneDay' ? getTomorrow() : expiration === 'custom' ? customDate : '';
-    const formattedExpiration = formatExpirationDate(expirationDate);
+    const contactOptions = useMemo(() => {
+        const options = contactSettings
+            .filter((setting) => setting.name)
+            .map((setting) => ({ value: setting.name, label: setting.name }));
+        if (contactVia && !options.some((option) => option.value === contactVia)) {
+            options.unshift({ value: contactVia, label: contactVia });
+        }
+        return options;
+    }, [contactSettings, contactVia]);
+
+    const expirationDate = expiration === 'oneDay' ? getCambodiaTomorrowDisplay() : expiration === 'custom' ? customDate : '';
+    const formattedExpiration = formatKhmerDateLabel(expirationDate);
     const finalComment = comment.trim();
 
     const chooseContract = (contract) => {
@@ -161,7 +205,7 @@ const CreateComment = () => {
             setError('Please select a customer, contract, and Customer ID from the suggestions.');
             return;
         }
-        if (!comment.trim()) {
+        if (!stripLeadingKhmerDatePrefix(comment)) {
             setError('Please enter a comment.');
             return;
         }
@@ -170,9 +214,8 @@ const CreateComment = () => {
             return;
         }
         if (!dateInserted) {
-            const formattedDate = formatExpirationDate(getToday());
             setError('');
-            setComment(`${comment.trim()} ${formattedDate}`);
+            setComment(formatCommentWithCurrentDate(comment, getCambodiaTodayDisplay()));
             setDateInserted(true);
             return;
         }
@@ -193,6 +236,7 @@ const CreateComment = () => {
             await applyContractAction(selectedContract._id, {
                 action: 'comment',
                 comment: finalComment,
+                contactVia: contactVia.trim(),
                 expirationType: expiration,
                 expirationDate: toIsoDate(expirationDate),
                 expiration: expiration === 'untilNext'
@@ -200,7 +244,7 @@ const CreateComment = () => {
                     : formattedExpiration,
                 officerName: commentBy.trim(),
             });
-            navigate('/contract/comment/comment_list');
+            navigate(returnTo);
         } catch (requestError) {
             setError(requestError.message);
         } finally {
@@ -213,10 +257,10 @@ const CreateComment = () => {
             <div className="mx-auto max-w-3xl">
                 <button
                     type="button"
-                    onClick={() => navigate('/contract/comment/comment_list')}
+                    onClick={() => navigate(returnTo)}
                     className="mb-5 flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-blue-800"
                 >
-                    <FaArrowLeft /> Back to Comment List
+                    <FaArrowLeft /> {backLabel}
                 </button>
 
                 <section className="overflow-visible rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -226,7 +270,9 @@ const CreateComment = () => {
                                 <FaPlus />
                             </span>
                             <div>
-                                <h1 className="text-xl font-bold text-gray-800">Create Comment</h1>
+                                <h1 className="text-xl font-bold text-gray-800">
+                                    {isUpdateMode ? 'Update Comment' : 'Create Comment'}
+                                </h1>
                                 <p className="mt-1 text-sm text-gray-500">Choose a customer or contract to add a comment.</p>
                             </div>
                         </div>
@@ -293,41 +339,66 @@ const CreateComment = () => {
                                 </div>
                             )}
 
-                            <label className="block">
-                                <span className="mb-1.5 block text-sm font-semibold text-gray-700">Comment Expiration</span>
-                                <div className="relative" ref={expirationDropdownRef}>
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsExpirationDropdownOpen((open) => !open)}
-                                        aria-expanded={isExpirationDropdownOpen}
-                                        className="flex w-full items-center justify-between rounded-md border border-gray-300 bg-white px-3 py-2.5 text-left text-sm outline-none hover:border-blue-500 focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
-                                    >
-                                        <span>{expirationOptions.find((option) => option.value === expiration)?.label}</span>
-                                        <MdKeyboardArrowDown className={`text-lg text-gray-500 transition-transform ${isExpirationDropdownOpen ? 'rotate-180' : ''}`} />
-                                    </button>
-                                    {isExpirationDropdownOpen && (
-                                        <div role="listbox" className="absolute left-0 right-0 top-full z-[70] mt-1 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-xl">
-                                            {expirationOptions.map((option) => (
-                                                <button
-                                                    key={option.value}
-                                                    type="button"
-                                                    role="option"
-                                                    aria-selected={expiration === option.value}
-                                                    onClick={() => {
-                                                        setExpiration(option.value);
-                                                        setIsExpirationDropdownOpen(false);
-                                                    }}
-                                                    className={`w-full px-3 py-2.5 text-left text-sm transition hover:bg-blue-50 ${
-                                                        expiration === option.value ? 'bg-blue-50 font-semibold text-blue-800' : 'text-gray-700'
-                                                    }`}
-                                                >
-                                                    {option.label}
-                                                </button>
-                                            ))}
-                                        </div>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <label className="block">
+                                    <span className="mb-1.5 block text-sm font-semibold text-gray-700">Contact var</span>
+                                    <CustomSelect
+                                        value={contactVia}
+                                        onChange={setContactVia}
+                                        options={[
+                                            { value: '', label: '-- Select Contact var --' },
+                                            ...contactOptions,
+                                        ]}
+                                        ariaLabel="Contact var"
+                                        placeholder={contactsLoading ? 'Loading contacts...' : '-- Select Contact var --'}
+                                        disabled={contactsLoading || isSaving}
+                                    />
+                                    {contactsError && (
+                                        <span role="alert" className="mt-1 flex items-center justify-between gap-2 text-xs text-rose-700">
+                                            <span>{contactsError}</span>
+                                            <button type="button" onClick={loadContacts} className="shrink-0 font-semibold underline">
+                                                Retry
+                                            </button>
+                                        </span>
                                     )}
-                                </div>
-                            </label>
+                                </label>
+
+                                <label className="block">
+                                    <span className="mb-1.5 block text-sm font-semibold text-gray-700">Comment Expiration</span>
+                                    <div className="relative" ref={expirationDropdownRef}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setIsExpirationDropdownOpen((open) => !open)}
+                                            aria-expanded={isExpirationDropdownOpen}
+                                            className="flex w-full items-center justify-between rounded-md border border-gray-300 bg-white px-3 py-2.5 text-left text-sm outline-none hover:border-blue-500 focus:border-blue-700 focus:ring-2 focus:ring-blue-100"
+                                        >
+                                            <span>{expirationOptions.find((option) => option.value === expiration)?.label}</span>
+                                            <MdKeyboardArrowDown className={`text-lg text-gray-500 transition-transform ${isExpirationDropdownOpen ? 'rotate-180' : ''}`} />
+                                        </button>
+                                        {isExpirationDropdownOpen && (
+                                            <div role="listbox" className="absolute left-0 right-0 top-full z-[70] mt-1 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-xl">
+                                                {expirationOptions.map((option) => (
+                                                    <button
+                                                        key={option.value}
+                                                        type="button"
+                                                        role="option"
+                                                        aria-selected={expiration === option.value}
+                                                        onClick={() => {
+                                                            setExpiration(option.value);
+                                                            setIsExpirationDropdownOpen(false);
+                                                        }}
+                                                        className={`w-full px-3 py-2.5 text-left text-sm transition hover:bg-blue-50 ${
+                                                            expiration === option.value ? 'bg-blue-50 font-semibold text-blue-800' : 'text-gray-700'
+                                                        }`}
+                                                    >
+                                                        {option.label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                </label>
+                            </div>
 
                             {expiration === 'custom' && (
                                 <label className="block">
@@ -360,7 +431,7 @@ const CreateComment = () => {
                         <footer className="flex justify-end gap-2 border-t border-gray-100 bg-gray-50/70 px-6 py-4">
                             <button
                                 type="button"
-                                onClick={() => navigate('/contract/comment/comment_list')}
+                                onClick={() => navigate(returnTo)}
                                 className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100"
                             >
                                 Cancel
@@ -371,7 +442,7 @@ const CreateComment = () => {
                                     disabled={isLoading || Boolean(loadError)}
                                     className="flex items-center gap-2 rounded-md bg-blue-950 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
                                 >
-                                    {!dateInserted ? 'Set Date' : 'Set Comment'}
+                                    {!dateInserted ? 'Set Date' : isUpdateMode ? 'Update Comment' : 'Set Comment'}
                                 </button>
                             )}
                         </footer>
@@ -384,7 +455,9 @@ const CreateComment = () => {
                     <div className="w-full max-w-md rounded-xl bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
                         <header className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
                             <div>
-                                <h2 className="font-bold text-gray-800">Confirm Comment</h2>
+                                <h2 className="font-bold text-gray-800">
+                                    {isUpdateMode ? 'Confirm Update Comment' : 'Confirm Comment'}
+                                </h2>
                                 <p className="mt-1 text-xs text-gray-500">{getCustomerName(selectedContract)} · {formatContractNumber(selectedContract.contractNumber)}</p>
                             </div>
                             <button type="button" onClick={() => setIsConfirmOpen(false)} disabled={isSaving} aria-label="Close" className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-50">
@@ -404,6 +477,9 @@ const CreateComment = () => {
                                     />
                                 </label>
                                 <div className="rounded-md bg-gray-50 p-3 text-sm text-gray-600">
+                                    {contactVia && (
+                                        <p className="mb-1"><span className="font-semibold">Contact var:</span> {contactVia}</p>
+                                    )}
                                     <p><span className="font-semibold">Comment:</span> {finalComment}</p>
                                     <p className="mt-1"><span className="font-semibold">Comment Date:</span> Current date and time</p>
                                 </div>
@@ -413,7 +489,7 @@ const CreateComment = () => {
                                     Cancel
                                 </button>
                                 {canPerform('comment') && <button type="submit" disabled={isSaving} className="flex items-center gap-2 rounded-md bg-blue-950 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
-                                    <FaCheck /> {isSaving ? 'Saving...' : 'Confirm Comment'}
+                                    <FaCheck /> {isSaving ? 'Saving...' : isUpdateMode ? 'Confirm Update' : 'Confirm Comment'}
                                 </button>}
                             </footer>
                         </form>

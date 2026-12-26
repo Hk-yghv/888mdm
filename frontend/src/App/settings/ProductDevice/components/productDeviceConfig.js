@@ -12,6 +12,7 @@ export const SETTING_TYPES = [
     'Interest & Principal',
     'History Service',
     'History Service Status',
+    'Contact',
 ];
 
 export const SETTING_LABELS = {
@@ -93,6 +94,10 @@ export const FIELDS = {
         { key: 'name', label: 'Status', type: 'text' },
         { key: 'description', label: 'Description', type: 'textarea', required: false },
     ],
+    Contact: [
+        { key: 'name', label: 'Contact var name', type: 'text' },
+        { key: 'description', label: 'Description', type: 'textarea', required: false },
+    ],
 };
 
 export const COLUMNS = {
@@ -109,6 +114,7 @@ export const COLUMNS = {
     'Interest & Principal': [['settingId', 'ID Interest & Principal'], ['productId.name', 'Product'], ['brandId.name', 'Brand'], ['paymentMethodId.name', 'Payment Method 1'], ['frequencyId.name', 'Frequency'], ['interestRate', 'Interest Rate (%)'], ['interestDescription', 'Description Interest'], ['principalInstallment', 'Principal Installment (%)'], ['principalDescription', 'Description Principal']],
     'History Service': [['settingId', 'ID History Service Name'], ['name', 'Name'], ['description', 'Description']],
     'History Service Status': [['settingId', 'ID History Service Status'], ['name', 'Status'], ['description', 'Description']],
+    Contact: [['settingId', 'ID Contact'], ['name', 'Contact var name'], ['description', 'Description']],
 };
 
 export const textInputClass = 'w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100';

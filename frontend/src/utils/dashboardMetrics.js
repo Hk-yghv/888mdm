@@ -100,16 +100,25 @@ function getDeviceLostStatus(contract) {
     return ['LostMode', 'Lost Mode'].includes(contract?.data?.lostMode) ? 'Lost' : 'Unlost';
 }
 
-function getLatestContractComment(contract) {
+function getLatestContractCommentRecord(contract) {
     const comments = Array.isArray(contract?.comments) ? contract.comments : [];
-    const latest = comments
+    return comments
         .map((comment, index) => ({ comment, index }))
         .sort((left, right) => (
             (new Date(right.comment?.createdAt || 0).getTime() || 0)
             - (new Date(left.comment?.createdAt || 0).getTime() || 0)
             || left.index - right.index
-        ))[0]?.comment;
+        ))[0]?.comment || null;
+}
+
+function getLatestContractComment(contract) {
+    const latest = getLatestContractCommentRecord(contract);
     return String(latest?.text || latest?.comment || contract?.data?.commentStatus || '').trim();
+}
+
+function getLatestContractContactVia(contract) {
+    const latest = getLatestContractCommentRecord(contract);
+    return String(latest?.contactVia || '').trim();
 }
 
 function getScheduleCollectionDate(paymentDate, dueDate) {
@@ -383,6 +392,7 @@ export function buildDashboardMetrics(
                         interestDue: roundMoney(interest * (1 - paidRatio)),
                         penaltyDue: roundMoney(penaltyOutstanding),
                         lostStatus: getDeviceLostStatus(contract),
+                        contactVia: getLatestContractContactVia(contract),
                         comment: getLatestContractComment(contract),
                         value: roundMoney(rowOverdueAmount),
                     });

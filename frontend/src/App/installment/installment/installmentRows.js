@@ -116,6 +116,33 @@ export const getInstallmentRows = (contracts, today = getCambodiaDate()) => {
     });
 };
 
+const DUE_STATUS_PRIORITY = {
+    Overdue: 0,
+    'Due Today': 1,
+    Upcoming: 2,
+    'Pending Paid': 3,
+    Paid: 4,
+};
+
+export const sortInstallmentRowsByDueStatus = (rows) => [...rows].sort((left, right) => {
+    const leftPriority = DUE_STATUS_PRIORITY[left.dueStatus] ?? 5;
+    const rightPriority = DUE_STATUS_PRIORITY[right.dueStatus] ?? 5;
+    if (leftPriority !== rightPriority) return leftPriority - rightPriority;
+
+    if (left.dueStatus === 'Overdue') {
+        const lateDiff = (Number(right.lateDays) || 0) - (Number(left.lateDays) || 0);
+        if (lateDiff !== 0) return lateDiff;
+    }
+
+    const leftDueDay = left.dueDay ?? Number.MAX_SAFE_INTEGER;
+    const rightDueDay = right.dueDay ?? Number.MAX_SAFE_INTEGER;
+    if (leftDueDay !== rightDueDay) return leftDueDay - rightDueDay;
+
+    return String(left.contract?.contractNumber || '').localeCompare(
+        String(right.contract?.contractNumber || ''),
+    );
+});
+
 export const getCurrentInstallmentRows = (installmentRows) => {
     const rowsByContract = new Map();
     installmentRows.forEach((item) => {
