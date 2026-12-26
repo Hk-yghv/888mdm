@@ -1,0 +1,369 @@
+.tx-shell {
+    --tx: 50%;
+    --ty: 16%;
+    position: relative;
+    background:
+        radial-gradient(980px 460px at -6% -10%, rgba(16, 185, 129, 0.08), transparent 60%),
+        radial-gradient(900px 440px at 106% 6%, rgba(37, 99, 235, 0.09), transparent 60%),
+        linear-gradient(180deg, #f3f7fb 0%, #f8fafc 55%, #f1f5f9 100%);
+}
+
+.tx-pointer-glow {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background: radial-gradient(
+        520px circle at var(--tx) var(--ty),
+        rgba(37, 99, 235, 0.065),
+        rgba(16, 185, 129, 0.03) 46%,
+        transparent 72%
+    );
+}
+
+.tx-enter {
+    animation: txCardEnter 0.44s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tx-enter-delay-1 {
+    animation-delay: 70ms;
+}
+
+.tx-enter-delay-2 {
+    animation-delay: 140ms;
+}
+
+.tx-enter-delay-3 {
+    animation-delay: 210ms;
+}
+
+.tx-hero-banner {
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(122deg, #0f172a 0%, #1e3a8a 52%, #1d4ed8 100%);
+    box-shadow: 0 14px 36px -14px rgba(15, 23, 42, 0.28);
+}
+
+.tx-hero-banner::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+        radial-gradient(circle at 86% 18%, rgba(56, 189, 248, 0.28), transparent 52%),
+        radial-gradient(circle at 14% 85%, rgba(16, 185, 129, 0.16), transparent 45%);
+}
+
+.tx-hero-icon-badge {
+    position: relative;
+    display: inline-flex;
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 15px;
+    border: 1.5px solid rgba(255, 255, 255, 0.34);
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(37, 99, 235, 0.52));
+    color: #ffffff;
+    box-shadow:
+        0 10px 24px -8px rgba(15, 23, 42, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    animation: txHeroFloat 4.6s ease-in-out infinite;
+    transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.tx-hero-banner:hover .tx-hero-icon-badge {
+    transform: scale(1.06) rotate(-4deg);
+}
+
+.tx-panel {
+    border: 1px solid rgba(203, 213, 225, 0.85);
+    background: rgba(255, 255, 255, 0.96);
+    box-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.03),
+        0 10px 28px -12px rgba(15, 23, 42, 0.09);
+}
+
+.tx-kpi-card {
+    position: relative;
+    overflow: hidden;
+    transition:
+        transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 200ms ease,
+        border-color 200ms ease;
+}
+
+.tx-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 22px -12px rgba(15, 23, 42, 0.16);
+}
+
+.tx-icon-pill {
+    display: inline-flex;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 11px;
+    transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 200ms ease;
+}
+
+.tx-kpi-card:hover .tx-icon-pill,
+.tx-section-header:hover .tx-icon-pill {
+    transform: scale(1.1) rotate(-6deg);
+}
+
+.tx-icon-pulse {
+    animation: txIconPulse 2.4s ease-in-out infinite;
+}
+
+.tx-icon-bounce-down {
+    animation: txArrowDown 2.2s ease-in-out infinite;
+}
+
+.tx-icon-bounce-up {
+    animation: txArrowUp 2.2s ease-in-out infinite;
+}
+
+.tx-icon-balance {
+    animation: txBalanceTilt 3.4s ease-in-out infinite;
+}
+
+.tx-refresh-btn:hover svg {
+    transform: rotate(90deg);
+}
+
+.tx-refresh-btn svg {
+    transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.tx-primary-btn {
+    position: relative;
+    overflow: hidden;
+    transition:
+        transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 180ms ease;
+}
+
+.tx-primary-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+}
+
+.tx-primary-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-115%) skewX(-18deg);
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0.25) 50%,
+        transparent 100%
+    );
+    transition: transform 0.62s ease;
+    pointer-events: none;
+}
+
+.tx-primary-btn:hover:not(:disabled)::after {
+    transform: translateX(115%) skewX(-18deg);
+}
+
+.tx-type-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 9999px;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 700;
+    transition: transform 160ms ease;
+}
+
+tr:hover .tx-type-badge {
+    transform: scale(1.03);
+}
+
+tr:hover .tx-type-arrow-down {
+    animation: txArrowDown 0.9s ease-in-out infinite;
+}
+
+tr:hover .tx-type-arrow-up {
+    animation: txArrowUp 0.9s ease-in-out infinite;
+}
+
+.tx-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    padding: 7px;
+    transition:
+        transform 170ms cubic-bezier(0.34, 1.56, 0.64, 1),
+        background-color 160ms ease,
+        color 160ms ease;
+}
+
+.tx-action-btn:hover {
+    transform: translateY(-1px) scale(1.08);
+}
+
+.tx-account-item {
+    transition:
+        background-color 170ms ease,
+        border-color 170ms ease,
+        transform 170ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tx-account-item:hover {
+    transform: translateX(2px);
+}
+
+.tx-account-avatar {
+    transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 200ms ease;
+}
+
+.tx-account-item:hover .tx-account-avatar {
+    transform: scale(1.08) rotate(-4deg);
+}
+
+.tx-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: #10b981;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5);
+    animation: txStatusPulse 2.2s ease-out infinite;
+}
+
+.tx-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.tx-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.tx-scroll::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: rgba(148, 163, 184, 0.42);
+}
+
+.tx-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.62);
+}
+
+@keyframes txCardEnter {
+    from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.992);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes txHeroFloat {
+    0%,
+    100% {
+        transform: translateY(0px);
+    }
+    50% {
+        transform: translateY(-3px);
+    }
+}
+
+@keyframes txIconPulse {
+    0%,
+    100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.09);
+    }
+}
+
+@keyframes txArrowDown {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(2px);
+    }
+}
+
+@keyframes txArrowUp {
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-2px);
+    }
+}
+
+@keyframes txBalanceTilt {
+    0%,
+    100% {
+        transform: rotate(0deg);
+    }
+    30% {
+        transform: rotate(-6deg);
+    }
+    70% {
+        transform: rotate(6deg);
+    }
+}
+
+@keyframes txStatusPulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+    }
+    70% {
+        box-shadow: 0 0 0 5px rgba(16, 185, 129, 0);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+    }
+}
+
+html[data-theme="dark"] .tx-shell {
+    background: linear-gradient(180deg, #0b1120 0%, #0f172a 100%);
+}
+
+html[data-theme="dark"] .tx-panel {
+    border-color: #334155;
+    background: #1e293b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tx-enter,
+    .tx-hero-icon-badge,
+    .tx-icon-pulse,
+    .tx-icon-bounce-down,
+    .tx-icon-bounce-up,
+    .tx-icon-balance,
+    .tx-status-dot,
+    tr:hover .tx-type-arrow-down,
+    tr:hover .tx-type-arrow-up {
+        animation: none !important;
+    }
+
+    .tx-kpi-card,
+    .tx-icon-pill,
+    .tx-action-btn,
+    .tx-account-item,
+    .tx-account-avatar,
+    .tx-primary-btn,
+    .tx-refresh-btn svg {
+        transition: none !important;
+    }
+
+    .tx-primary-btn::after {
+        display: none;
+    }
+}
