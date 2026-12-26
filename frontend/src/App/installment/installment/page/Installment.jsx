@@ -260,7 +260,7 @@ export default function Installment() {
   );
   const canComment = usePageActionPermissions("/contract/comment/create");
   const [search, setSearch] = useState(() => requestedSearch || "");
-  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [itemsPerPage, setItemsPerPage] = useState(25);
   const [currentPage, setCurrentPage] = useState(1);
   const [dateRange, setDateRange] = useState(getCurrentMonthDateRange);
   const [selectedAction, setSelectedAction] = useState(null);
@@ -305,18 +305,44 @@ export default function Installment() {
         (fromDay === null || item.dueDay >= fromDay) &&
         (toDay === null || item.dueDay <= toDay),
     );
-    const canComment = usePageActionPermissions('/contract/comment/create');
-    const [search, setSearch] = useState(() => requestedSearch || '');
-    const [itemsPerPage, setItemsPerPage] = useState(25);
-    const [currentPage, setCurrentPage] = useState(1);
-    const [dateRange, setDateRange] = useState(getCurrentMonthDateRange);
-    const [selectedAction, setSelectedAction] = useState(null);
-    const handledContractIdRef = useRef(null);
-    const [isItemsDropdownOpen, setIsItemsDropdownOpen] = useState(false);
-    const [isItemsRendered, setIsItemsRendered] = useState(false);
-    const [isItemsClosing, setIsItemsClosing] = useState(false);
-    const itemsDropdownRef = useRef(null);
-    const { contracts, loading, error, refresh } = useContractList('activated');
+  }, [currentInstallmentRows, dateRange.end, dateRange.start]);
+
+  const tabCounts = useMemo(
+    () =>
+      Object.fromEntries(
+        TABS.map((tab) => [tab.id, filterRowsByTab(dateFilteredRows, tab.id).length]),
+      ),
+    [dateFilteredRows],
+  );
+
+  const visibleRows = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+    const filtered = filterRowsByTab(dateFilteredRows, activeTab).filter(
+      (item) => {
+        if (!normalizedSearch) return true;
+        const { contract } = item;
+        const data = contract.data || {};
+        return [
+          data.nameEn,
+          data.nameKh,
+          data.customerId,
+          data.idNumber,
+          data.brand,
+          data.subBrand,
+          getDeviceStatusLabel(data),
+          getContractCommentSummary(contract).commentText,
+          contract.contractNumber,
+          formatContractNumber(contract.contractNumber),
+          item.installment,
+        ].some((value) =>
+          String(value || "")
+            .toLowerCase()
+            .includes(normalizedSearch),
+        );
+      },
+    );
+    return sortInstallmentRowsByDueStatus(filtered);
+  }, [activeTab, dateFilteredRows, search]);
 
   useEffect(
     () => setCurrentPage(1),
