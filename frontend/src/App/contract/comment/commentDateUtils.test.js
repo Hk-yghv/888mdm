@@ -4,6 +4,7 @@ import {
     formatCommentWithCurrentDate,
     getCommentDisplayContent,
     getContractCommentSummary,
+    isCommentCreatedToday,
     isCommentExpired,
     stripLeadingKhmerDatePrefix,
 } from './commentDateUtils.js';
@@ -61,4 +62,19 @@ test('summarizes active comment and contactVia for installment rows', () => {
     }, '2026-12-28');
     assert.equal(expiredSummary.hasActiveComment, false);
     assert.equal(expiredSummary.commentText, '');
+});
+
+test('detects comments created on the current Cambodia date', () => {
+    assert.equal(
+        isCommentCreatedToday({ createdAt: '2026-12-29T04:00:00.000Z' }, '2026-12-29'),
+        true,
+    );
+    assert.equal(
+        isCommentCreatedToday({ createdAt: '2026-12-28T20:00:00.000Z' }, '2026-12-29'),
+        true,
+    );
+    assert.equal(
+        isCommentCreatedToday({ createdAt: '2026-12-28T10:00:00.000Z' }, '2026-12-29'),
+        false,
+    );
 });

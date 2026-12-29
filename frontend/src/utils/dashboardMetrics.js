@@ -310,9 +310,25 @@ export function buildDashboardMetrics(
                 }))
         ));
         const payoffCoveredMonths = new Set();
-        allPayments.forEach(({ payment }) => {
-            if (payment.kind === 'payoff' && Array.isArray(payment.allocations)) {
-                payment.allocations.forEach((allocation) => payoffCoveredMonths.add(Number(allocation.month)));
+        let confirmedPayoffStartMonth = null;
+        allPayments.forEach(({ payment, row, rowIndex }) => {
+            if (payment.kind === 'payoff') {
+                if (Array.isArray(payment.allocations) && payment.allocations.length) {
+                    payment.allocations.forEach((allocation) => {
+                        const allocationMonth = Number(allocation.month);
+                        if (!Number.isFinite(allocationMonth)) return;
+                        payoffCoveredMonths.add(allocationMonth);
+                        if (confirmedPayoffStartMonth === null || allocationMonth < confirmedPayoffStartMonth) {
+                            confirmedPayoffStartMonth = allocationMonth;
+                        }
+                    });
+                } else {
+                    const rowMonth = Number(row.month || rowIndex + 1);
+                    if (Number.isFinite(rowMonth)
+                        && (confirmedPayoffStartMonth === null || rowMonth < confirmedPayoffStartMonth)) {
+                        confirmedPayoffStartMonth = rowMonth;
+                    }
+                }
             }
         });
 
@@ -320,7 +336,7 @@ export function buildDashboardMetrics(
             const month = Number(row.month || rowIndex + 1);
             const principal = amount(row.principal);
             const interest = amount(row.interest);
-            const baseDue = principal + interest;
+            const baseDue = roundMoney(principal + interest);
             const dueDate = getDateOnly(row.dueDate);
             const dueDay = dateNumber(dueDate);
             const todayDay = dateNumber(today);
@@ -330,7 +346,10 @@ export function buildDashboardMetrics(
                 }
                 return paymentRow === row;
             });
-            const paidLatePenalty = rowPayments.reduce((total, item) => {
+            const isPaidOffRow = payoffCoveredMonths.has(month)
+                || (confirmedPayoffStartMonth !== null && month >= confirmedPayoffStartMonth)
+                || rowPayments.some(({ payment }) => payment?.status === 'Paid off');
+            const paidLatePenalty = roundMoney(rowPayments.reduce((total, item) => {
                 const { payment } = item;
                 if (payment.kind === 'payoff') {
                     const allocation = (payment.allocations || []).find((entry) => Number(entry.month) === month);
@@ -339,19 +358,19 @@ export function buildDashboardMetrics(
                         : 0);
                 }
                 return total + amount(payment.penaltyAmount);
-            }, 0);
-            const customerPaid = amount(row.customerPaid);
-            const paidBase = Math.min(baseDue, Math.max(0, customerPaid - paidLatePenalty));
+            }, 0));
+            const customerPaid = roundMoney(amount(row.customerPaid));
+            const rawPaidBase = Math.min(baseDue, Math.max(0, customerPaid - paidLatePenalty));
+            const paidBase = baseDue - rawPaidBase <= 0.005 ? baseDue : rawPaidBase;
             const paidRatio = baseDue > 0 ? paidBase / baseDue : 0;
-            const unpaidBase = Math.max(0, baseDue - paidBase);
-            const lateDays = unpaidBase > 0 && dueDay !== null && todayDay !== null
+            const unpaidBase = roundMoney(Math.max(0, baseDue - paidBase));
+            const lateDays = !isPaidOffRow && unpaidBase > 0.005 && dueDay !== null && todayDay !== null
                 ? Math.max(0, todayDay - dueDay)
                 : 0;
             const waivedDays = amount(row.penaltyWaivedDays);
-            const penaltyDays = Math.max(
-                amount(row.penaltyDays),
-                Math.max(0, lateDays - waivedDays),
-            );
+            const penaltyDays = !isPaidOffRow && unpaidBase > 0.005
+                ? Math.max(amount(row.penaltyDays), Math.max(0, lateDays - waivedDays))
+                : 0;
             const penaltyDue = penaltyDays * dailyPenalty;
             const penaltyOutstanding = Math.max(0, penaltyDue - paidLatePenalty);
             const otherRemaining = Math.max(0, getOtherChargesTotal(row) - amount(row.otherPaid));
@@ -366,7 +385,7 @@ export function buildDashboardMetrics(
             }
 
             if (contract.status === 'activated'
-                && !payoffCoveredMonths.has(month)
+                && !isPaidOffRow
                 && lateDays > 0
                 && isDateInRange(dueDate, range)) {
                 const contractKey = String(contract._id || contract.id || '');

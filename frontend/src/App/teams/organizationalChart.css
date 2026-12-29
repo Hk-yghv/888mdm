@@ -713,15 +713,15 @@
     }
 }
 
-@page {
+@page orgChartLandscape {
     size: 297mm 210mm;
     margin: 0;
 }
 
 @media print {
-    html,
-    body,
-    #root {
+    body:has(.org-chart-workspace),
+    html:has(.org-chart-workspace),
+    body:has(.org-chart-workspace) #root {
         width: 297mm;
         height: 210mm;
         margin: 0;
@@ -729,11 +729,11 @@
         background: #fff;
     }
 
-    body * {
+    body:has(.org-chart-workspace) * {
         visibility: hidden;
     }
 
-    main,
+    body:has(.org-chart-workspace) main,
     .org-chart-workspace,
     .org-chart-viewport {
         overflow: visible !important;
@@ -742,12 +742,13 @@
         padding: 0 !important;
     }
 
-    .org-chart-print-area,
-    .org-chart-print-area * {
+    body:has(.org-chart-workspace) .org-chart-print-area,
+    body:has(.org-chart-workspace) .org-chart-print-area * {
         visibility: visible;
     }
 
     .org-chart-print-area {
+        page: orgChartLandscape;
         position: fixed;
         top: 0;
         left: 50%;

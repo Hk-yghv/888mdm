@@ -14,6 +14,7 @@ import {
     getCambodiaTodayIso,
     getCommentDisplayContent,
     getOrderedComments,
+    isCommentCreatedToday,
     isCommentExpired,
     stripLeadingKhmerDatePrefix,
 } from '../commentDateUtils';
@@ -176,8 +177,12 @@ export default function TableComment({ onCountChange, currentPage = 1, itemsPerP
                     {!loading && !error && pageRows.map(({ contract, latest }, index) => {
                         const comment = latest?.comment;
                         const content = comment ? getCommentDisplayContent(comment) : null;
+                        const isTodayComment = isCommentCreatedToday(comment, today);
                         return (
-                            <tr key={contract._id} className='hover:bg-gray-100'>
+                            <tr
+                                key={contract._id}
+                                className={isTodayComment ? 'comment-row-today' : 'hover:bg-gray-100'}
+                            >
                                 <td className='py-2 px-2 text-center'>{rowCount - ((currentPage - 1) * itemsPerPage + index)}</td>
                                 <td className='py-2 px-2 text-center'><StatusBadge value={formatStatus(contract.status)} /></td>
                                 <td className='py-2 px-2 text-center'><ContractNumberLink contractId={contract._id} contractNumber={contract.contractNumber} /></td>

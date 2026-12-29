@@ -42,6 +42,13 @@ export function formatCommentWithCurrentDate(text, todayDisplay = getCambodiaTod
     return `${dateLabel} | ${body}`;
 }
 
+export function isCommentCreatedToday(comment, todayIso = getCambodiaTodayIso()) {
+    if (!comment?.createdAt) return false;
+    const createdDate = new Date(comment.createdAt);
+    if (!Number.isFinite(createdDate.getTime())) return false;
+    return getCambodiaTodayIso(createdDate) === todayIso;
+}
+
 export function getOrderedComments(contract) {
     return (Array.isArray(contract?.comments) ? contract.comments : [])
         .map((comment, index) => ({ comment, index }))

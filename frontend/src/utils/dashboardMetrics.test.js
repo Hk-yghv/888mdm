@@ -913,3 +913,63 @@ test('includes disbursed pending_schedule contracts and DD-MM-YYYY disbursement/
     assert.equal(janMetrics.summary.principalCollected, 100);
     assert.equal(janMetrics.summary.interestCollected, 15);
 });
+
+test('excludes paid floating-point installments and paid-off remainders from lateCustomerCount', () => {
+    const sampleContracts = [
+        {
+            _id: 'paid-float-contract',
+            status: 'activated',
+            contractNumber: 'CON-FLOAT-1',
+            paymentSchedule: {
+                finalizedAt: '2026-11-01T00:00:00.000Z',
+                totalPrincipal: 100.1,
+                rows: [
+                    {
+                        month: 1,
+                        dueDate: '2026-12-01',
+                        principal: 100.1,
+                        interest: 10.2,
+                        customerPaid: 110.3,
+                        payments: [{ status: 'Paid', date: '2026-12-01', paymentAmount: 110.3 }],
+                    },
+                ],
+            },
+        },
+        {
+            _id: 'paid-off-remainder-contract',
+            status: 'activated',
+            contractNumber: 'CON-PAYOFF-1',
+            paymentSchedule: {
+                finalizedAt: '2026-11-01T00:00:00.000Z',
+                totalPrincipal: 200,
+                rows: [
+                    {
+                        month: 1,
+                        dueDate: '2026-12-01',
+                        principal: 100,
+                        interest: 10,
+                        customerPaid: 110,
+                        payments: [{
+                            status: 'Paid',
+                            kind: 'payoff',
+                            date: '2026-12-01',
+                            paymentAmount: 210,
+                        }],
+                    },
+                    {
+                        month: 2,
+                        dueDate: '2026-12-15',
+                        principal: 100,
+                        interest: 0,
+                        customerPaid: 0,
+                        payments: [],
+                    },
+                ],
+            },
+        },
+    ];
+
+    const metrics = buildDashboardMetrics(sampleContracts, { isAll: true }, '2026-12-29');
+    assert.equal(metrics.summary.lateCustomerCount, 0);
+    assert.deepEqual(metrics.details.lateCustomerCount, []);
+});

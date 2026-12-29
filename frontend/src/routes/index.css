@@ -778,3 +778,27 @@ table td [class*="line-clamp-"] {
         background-color: #334155;
     }
 }
+
+table tbody tr.comment-row-today > td {
+    background-color: #dcfce7;
+}
+
+table tbody tr.comment-row-today > td:first-child {
+    box-shadow: inset 4px 0 0 0 #16a34a;
+}
+
+table tbody tr.comment-row-today:hover > td {
+    background-color: #bbf7d0;
+}
+
+html[data-theme="dark"] table tbody tr.comment-row-today > td {
+    background-color: rgba(22, 163, 74, 0.24) !important;
+}
+
+html[data-theme="dark"] table tbody tr.comment-row-today > td:first-child {
+    box-shadow: inset 4px 0 0 0 #22c55e;
+}
+
+html[data-theme="dark"] table tbody tr.comment-row-today:hover > td {
+    background-color: rgba(22, 163, 74, 0.34) !important;
+}
