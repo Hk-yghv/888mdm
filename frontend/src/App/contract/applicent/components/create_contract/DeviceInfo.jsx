@@ -13,6 +13,13 @@ const labelClass = "block text-xs font-semibold text-gray-700 mb-1.5";
 
 const filterVersion = (value) => value.replace(/[^0-9.]/g, '');
 const filterSerialNumber = (value) => value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+const filterDecimalAmount = (value) => {
+    const cleaned = String(value ?? '').replace(/[^0-9.]/g, '');
+    const dotIndex = cleaned.indexOf('.');
+    return dotIndex === -1
+        ? cleaned
+        : `${cleaned.slice(0, dotIndex + 1)}${cleaned.slice(dotIndex + 1).replace(/\./g, '')}`;
+};
 const getReferenceId = (value) => (value && typeof value === 'object' ? value._id : value) || '';
 
 const DeviceInfo = ({ formData, updateFormData }) => {
@@ -366,6 +373,38 @@ const DeviceInfo = ({ formData, updateFormData }) => {
                         placeholder="Select Capacity"
                         disabled={loadingSettings || Boolean(settingsError) || !selectedModel}
                         clearable
+                    />
+                </div>
+
+                {/* Market Price */}
+                <div>
+                    <label htmlFor="device-market-price" className={labelClass}>
+                        Market Price (USD)
+                    </label>
+                    <input
+                        id="device-market-price"
+                        type="text"
+                        inputMode="decimal"
+                        value={formData.marketPrice || ''}
+                        onChange={(e) => updateFormData({ marketPrice: filterDecimalAmount(e.target.value) })}
+                        placeholder="0.00"
+                        className={inputClass}
+                    />
+                </div>
+
+                {/* Hot Sale */}
+                <div>
+                    <label htmlFor="device-hot-sale" className={labelClass}>
+                        Hot Sale (USD)
+                    </label>
+                    <input
+                        id="device-hot-sale"
+                        type="text"
+                        inputMode="decimal"
+                        value={formData.hotSale || ''}
+                        onChange={(e) => updateFormData({ hotSale: filterDecimalAmount(e.target.value) })}
+                        placeholder="0.00"
+                        className={inputClass}
                     />
                 </div>
 

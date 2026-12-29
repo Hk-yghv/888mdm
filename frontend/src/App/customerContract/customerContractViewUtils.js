@@ -1,0 +1,81 @@
+export function normalizeContractDateToIso(value) {
+  if (!value) return '';
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  const trimmed = String(value).trim();
+  if (!trimmed) return '';
+
+  const isoMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|T|\s)/.exec(trimmed);
+  if (isoMatch) {
+    const [, year, month, day] = isoMatch;
+    return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  }
+
+  const dmyMatch = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:$|\s)/.exec(trimmed);
+  if (dmyMatch) {
+    const [, day, month, year] = dmyMatch;
+    return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+  }
+
+  const parsed = new Date(trimmed);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toISOString().slice(0, 10);
+  }
+
+  return '';
+}
+
+function extractMonthsCount(data) {
+  const numericPeriods = Number.parseInt(data?.termPeriods, 10);
+  if (Number.isFinite(numericPeriods) && numericPeriods > 0) {
+    return String(numericPeriods);
+  }
+  const match = /\d+/.exec(String(data?.term || ''));
+  return match ? match[0] : '';
+}
+
+/**
+ * Normalizes a main workflow Contract record into the shape consumed by CustomerContractView.
+ */
+export function mapContractToCustomerContractView(contract) {
+  if (!contract || typeof contract !== 'object') return null;
+
+  if (!contract.data && (contract.customerNameKh !== undefined || contract.imeiSerial !== undefined)) {
+    return contract;
+  }
+
+  const data = contract.data || {};
+  return {
+    _id: contract._id,
+    contractNumber: contract.contractNumber || '',
+    customerNameKh: data.nameKh || data.nameEn || '',
+    dateOfBirth: normalizeDateToIso(data.dob),
+    idNumber: data.idNumber || '',
+    idIssueDate: normalizeDateToIso(data.idCardValidFrom),
+    signedDate: normalizeDateToIso(
+      contract.approval?.date || contract.registrationDate || contract.createdAt,
+    ),
+    currentHouse: data.currentHouse || '',
+    currentStreet: data.currentStreet || '',
+    currentVillage: data.currentVillage || '',
+    currentCommune: data.currentCommune || '',
+    currentDistrict: data.currentDistrict || '',
+    currentProvince: data.currentProvince || '',
+    phoneBrand: data.brand || data.product || '',
+    deviceModel: data.deviceModel || '',
+    color: data.color || '',
+    imeiSerial: data.imei || data.serialNumber || '',
+    amount: data.pawnPrice ?? '',
+    rentalTerm: extractMonthsCount(data) || data.term || '',
+    interestRate: data.interestRate ?? '',
+    dailyLatePenalty: contract.dailyPenaltyAmount ?? '',
+    marketPrice: data.marketPrice ?? '',
+    hotSale: data.hotSale ?? '',
+    isMainContract: true,
+  };
+}
+
+function normalizeDateToIso(value) {
+  return normalizeContractDateToIso(value);
+}

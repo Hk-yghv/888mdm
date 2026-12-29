@@ -1,3 +1,5 @@
+import { FaPrint } from 'react-icons/fa';
+import { Link } from 'react-router-dom';
 import useContractList from '../../hooks/useContractList';
 import useContractActions from '../../hooks/useContractActions';
 import ContractActionsMenu from '../../components/ContractActionsMenu';
@@ -105,7 +107,22 @@ const TableApproveCEO = ({ onCountChange, currentPage = 1, itemsPerPage = 10, qu
                                 <td className='py-2 px-2 text-center'>{registrationDisplay}</td>
                                 <td className='py-2 px-2 text-center'>{createAt}</td>
                                 <td className='py-2 px-2 max-w-48 truncate' title={comment}>{comment}</td>
-                                <td className='py-2 px-2 text-right'><ContractActionsMenu contract={item} stage='ceo' onAction={actions.openAction} /></td>
+                                <td className='py-2 px-2 text-right'>
+                                    <div className='inline-flex items-center justify-end gap-1.5'>
+                                        {item.ceoStatus === 'Approved' && (
+                                            <Link
+                                                to={`/customer-contract/${encodeURIComponent(item._id)}/view?source=contract`}
+                                                state={{ contract: item, returnPath: '/contract/approve/approval_list' }}
+                                                title='Print Contract'
+                                                aria-label={`Print Contract ${data.nameEn || data.nameKh || item._id}`}
+                                                className='inline-flex items-center justify-center rounded-md border border-blue-200 bg-blue-50 p-1.5 text-blue-700 transition hover:bg-blue-100 hover:text-blue-900'
+                                            >
+                                                <FaPrint className='h-3.5 w-3.5' aria-hidden='true' />
+                                            </Link>
+                                        )}
+                                        <ContractActionsMenu contract={item} stage='ceo' onAction={actions.openAction} />
+                                    </div>
+                                </td>
                             </tr>
                         );
                     })}

@@ -39,6 +39,8 @@ const ACTIVATED_EDITABLE_DATA_FIELDS = [
   'capacityId',
   'serialNumber',
   'imei',
+  'marketPrice',
+  'hotSale',
   'historyService',
 ];
 

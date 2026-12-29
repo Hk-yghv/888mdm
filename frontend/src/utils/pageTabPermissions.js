@@ -181,6 +181,12 @@ export const PAGE_PERMISSION_ALIASES = {
             readActions: ['read'],
             actions: {},
         },
+        {
+            route: '/contract/approve/approval_list',
+            tabId: 'ceo',
+            readActions: ['read'],
+            actions: {},
+        },
     ],
     '/contract/applicant/applicant_create': [
         {

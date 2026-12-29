@@ -762,6 +762,30 @@ router.get('/', async (req, res, next) => {
   }
 });
 
+router.get('/:id', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract ID' });
+    }
+    const contract = await Contract.findOne({
+      _id: req.params.id,
+      ...getContractTenantFilter(),
+    }).lean().exec();
+    if (!contract) {
+      return res.status(404).json({ message: 'Contract not found' });
+    }
+    const dailyPenaltyAmount = await getDailyPenaltyAmountForContract(contract);
+    return res.json({
+      contract: {
+        ...contract,
+        dailyPenaltyAmount,
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.post('/', async (req, res, next) => {
   try {
     const {

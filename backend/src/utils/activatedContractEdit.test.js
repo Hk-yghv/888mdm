@@ -6,9 +6,13 @@ test('accepts and saves empty Activated History Service arrays', () => {
   assert.deepEqual(getActivatedContractEditFields({
     historyService: [],
     deviceModel: 'Model A',
+    marketPrice: '1200',
+    hotSale: '1050',
   }), {
     'data.historyService': [],
     'data.deviceModel': 'Model A',
+    'data.marketPrice': '1200',
+    'data.hotSale': '1050',
   });
 });
 

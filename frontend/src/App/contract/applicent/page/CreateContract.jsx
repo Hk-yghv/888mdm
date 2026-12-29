@@ -157,6 +157,8 @@ const CreateContract = () => {
         capacityId: initialData.capacityId || '',
         serialNumber: initialData.serialNumber || '',
         imei: initialData.imei || '',
+        marketPrice: initialData.marketPrice || '',
+        hotSale: initialData.hotSale || '',
         historyService: normalizeHistoryServiceEntries(initialData.historyService),
     });
 

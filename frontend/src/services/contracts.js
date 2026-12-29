@@ -240,6 +240,11 @@ export async function createContract({ action, data, createBy, executedBy, regis
   });
 }
 
+export async function getContractById(id, options = {}) {
+  const { signal } = options;
+  return request(`/contracts/${encodeURIComponent(id)}`, { signal });
+}
+
 export async function updateContract(id, { data, createBy }) {
   return request(`/contracts/${encodeURIComponent(id)}`, {
     method: 'PATCH',
