@@ -52,4 +52,21 @@
 
 
 
-/device_customer/lost_mode/list បញ្ហានៅពេលដែល button pending ចុចមួយទៀតដើម្បីបញ្ជាក់ការ Lock វាបង្ហាញ Prop មួយតែវាបញ្ហាមួយគឺមិនអាចកែប្រែអីបានទាំងអស់តែខ្ញុំចង់ឱ្យយើងអាចកែប្រែបានហើយមានបញ្ចូល Resion អីទាំងអស់មក
+$base = "https://api.sys-888.houv.online/api/contracts?stage=activated_list&paginate=true&page=1&limit=10&dateField=registrationDate
+"
+$stamp = [guid]::NewGuid().ToString("N")
+
+1..1000 | ForEach-Object {
+  $url = "$base/api/__security_scan_test_$stamp-$_"
+  try {
+    $response = Invoke-WebRequest -Uri $url -Method Get -TimeoutSec 5 -UseBasicParsing
+    $code = [int]$response.StatusCode
+  } catch {
+    if ($_.Exception.Response) {
+      $code = [int]$_.Exception.Response.StatusCode
+    } else {
+      $code = "network error"
+    }
+  }
+  Write-Output "$_`: $code"
+}

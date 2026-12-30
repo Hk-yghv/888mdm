@@ -56,6 +56,12 @@ export function mapContractToCustomerContractView(contract) {
     signedDate: normalizeDateToIso(
       contract.approval?.date || contract.registrationDate || contract.createdAt,
     ),
+    permanentHouse: data.permanentHouse || '',
+    permanentStreet: data.permanentStreet || '',
+    permanentVillage: data.permanentVillage || '',
+    permanentCommune: data.permanentCommune || '',
+    permanentDistrict: data.permanentDistrict || '',
+    permanentProvince: data.permanentProvince || '',
     currentHouse: data.currentHouse || '',
     currentStreet: data.currentStreet || '',
     currentVillage: data.currentVillage || '',
