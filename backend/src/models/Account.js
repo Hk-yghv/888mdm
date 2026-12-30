@@ -34,6 +34,7 @@ const accountSchema = new mongoose.Schema({
   defaultPage: { type: String, default: '', trim: true },
   authVersion: { type: Number, default: 0, select: false },
   loginAttempts: { type: Number, default: 0, select: false },
+  loginLockoutLevel: { type: Number, default: 0, select: false },
   loginLockedUntil: { type: Date, default: null, select: false },
   twoFactorChallengeHash: { type: String, default: '', select: false },
   twoFactorCodeHash: { type: String, default: '', select: false },

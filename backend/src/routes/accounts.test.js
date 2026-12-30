@@ -82,13 +82,15 @@ test('accepts Customer Portal QR permission only with Customer Read enabled', ()
   );
 });
 
-test('accepts Activated customer-link visibility permissions', () => {
+test('accepts Activated customer-link and UDID Device permissions', () => {
   const permissions = {
     '/contract/activate/activate_list': {
       read: true,
       view_facebook_uid: true,
       view_telegram_uid: false,
       view_url_file: true,
+      view_udid_device: true,
+      edit_udid_device: false,
     },
   };
 

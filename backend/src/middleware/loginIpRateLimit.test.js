@@ -58,3 +58,32 @@ test('tracks IPs separately and resets the count after one minute', () => {
   currentTime += 60 * 1000;
   assert.equal(makeRequest(limiter, '203.0.113.1').nextCalled, true);
 });
+
+test('locks IPs after three failed logins, escalates each time, and resets after success', () => {
+  let currentTime = 1000;
+  const limiter = createLoginIpRateLimiter({ now: () => currentTime });
+  const ip = '203.0.113.1';
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    assert.equal(makeRequest(limiter, ip).nextCalled, true);
+    const result = limiter.recordFailure(ip);
+    assert.equal(result.retryAfterSeconds, attempt === 2 ? 30 : 0);
+  }
+  assert.equal(makeRequest(limiter, ip).headers['Retry-After'], '30');
+
+  currentTime += 30 * 1000;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    assert.equal(makeRequest(limiter, ip).nextCalled, true);
+    const result = limiter.recordFailure(ip);
+    assert.equal(result.retryAfterSeconds, attempt === 2 ? 60 : 0);
+  }
+  assert.equal(makeRequest(limiter, ip).headers['Retry-After'], '60');
+
+  currentTime += 60 * 1000;
+  limiter.recordSuccess(ip);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    assert.equal(makeRequest(limiter, ip).nextCalled, true);
+    const result = limiter.recordFailure(ip);
+    assert.equal(result.retryAfterSeconds, attempt === 2 ? 30 : 0);
+  }
+});

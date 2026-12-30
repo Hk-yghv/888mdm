@@ -9,6 +9,7 @@ import { canReadRoute, hasConfiguredPermissions, resolveDefaultRoute } from "../
 import { PagePermissionsContext } from "../utils/pageTabPermissions";
 import AccountNameContext from "../utils/accountNameContext";
 import { setCurrentBrandContext } from "../utils/currentBrand";
+import { getSubBrandSelectionKey, resolveSubBrandSelection } from "../utils/subBrandSelection";
 
 import Left from "../App/components/Left.jsx";
 
@@ -77,9 +78,11 @@ import Transactions from "../App/accounting/Transactions.jsx";
 import Items from "../App/accounting/Items.jsx";
 import BusinessEntries from "../App/accounting/BusinessEntries.jsx";
 import Target from "../App/target/Target.jsx";
+import SecurityHistory from "../App/securityHistory/page/SecurityHistory.jsx";
 
 const sidebarRouteOrder = [
   json.dashboard,
+  json.securityHistory,
   json.customer,
   json.customerPhoneNumbers,
   json.target,
@@ -309,6 +312,10 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
         path={json.profile}
         element={isSuperAdmin ? <Navigate to={json.start} replace /> : <Container><Profile /></Container>}
       />
+      <Route
+        path={json.securityHistory}
+        element={isSuperAdmin ? <Container><SecurityHistory /></Container> : <Navigate to={json.start} replace />}
+      />
       <Route path={json.dashboard} element={<Container><Dashboard /></Container>} />
       <Route path={json.dashboardDetail} element={<Container><DashboardDetail /></Container>} />
       <Route path={json.customer} element={<Container><Customer /></Container>} />
@@ -465,7 +472,10 @@ function AppShell() {
     const brandIds = brands.map(getId);
     const activeBrandId = brandIds[0] || "";
     const subBrandIds = getBrandSubBrands(sessionData, activeBrandId).map(getId);
-    const activeSubBrandId = subBrandIds[0] || "";
+    const activeSubBrandId = resolveSubBrandSelection(
+      window.sessionStorage.getItem(getSubBrandSelectionKey(accountId, activeBrandId)),
+      subBrandIds,
+    );
     setCurrentBrandContext(activeBrandId, activeSubBrandId, brands[0]?.name || "");
     setSession(sessionData);
     setIsAutoCopyEnabled(false);
@@ -578,6 +588,7 @@ function AppShell() {
     if (!accountId || !subBrands.length) return;
     if (subBrandId !== "all" && !subBrands.some((subBrand) => getId(subBrand) === subBrandId)) return;
     const activeBrand = session?.brands?.find((brand) => getId(brand) === selectedBrandId);
+    window.sessionStorage.setItem(getSubBrandSelectionKey(accountId, selectedBrandId), subBrandId);
     setCurrentBrandContext(selectedBrandId, subBrandId, activeBrand?.name || "");
     setSubBrandSelectionByBrand((current) => ({ ...current, [selectedBrandId]: subBrandId }));
     setSelectedSubBrandId(subBrandId);
@@ -588,11 +599,11 @@ function AppShell() {
     if (!accountId || !session?.account?.isSuperAdmin
       || !session.brands?.some((brand) => getId(brand) === brandId)) return;
     const subBrandIds = getBrandSubBrands(session, brandId).map(getId);
-    const savedSubBrandId = subBrandSelectionByBrand[brandId];
-    const activeSubBrandId = savedSubBrandId === "all" && subBrandIds.length
-      ? "all"
-      : subBrandIds.includes(savedSubBrandId) ? savedSubBrandId : subBrandIds[0] || "";
+    const savedSubBrandId = subBrandSelectionByBrand[brandId]
+      || window.sessionStorage.getItem(getSubBrandSelectionKey(accountId, brandId));
+    const activeSubBrandId = resolveSubBrandSelection(savedSubBrandId, subBrandIds);
     const activeBrand = session.brands.find((brand) => getId(brand) === brandId);
+    window.sessionStorage.setItem(getSubBrandSelectionKey(accountId, brandId), activeSubBrandId);
     setCurrentBrandContext(brandId, activeSubBrandId, activeBrand?.name || "");
     setSubBrandSelectionByBrand((current) => ({ ...current, [brandId]: activeSubBrandId }));
     setSelectedBrandId(brandId);

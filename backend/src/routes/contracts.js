@@ -2238,6 +2238,18 @@ router.patch('/:id/actions', async (req, res, next) => {
         { $set: { contractSys: details.contractSys.trim() } },
         { new: true, runValidators: true },
       );
+    } else if (action === 'updateUdidDevice') {
+      if (typeof details.udidDevice !== 'string' || details.udidDevice.trim().length > 200) {
+        return res.status(400).json({ message: 'UDID Device must be text with 200 characters or fewer' });
+      }
+      updated = await Contract.findOneAndUpdate(
+        {
+          _id: req.params.id,
+          status: { $in: ['activated', 'pending_redeem'] },
+        },
+        { $set: { 'data.udidDevice': details.udidDevice.trim() } },
+        { new: true, runValidators: true },
+      );
     } else if (action === 'requestRedeem' || action === 'requestRenew') {
       const redemptionType = action === 'requestRenew' ? 'Renew' : 'Redeem';
       const redeemedBy = requiredText(details.redeemedBy, `${redemptionType} By`);

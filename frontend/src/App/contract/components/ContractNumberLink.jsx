@@ -5,14 +5,15 @@ import formatContractNumber from '../utils/formatContractNumber';
 import { PagePermissionsContext } from '../../../utils/pageTabPermissions';
 import { canReadRoute } from '../../../utils/routePermissions';
 
-export default function ContractNumberLink({ contractId, contractNumber, className = '' }) {
+export default function ContractNumberLink({ contractId, contractNumber, displayText, className = '' }) {
     const navigate = useNavigate();
     const { permissions = {}, isSuperAdmin = false } = useContext(PagePermissionsContext);
     const formatted = formatContractNumber(contractNumber);
+    const label = displayText ?? formatted;
     const canOpenInstallments = isSuperAdmin || canReadRoute(Route.installment.installment, permissions);
 
     if (!contractNumber || formatted === '—' || !contractId || !canOpenInstallments) {
-        return <span className={className}>{formatted}</span>;
+        return <span className={className}>{label}</span>;
     }
 
     return (
@@ -26,7 +27,7 @@ export default function ContractNumberLink({ contractId, contractNumber, classNa
             }}
             className={`cursor-pointer font-medium text-blue-600 underline hover:text-blue-800 ${className}`}
         >
-            {formatted}
+            {label}
         </button>
     );
 }

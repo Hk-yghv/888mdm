@@ -51,6 +51,7 @@ export async function apiRequest(path, options = {}) {
     if (!response.ok) {
         const error = new Error(payload.message || `Request failed (${response.status})`);
         error.status = response.status;
+        error.retryAfterSeconds = Number(response.headers.get('Retry-After')) || 0;
         throw error;
     }
     return payload;

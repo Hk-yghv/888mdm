@@ -24,12 +24,15 @@ import {
   setSessionCookie,
 } from '../middleware/accountAuth.js';
 import { loginIpRateLimiter } from '../middleware/loginIpRateLimit.js';
+import {
+  getRetryAfterSeconds,
+  recordAccountLoginFailure,
+} from '../utils/progressiveLoginLockout.js';
+import { isSecurityIpBlocked, recordLoginSecurityEvent } from '../services/securityMonitor.js';
 
 const router = Router();
 const scrypt = promisify(scryptCallback);
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
-const MAX_LOGIN_ATTEMPTS = 5;
-const LOGIN_LOCK_MS = 15 * 60 * 1000;
 const MAX_TWO_FACTOR_ATTEMPTS = 5;
 
 function getCookieValue(req, name) {
@@ -58,6 +61,39 @@ function hashesMatch(expectedHex, actualHex) {
   const expected = Buffer.from(expectedHex || '', 'hex');
   const actual = Buffer.from(actualHex || '', 'hex');
   return expected.length === 32 && actual.length === 32 && timingSafeEqual(expected, actual);
+}
+
+function getRequestIp(req) {
+  const ip = req.ip || req.socket?.remoteAddress || '';
+  return ip.toLowerCase();
+}
+
+function sendLoginLockedResponse(res, retryAfterSeconds) {
+  return res
+    .set('Retry-After', String(retryAfterSeconds))
+    .status(429)
+    .json({ message: 'Username or password is incorrect' });
+}
+
+async function respondToFailedLogin(req, res, account, now, username) {
+  const ipLock = loginIpRateLimiter.recordFailure(getRequestIp(req));
+  let accountRetryAfterSeconds = 0;
+  if (account) {
+    accountRetryAfterSeconds = recordAccountLoginFailure(account, now);
+    await account.save();
+  }
+  await recordLoginSecurityEvent({
+    type: 'login_failure',
+    ip: getRequestIp(req),
+    username,
+    accountId: account?._id || null,
+    description: account ? 'Password did not match the Account.' : 'Username or credentials were invalid.',
+    now,
+  });
+
+  const retryAfterSeconds = Math.max(accountRetryAfterSeconds, ipLock.retryAfterSeconds);
+  if (retryAfterSeconds) return sendLoginLockedResponse(res, retryAfterSeconds);
+  return res.status(401).json({ message: 'Username or password is incorrect' });
 }
 
 async function passwordMatches(password, storedHash) {
@@ -130,29 +166,57 @@ router.post('/login', loginIpRateLimiter, async (req, res, next) => {
     const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const rememberDevice = Boolean(req.body?.rememberDevice);
+    const ip = getRequestIp(req);
+    if (await isSecurityIpBlocked(ip)) {
+      await recordLoginSecurityEvent({
+        type: 'login_blocked',
+        ip,
+        username,
+        description: 'A manually blocked IP attempted to sign in.',
+      });
+      return res.status(403).json({ message: 'Sign in is blocked for this IP address. Contact a SuperAdmin.' });
+    }
     if (!/^@[a-z0-9._-]{2,63}$/.test(username) || !password || password.length > 128) {
-      return res.status(401).json({ message: 'Username or password is incorrect' });
+      return await respondToFailedLogin(req, res, null, new Date(), username);
     }
 
     const account = await Account.findOne({ username })
-      .select('+passwordHash +authVersion +loginAttempts +loginLockedUntil +twoFactorChallengeHash +twoFactorCodeHash +twoFactorExpiresAt +twoFactorAttempts +twoFactorRememberDevice +trustedDevices');
+      .select('+passwordHash +authVersion +loginAttempts +loginLockoutLevel +loginLockedUntil +twoFactorChallengeHash +twoFactorCodeHash +twoFactorExpiresAt +twoFactorAttempts +twoFactorRememberDevice +trustedDevices');
     const now = new Date();
-    if (!account || !account.isActive || (account.loginLockedUntil && account.loginLockedUntil > now)) {
-      return res.status(401).json({ message: 'Username or password is incorrect' });
+    if (!account || !account.isActive) {
+      return await respondToFailedLogin(req, res, null, now, username);
+    }
+    if (account.loginLockedUntil && account.loginLockedUntil > now) {
+      await recordLoginSecurityEvent({
+        type: 'login_blocked',
+        ip,
+        username,
+        accountId: account._id,
+        description: 'Account login cooldown is active.',
+        now,
+      });
+      return sendLoginLockedResponse(res, getRetryAfterSeconds(account.loginLockedUntil, now));
     }
 
     if (!await passwordMatches(password, account.passwordHash)) {
-      account.loginAttempts = (account.loginAttempts || 0) + 1;
-      if (account.loginAttempts >= MAX_LOGIN_ATTEMPTS) {
-        account.loginAttempts = 0;
-        account.loginLockedUntil = new Date(now.getTime() + LOGIN_LOCK_MS);
-      }
-      await account.save();
-      return res.status(401).json({ message: 'Username or password is incorrect' });
+      return await respondToFailedLogin(req, res, account, now, username);
     }
 
     account.loginAttempts = 0;
+    account.loginLockoutLevel = 0;
     account.loginLockedUntil = null;
+    await account.save();
+    loginIpRateLimiter.recordSuccess(getRequestIp(req));
+    await recordLoginSecurityEvent({
+      type: 'login_success',
+      ip,
+      username,
+      accountId: account._id,
+      description: account.twoFactorEnabled
+        ? 'Username and password accepted; two-factor verification is required.'
+        : 'Username and password accepted.',
+      now,
+    });
     const rawDeviceToken = getCookieValue(req, TRUSTED_DEVICE_COOKIE);
     const isDeviceTrusted = account.twoFactorEnabled
       && hasValidTrustedDevice(account, rawDeviceToken, now.getTime());
@@ -187,7 +251,6 @@ router.post('/login', loginIpRateLimiter, async (req, res, next) => {
       return res.json({ requiresTwoFactor: true, challengeToken });
     }
 
-    await account.save();
     const session = await registerAccountSession(account._id);
     setSessionCookie(res, session.account, session.sessionId);
     return res.json(await getSessionData(account._id));

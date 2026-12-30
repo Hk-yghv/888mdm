@@ -49,3 +49,7 @@
 {contract.permanentCommune || "...................."} ស្រុក/ខណ្ឌ
 {contract.permanentDistrict || "...................."} ខេត្ត/រាជធានី
 {contract.permanentProvince || "...................."} ជា
+
+
+
+/device_customer/lost_mode/list បញ្ហានៅពេលដែល button pending ចុចមួយទៀតដើម្បីបញ្ជាក់ការ Lock វាបង្ហាញ Prop មួយតែវាបញ្ហាមួយគឺមិនអាចកែប្រែអីបានទាំងអស់តែខ្ញុំចង់ឱ្យយើងអាចកែប្រែបានហើយមានបញ្ចូល Resion អីទាំងអស់មក

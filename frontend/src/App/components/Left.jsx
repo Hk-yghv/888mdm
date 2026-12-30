@@ -35,6 +35,7 @@ import {
 
 const SIDEBAR_ROUTE_GROUPS = [
   { menuRoute: Route.dashboard, paths: [Route.start, Route.dashboard] },
+  { menuRoute: Route.securityHistory, paths: [Route.securityHistory] },
   { menuRoute: Route.customer, paths: [Route.customer] },
   {
     menuRoute: Route.customerPhoneNumbers,
@@ -181,8 +182,9 @@ function getActiveMenuRoute(pathname) {
 }
 
 const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const activeRoute = getActiveMenuRoute(pathname);
+  const activeSecurityTab = new URLSearchParams(search).get("tab") || "all";
   const isRestricted = !isSuperAdmin && hasConfiguredPermissions(permissions);
   const canRead = (route) => !isRestricted || canReadRoute(route, permissions);
   const addressMenuRoute = canRead(Route.settings.address)
@@ -202,6 +204,39 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
         icon: MdDashboard,
         isActive: activeRoute === Route.dashboard,
       },
+      ...(isSuperAdmin ? [{
+        id: "securityHistory",
+        kind: "group",
+        label: "History Log",
+        icon: FaShieldAlt,
+        children: [
+          {
+            to: `${Route.securityHistory}?tab=all`,
+            label: "History Log",
+            isActive: activeRoute === Route.securityHistory && activeSecurityTab === "all",
+          },
+          {
+            to: `${Route.securityHistory}?tab=login`,
+            label: "History IP Log in",
+            isActive: activeRoute === Route.securityHistory && activeSecurityTab === "login",
+          },
+          {
+            to: `${Route.securityHistory}?tab=block`,
+            label: "History Block",
+            isActive: activeRoute === Route.securityHistory && activeSecurityTab === "block",
+          },
+          {
+            to: `${Route.securityHistory}?tab=count`,
+            label: "History Count",
+            isActive: activeRoute === Route.securityHistory && activeSecurityTab === "count",
+          },
+          {
+            to: `${Route.securityHistory}?tab=api`,
+            label: "History API",
+            isActive: activeRoute === Route.securityHistory && activeSecurityTab === "api",
+          },
+        ],
+      }] : []),
       {
         id: "customer",
         kind: "link",
@@ -545,7 +580,7 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
         ],
       },
     ],
-    [activeRoute, pathname, addressMenuRoute],
+    [activeRoute, activeSecurityTab, pathname, addressMenuRoute, isSuperAdmin],
   );
 
   // Auto-open whichever section holds the currently active route

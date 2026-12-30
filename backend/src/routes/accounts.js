@@ -96,7 +96,7 @@ function publicAccount(account) {
   const value = typeof account.toObject === 'function' ? account.toObject() : { ...account };
   value.telegramChatIds = getAccountTelegramChatIds(value);
   for (const field of [
-    'passwordHash', 'authVersion', 'loginAttempts', 'loginLockedUntil',
+    'passwordHash', 'authVersion', 'loginAttempts', 'loginLockoutLevel', 'loginLockedUntil',
     'twoFactorChallengeHash', 'twoFactorCodeHash', 'twoFactorCodeEncrypted',
     'twoFactorExpiresAt', 'twoFactorAttempts', 'twoFactorRememberDevice',
     'trustedDevices', 'activeSessions',
@@ -400,7 +400,7 @@ router.put('/profile', async (req, res, next) => {
     }
 
     const account = await Account.findById(req.account._id)
-      .select('+passwordHash +authVersion +activeSessions +trustedDevices +twoFactorChallengeHash +twoFactorCodeHash +twoFactorCodeEncrypted +twoFactorExpiresAt +twoFactorAttempts');
+      .select('+passwordHash +authVersion +loginAttempts +loginLockoutLevel +loginLockedUntil +activeSessions +trustedDevices +twoFactorChallengeHash +twoFactorCodeHash +twoFactorCodeEncrypted +twoFactorExpiresAt +twoFactorAttempts');
     if (!account || account.isSuperAdmin || isProtectedAdministrator(account)) {
       return res.status(403).json({ message: 'The protected Administrator cannot use Account Profile settings' });
     }
@@ -433,7 +433,12 @@ router.put('/profile', async (req, res, next) => {
     if (nextMaxDevices < (account.activeSessions?.length || 0)) {
       account.activeSessions = account.activeSessions.slice(-nextMaxDevices);
     }
-    if (password) account.passwordHash = await hashPassword(password);
+    if (password) {
+      account.passwordHash = await hashPassword(password);
+      account.loginAttempts = 0;
+      account.loginLockoutLevel = 0;
+      account.loginLockedUntil = null;
+    }
     if (resetDeviceTrust) account.trustedDevices = [];
     account.authVersion = (Number(account.authVersion) || 0) + 1;
     account.twoFactorChallengeHash = '';
@@ -531,6 +536,11 @@ router.put('/:id', async (req, res, next) => {
       update.$set.twoFactorCodeHash = '';
       update.$set.twoFactorCodeEncrypted = '';
       update.$set.twoFactorExpiresAt = null;
+    }
+    if (values.passwordHash) {
+      update.$set.loginAttempts = 0;
+      update.$set.loginLockoutLevel = 0;
+      update.$set.loginLockedUntil = null;
     }
     if (deviceLimitChanged) {
       update.$push = {

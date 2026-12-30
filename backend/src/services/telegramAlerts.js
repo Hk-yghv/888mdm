@@ -414,17 +414,38 @@ async function sendImmediateAlert({
   return result.error ? [`Telegram ${destination.telegramId}: ${result.error}`] : [];
 }
 
-export function buildLostModeAlertMessage(description, phoneNumber, customerId = '') {
+export function buildLostModeAlertMessage(
+  description,
+  phoneNumber,
+  contractSys = '',
+  udidDevice = '',
+  serialNumber = '',
+  customerName = '',
+) {
   const descriptionText = String(description ?? '');
   const phoneText = String(phoneNumber ?? '');
-  const customerIdText = String(customerId ?? '');
+  const contractSysText = String(contractSys ?? '');
+  const udidDeviceText = typeof udidDevice === 'string' ? udidDevice.trim() : '';
+  const serialNumberText = String(serialNumber ?? '');
+  const customerNameText = String(customerName ?? '');
+  const inlineKeyboard = [[
+    { text: 'Copy Description', copy_text: { text: descriptionText } },
+    { text: 'Copy Phone Number', copy_text: { text: phoneText } },
+  ], [
+    { text: 'Copy Serial Number', copy_text: { text: serialNumberText } },
+    { text: 'Copy Customer Name', copy_text: { text: customerNameText } },
+  ]];
+  if (udidDeviceText) {
+    const deviceUrl = `https://mybusiness.mosyle.com/#device_${encodeURIComponent(udidDeviceText)}`;
+    inlineKeyboard.push([
+      { text: 'Go to Device', url: deviceUrl },
+      { text: 'Copy Url Device', copy_text: { text: deviceUrl } },
+    ]);
+  }
   return {
-    text: `Description: ${descriptionText}${customerIdText ? `\n\nCustomer ID: ${customerIdText}` : ''}\n\nPhone Number: ${phoneText}`,
+    text: `Description: ${descriptionText}${contractSysText ? `\n\nContract Sys: ${contractSysText}` : ''}\n\nPhone Number: ${phoneText}`,
     replyMarkup: {
-      inline_keyboard: [[
-        { text: 'Copy Description', copy_text: { text: descriptionText } },
-        { text: 'Copy Phone Number', copy_text: { text: phoneText } },
-      ]],
+      inline_keyboard: inlineKeyboard,
     },
   };
 }
@@ -440,7 +461,10 @@ export async function sendLostModeAlert({ setting, historyEntry }) {
   const { text, replyMarkup } = buildLostModeAlertMessage(
     historyEntry.description,
     historyEntry.phoneNumber || setting.phoneNumber,
-    historyEntry.customerId,
+    historyEntry.contractSys,
+    historyEntry.udidDevice,
+    historyEntry.serialNumber,
+    historyEntry.customerNameEn,
   );
   const keyPrefix = `LMS:${setting._id}:${recordId}`;
   const warnings = [];

@@ -150,6 +150,7 @@ export default function ContractActionsMenu({ contract, stage, onAction, comment
           ? [['Edit Customer / Device', <MdEdit className="text-sm text-blue-600" />, editActivatedContract]]
           : []),
         ['Link', <MdInsertLink className="text-sm text-purple-600" />, () => action('link'), 'link'],
+        ['UDID Device', <MdEdit className="text-sm text-blue-600" />, () => action('editUdidDevice'), 'edit_udid_device'],
         ['Contract Sys', <MdEdit className="text-sm text-blue-600" />, () => action('editContractSys'), 'edit_contract_sys'],
         ...(contract.paymentSchedule
           ? [['Payment Schedule', <HiMiniCalendarDateRange className="text-sm text-green-600" />, openPaymentSchedule, 'payment_schedule']]

@@ -153,6 +153,16 @@ test('preserves all tabs until a tab permission is explicitly configured', () =>
     }), [{ id: 'checked' }]);
 });
 
+test('shows the Reject LostDevice tab only when its read permission is granted', () => {
+    const route = '/device_customer/lost_mode/list';
+    const tabs = [{ id: 'lost' }, { id: 'rejected' }, { id: 'unlost' }];
+
+    assert.deepEqual(filterSubpageTabs(route, tabs, {
+        [route]: { read: true },
+        [getSubpagePermissionKey(route, 'rejected')]: { read: true },
+    }), [{ id: 'rejected' }]);
+});
+
 test('uses the first permitted tab when the requested tab is unavailable', () => {
     assert.equal(resolveActiveSubpageTab([{ id: 'checked' }], 'pending'), 'checked');
     assert.equal(resolveActiveSubpageTab([], 'pending'), '');
@@ -181,6 +191,17 @@ test('exposes only action permissions supported by each page and tab', () => {
     assert.deepEqual(getPagePermissionActions('/customer'), ['portal_qr']);
     assert.deepEqual(getPagePermissionActions('/customer-contract'), ['create', 'edit', 'delete', 'print']);
     assert.deepEqual(getPagePermissionActions('/target'), ['create', 'edit', 'delete']);
+    assert.deepEqual(getPagePermissionActions('/contract/activate/activate_list'), [
+        'link',
+        'payment_schedule',
+        'terminate',
+        'view_facebook_uid',
+        'view_telegram_uid',
+        'view_url_file',
+        'view_udid_device',
+        'edit_udid_device',
+        'edit_contract_sys',
+    ]);
     assert.deepEqual(getPagePermissionActions('/report/customer-late/list'), ['export']);
     assert.deepEqual(getPagePermissionActions('/report/installment/list'), ['export']);
     assert.deepEqual(getPagePermissionActions('/settings/role/list'), ['create', 'edit', 'delete']);

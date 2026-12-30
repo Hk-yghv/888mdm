@@ -37,6 +37,8 @@ export const PERMISSION_ACTIONS = [
     { id: 'view_facebook_uid', label: 'View UID / Link Facebook' },
     { id: 'view_telegram_uid', label: 'View UID / Telegram' },
     { id: 'view_url_file', label: 'View URL File' },
+    { id: 'view_udid_device', label: 'View UDID Device' },
+    { id: 'edit_udid_device', label: 'Edit UDID Device' },
     { id: 'edit_contract_sys', label: 'Edit Contract Sys' },
 ];
 

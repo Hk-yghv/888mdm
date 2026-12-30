@@ -11,6 +11,7 @@ import { applyContractAction } from '../../../../services/contracts';
 import { PagePermissionsContext, usePageActionPermissions } from '../../../../utils/pageTabPermissions';
 import CustomerIdLink from '../../../customer/CustomerIdLink';
 import ModalEditContractSys from './ModalEditContractSys';
+import ModalEditUdidDevice from './ModalEditUdidDevice';
 
 const getHttpUrl = (value) => {
     if (typeof value !== 'string' || !value.trim()) return '';
@@ -33,12 +34,15 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
     const canViewFacebookUid = canPerform('view_facebook_uid');
     const canViewTelegramUid = canPerform('view_telegram_uid');
     const canViewUrlFile = canPerform('view_url_file');
+    const canViewUdidDevice = canPerform('view_udid_device');
     const [scheduleContract, setScheduleContract] = useState(null);
     const [contractSysContract, setContractSysContract] = useState(null);
+    const [udidDeviceContract, setUdidDeviceContract] = useState(null);
     const tableColumnCount = 27
         + Number(canViewFacebookUid)
         + Number(canViewTelegramUid)
-        + Number(canViewUrlFile);
+        + Number(canViewUrlFile)
+        + Number(canViewUdidDevice);
 
     const handleAction = (contract, action) => {
         if (action === 'editSchedule') {
@@ -47,6 +51,10 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
         }
         if (action === 'editContractSys') {
             setContractSysContract(contract);
+            return;
+        }
+        if (action === 'editUdidDevice') {
+            setUdidDeviceContract(contract);
             return;
         }
         actions.openAction(contract, action);
@@ -60,6 +68,11 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
 
     const saveContractSys = async (contractId, contractSys) => {
         await applyContractAction(contractId, { action: 'updateContractSys', contractSys });
+        await refresh();
+    };
+
+    const saveUdidDevice = async (contractId, udidDevice) => {
+        await applyContractAction(contractId, { action: 'updateUdidDevice', udidDevice });
         await refresh();
     };
 
@@ -96,6 +109,7 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                         {canViewFacebookUid && <th className='py-2 px-2 text-center'>UID/Link Facebook</th>}
                         {canViewTelegramUid && <th className='py-2 px-2 text-center'>UID/Telegram</th>}
                         {canViewUrlFile && <th className='py-2 px-2 text-center'>URL File</th>}
+                        {canViewUdidDevice && <th className='py-2 px-2 text-center'>UDID Device</th>}
                         <th className='py-2 px-2'>Comment Status</th>
                         <th className='py-2 px-2'></th>
                     </tr>
@@ -113,6 +127,7 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                         const approved = formatDateTime(item.approval?.date, item.approval?.time);
                         const scheduleRows = Array.isArray(item.paymentSchedule?.rows) ? item.paymentSchedule.rows : [];
                         const expiredDate = item.paymentSchedule?.lastDueDate || scheduleRows[scheduleRows.length - 1]?.dueDate;
+                        const contractSys = item.contractSys || item.disbursement?.contractSys || '';
                         const registration = item.registrationDate;
                         const registrationDisplay = registration && typeof registration === 'object' && !(registration instanceof Date)
                             ? formatDateTime(registration.date, registration.time)
@@ -124,6 +139,10 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                         const facebookUrl = getHttpUrl(data.facebookLink);
                         const urlFile = getHttpUrl(data.urlFile);
                         const urlFileLabel = formatContractNumber(item.contractNumber);
+                        const udidDevice = typeof data.udidDevice === 'string' ? data.udidDevice.trim() : '';
+                        const udidDeviceUrl = udidDevice
+                            ? `https://mybusiness.mosyle.com/#device_${encodeURIComponent(udidDevice)}`
+                            : '';
                         const telegramDisplay = [data.telegramUid, data.telegramPhone].filter(Boolean).join(' / ') || data.telegram || '—';
                         return (
                             <tr key={item._id} className='hover:bg-gray-100'>
@@ -151,7 +170,11 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                                 <td className='py-2 px-2 text-center'>{expiredDate ? formatDateTime(expiredDate) : '—'}</td>
                                 <td className='py-2 px-2 text-center'>{approved}</td>
                                 <td className='py-2 px-2 text-center'>{formatDateTime(item.disbursement?.date, item.disbursement?.time)}</td>
-                                <td className='py-2 px-2 text-center'>{item.contractSys || item.disbursement?.contractSys || ''}</td>
+                                <td className='py-2 px-2 text-center'>
+                                    {contractSys
+                                        ? <ContractNumberLink contractId={item._id} contractNumber={item.contractNumber} displayText={contractSys} />
+                                        : '—'}
+                                </td>
                                 <td className='py-2 px-2 text-center'>{Array.isArray(data.phones) ? data.phones.filter(Boolean).join(', ') || '—' : data.phones || '—'}</td>
                                 <td className='py-2 px-2 text-center'>{created}</td>
                                 {canViewFacebookUid && <td className='py-2 px-2'>
@@ -165,6 +188,11 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                                 {canViewUrlFile && <td className='py-2 px-2 text-center'>
                                     {urlFile && urlFileLabel !== '—'
                                         ? <a href={urlFile} target='_blank' rel='noopener noreferrer' className='text-blue-700 underline hover:text-blue-900'>DT-{urlFileLabel}</a>
+                                        : '—'}
+                                </td>}
+                                {canViewUdidDevice && <td className='py-2 px-2 text-center'>
+                                    {udidDeviceUrl
+                                        ? <a href={udidDeviceUrl} target='_blank' rel='noopener noreferrer' className='text-blue-700 underline hover:text-blue-900'>{udidDevice}</a>
                                         : '—'}
                                 </td>}
                                 <td className='py-2 px-2'>{item.comments?.[item.comments.length - 1]?.text || data.commentStatus || '—'}</td>
@@ -187,6 +215,13 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                     contract={contractSysContract}
                     onClose={() => setContractSysContract(null)}
                     onSave={saveContractSys}
+                />
+            )}
+            {udidDeviceContract && (
+                <ModalEditUdidDevice
+                    contract={udidDeviceContract}
+                    onClose={() => setUdidDeviceContract(null)}
+                    onSave={saveUdidDevice}
                 />
             )}
         </>

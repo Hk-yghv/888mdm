@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { initializeApp } from 'firebase/app';
 import { collection, getDocs, getFirestore } from 'firebase/firestore';
 import authRouter from './routes/auth.js';
+import securityMonitorRouter from './routes/securityMonitor.js';
 import contractsRouter from './routes/contracts.js';
 import customerContractDocumentsRouter from './routes/customerContractDocuments.js';
 import customerPortalRouter from './routes/customerPortal.js';
@@ -42,6 +43,7 @@ import {
   getAdministratorReconcileInterval,
 } from './services/superAdminBootstrap.js';
 import { responseCache } from './middleware/responseCache.js';
+import { apiScanMonitor } from './middleware/apiScanMonitor.js';
 import { getMongoConnectionOptions, getMongooseAutoIndex } from './db/mongoOptions.js';
 import { configureMongoDns } from './db/mongoDns.js';
 import { startBackgroundJobs } from './services/backgroundJobs.js';
@@ -62,6 +64,7 @@ app.use(cors({
     callback(null, !origin || allowedOrigins.has(origin));
   },
   credentials: true,
+  exposedHeaders: ['Retry-After'],
 }));
 app.use('/api/product-settings', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, productSettingsRouter);
 app.use('/api/team-organizations', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, teamOrganizationsRouter);
@@ -70,6 +73,7 @@ app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', authRouter);
+app.use('/api/security-monitor', requireAccountAuth, securityMonitorRouter);
 app.use('/api/partner-staff', partnerStaffRouter);
 app.use('/api/customer-portal/telegram', customerPortalTelegramRouter);
 app.use('/api/contracts', requireAccountAuth, requireSubBrandContext, responseCache, contractsRouter);
@@ -94,6 +98,7 @@ app.use('/api/lost-modes', requireAccountAuth, responseCache, lostModesRouter);
 app.use('/api/team-members', requireAccountAuth, responseCache, teamMembersRouter);
 app.use('/api/team-dayoffs', requireAccountAuth, responseCache, teamDayOffsRouter);
 app.use('/api/targets', requireAccountAuth, targetsRouter);
+app.use('/api', apiScanMonitor);
 
 app.use((error, _req, res, _next) => {
   console.error(error);

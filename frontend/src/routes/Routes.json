@@ -3,6 +3,7 @@
     "profile": "/profile",
     "workspace": "/workspace",
     "dashboard": "/dashboard",
+    "securityHistory": "/history-log",
     "dashboardDetail": "/dashboard/:metric/detail",
     "customer": "/customer",
     "customerPhoneNumbers": "/customer/phone-numbers",

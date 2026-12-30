@@ -1,17 +1,55 @@
+import {
+  getProgressiveLoginLockDurationMs,
+  getRetryAfterSeconds,
+  LOGIN_FAILURES_BEFORE_LOCK,
+} from '../utils/progressiveLoginLockout.js';
+
 const WINDOW_MS = 60 * 1000;
 const MAX_ATTEMPTS = 50;
 const BLOCK_DURATION_MS = 15 * 60 * 1000;
+const FAILURE_STATE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export function createLoginIpRateLimiter({
   windowMs = WINDOW_MS,
   maxAttempts = MAX_ATTEMPTS,
   blockDurationMs = BLOCK_DURATION_MS,
+  failureStateTtlMs = FAILURE_STATE_TTL_MS,
   now = Date.now,
 } = {}) {
   const attemptsByIp = new Map();
+  const failedLoginsByIp = new Map();
   let lastCleanupAt = Number.NEGATIVE_INFINITY;
 
-  return function loginIpRateLimiter(req, res, next) {
+  function recordFailure(ip) {
+    if (!ip) return { retryAfterSeconds: 0 };
+    const requestTime = now();
+    let record = failedLoginsByIp.get(ip);
+    if (record?.blockedUntil > requestTime) {
+      return { retryAfterSeconds: getRetryAfterSeconds(record.blockedUntil, requestTime) };
+    }
+    if (!record || requestTime - record.lastFailureAt >= failureStateTtlMs) {
+      record = { attempts: 0, lockoutLevel: 0, blockedUntil: 0 };
+    }
+
+    record.attempts += 1;
+    record.lastFailureAt = requestTime;
+    if (record.attempts >= LOGIN_FAILURES_BEFORE_LOCK) {
+      const lockDurationMs = getProgressiveLoginLockDurationMs(record.lockoutLevel);
+      record.attempts = 0;
+      record.lockoutLevel += 1;
+      record.blockedUntil = requestTime + lockDurationMs;
+    }
+    failedLoginsByIp.set(ip, record);
+    return {
+      retryAfterSeconds: getRetryAfterSeconds(record.blockedUntil, requestTime),
+    };
+  }
+
+  function recordSuccess(ip) {
+    if (ip) failedLoginsByIp.delete(ip);
+  }
+
+  function loginIpRateLimiter(req, res, next) {
     const requestTime = now();
     const ip = req.ip || req.socket?.remoteAddress;
     if (!ip) return next(new Error('Unable to determine client IP for login rate limiting'));
@@ -21,7 +59,22 @@ export function createLoginIpRateLimiter({
         const windowExpired = requestTime - record.windowStartedAt >= windowMs;
         if (windowExpired && record.blockedUntil <= requestTime) attemptsByIp.delete(trackedIp);
       }
+      for (const [trackedIp, record] of failedLoginsByIp) {
+        if (requestTime - record.lastFailureAt >= failureStateTtlMs
+          && record.blockedUntil <= requestTime) {
+          failedLoginsByIp.delete(trackedIp);
+        }
+      }
       lastCleanupAt = requestTime;
+    }
+
+    const failedLogin = failedLoginsByIp.get(ip);
+    const failureRetryAfterSeconds = getRetryAfterSeconds(failedLogin?.blockedUntil, requestTime);
+    if (failureRetryAfterSeconds) {
+      return res
+        .set('Retry-After', String(failureRetryAfterSeconds))
+        .status(429)
+        .json({ message: 'Too many login attempts. Try again later.' });
     }
 
     let record = attemptsByIp.get(ip);
@@ -49,7 +102,11 @@ export function createLoginIpRateLimiter({
     record.attempts += 1;
     attemptsByIp.set(ip, record);
     return next();
-  };
+  }
+
+  loginIpRateLimiter.recordFailure = recordFailure;
+  loginIpRateLimiter.recordSuccess = recordSuccess;
+  return loginIpRateLimiter;
 }
 
 export const loginIpRateLimiter = createLoginIpRateLimiter();

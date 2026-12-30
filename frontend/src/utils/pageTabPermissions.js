@@ -59,6 +59,7 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
     '/device_customer/lost_mode/list': [
         { id: 'action', label: 'Action', actions: ['activate', 'block'] },
         { id: 'lost', label: 'LostMode Phone' },
+        { id: 'rejected', label: 'Reject LostDevice' },
         { id: 'unlost', label: 'UnlostMode Phone' },
     ],
     '/settings/brand_subbrand/list': [
@@ -114,6 +115,8 @@ export const PAGE_ROUTE_ACTIONS = {
         'view_facebook_uid',
         'view_telegram_uid',
         'view_url_file',
+        'view_udid_device',
+        'edit_udid_device',
         'edit_contract_sys',
     ],
     '/contract/applicant/applicant_create': ['create', 'edit', 'submit'],

@@ -11,15 +11,45 @@ import {
 } from './telegramAlerts.js';
 
 test('formats LMS messages with separate copy buttons for Description and Phone Number', () => {
-  assert.deepEqual(buildLostModeAlertMessage('Device {serial}', '+85512345678', 'ID-0001'), {
-    text: 'Description: Device {serial}\n\nCustomer ID: ID-0001\n\nPhone Number: +85512345678',
+  assert.deepEqual(buildLostModeAlertMessage('Device {serial}', '+85512345678', 'SYS-0001'), {
+    text: 'Description: Device {serial}\n\nContract Sys: SYS-0001\n\nPhone Number: +85512345678',
     replyMarkup: {
       inline_keyboard: [[
         { text: 'Copy Description', copy_text: { text: 'Device {serial}' } },
         { text: 'Copy Phone Number', copy_text: { text: '+85512345678' } },
+      ], [
+        { text: 'Copy Serial Number', copy_text: { text: '' } },
+        { text: 'Copy Customer Name', copy_text: { text: '' } },
       ]],
     },
   });
+});
+
+test('adds Mosyle device buttons only when an UDID is present', () => {
+  assert.deepEqual(buildLostModeAlertMessage('Device', '+85512345678', 'SYS-0001', 'UDID-123', 'SERIAL-123', 'Jane Doe'), {
+    text: 'Description: Device\n\nContract Sys: SYS-0001\n\nPhone Number: +85512345678',
+    replyMarkup: {
+      inline_keyboard: [
+        [
+          { text: 'Copy Description', copy_text: { text: 'Device' } },
+          { text: 'Copy Phone Number', copy_text: { text: '+85512345678' } },
+        ],
+        [
+          { text: 'Copy Serial Number', copy_text: { text: 'SERIAL-123' } },
+          { text: 'Copy Customer Name', copy_text: { text: 'Jane Doe' } },
+        ],
+        [
+          { text: 'Go to Device', url: 'https://mybusiness.mosyle.com/#device_UDID-123' },
+          { text: 'Copy Url Device', copy_text: { text: 'https://mybusiness.mosyle.com/#device_UDID-123' } },
+        ],
+      ],
+    },
+  });
+  assert.equal(buildLostModeAlertMessage('Device', '', '', '  ').replyMarkup.inline_keyboard.length, 2);
+  assert.equal(
+    buildLostModeAlertMessage('Device', '', '', 'UDID 123').replyMarkup.inline_keyboard[2][0].url,
+    'https://mybusiness.mosyle.com/#device_UDID%20123',
+  );
 });
 
 test('classifies alert codes by their required prefixes', () => {

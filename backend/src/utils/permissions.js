@@ -5,7 +5,7 @@ const permissionActions = new Set([
   'payment_schedule', 'confirm_redeem', 'reject_redeem', 'confirm_unenrole',
   'edit_contract_sys',
   'show_history', 'repayment', 'penalty', 'view_facebook_uid',
-  'view_telegram_uid', 'view_url_file',
+  'view_telegram_uid', 'view_url_file', 'view_udid_device', 'edit_udid_device',
 ]);
 
 function requestError(message) {

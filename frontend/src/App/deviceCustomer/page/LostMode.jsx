@@ -7,6 +7,7 @@ import {
     deleteLostModeHistory,
     listLostModeDevices,
     listLostModeSettings,
+    rejectLostMode,
     updateLostModeHistory,
 } from '../../../services/lostModes';
 import HorizontalTabPanel from '../../components/HorizontalTabPanel';
@@ -20,7 +21,7 @@ import NameSelect from '../../settings/Name/components/NameSelect';
 
 const DEFAULT_PAGE_SIZE = 10;
 const ACTION_STATUSES = new Set(['activated', 'pending_redeem']);
-const TAB_ORDER = ['action', 'lost', 'unlost'];
+const TAB_ORDER = ['action', 'lost', 'rejected', 'unlost'];
 
 const currentDate = () => {
     const now = new Date();
@@ -118,8 +119,19 @@ const LostMode = () => {
         (contract.lostModeHistory || []).map((record, index) => ({
             ...record,
             contractId: contract._id,
+            historyKind: 'lost',
             historyIndex: index,
             key: `${contract._id}-lost-${record._id || record.createdAt || index}`,
+        }))
+    )).sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0)), [contracts]);
+
+    const rejectedModeRecords = useMemo(() => contracts.flatMap((contract) => (
+        (contract.rejectedLostModeHistory || []).map((record, index) => ({
+            ...record,
+            contractId: contract._id,
+            historyKind: 'rejected',
+            historyIndex: index,
+            key: `${contract._id}-rejected-${record._id || record.createdAt || index}`,
         }))
     )).sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0)), [contracts]);
 
@@ -127,6 +139,7 @@ const LostMode = () => {
         (contract.unlostModeHistory || []).map((record, index) => ({
             ...record,
             contractId: contract._id,
+            historyKind: 'unlost',
             historyIndex: index,
             key: `${contract._id}-unlost-${record._id || record.createdAt || index}`,
         }))
@@ -136,7 +149,9 @@ const LostMode = () => {
         ? eligibleDevices
         : activeTab === 'lost'
             ? lostModeRecords
-            : unlostModeRecords;
+            : activeTab === 'rejected'
+                ? rejectedModeRecords
+                : unlostModeRecords;
 
     const filteredRows = useMemo(() => {
         if (activeTab === 'action') return rows;
@@ -195,6 +210,17 @@ const LostMode = () => {
     const openAction = (contract, mode) => {
         setSelectedContract(contract);
         setActionMode(mode);
+        setForm({
+            performedBy: mode === 'confirmLost' ? contract.pendingLostMode?.performedBy || '' : '',
+            date: mode === 'confirmLost' ? contract.pendingLostMode?.date || currentDate() : currentDate(),
+            time: mode === 'confirmLost' ? contract.pendingLostMode?.time || currentTime() : currentTime(),
+            reason: mode === 'confirmLost' ? contract.pendingLostMode?.reason || '' : '',
+        });
+        setFormError('');
+    };
+
+    const openRejectAction = () => {
+        setActionMode('rejectLost');
         setForm({
             performedBy: '',
             date: currentDate(),
@@ -281,7 +307,7 @@ const LostMode = () => {
     const confirmAction = async (event) => {
         event.preventDefault();
         if (!selectedContract) return;
-        if (actionMode === 'unlost' && (!form.performedBy.trim() || !form.date || !form.time)) {
+        if (['confirmLost', 'rejectLost', 'unlost'].includes(actionMode) && (!form.performedBy.trim() || !form.date || !form.time)) {
             setFormError('សូមបំពេញឈ្មោះអ្នកធ្វើសកម្មភាព ថ្ងៃខែឆ្នាំ និងម៉ោង។');
             return;
         }
@@ -306,7 +332,9 @@ const LostMode = () => {
                 });
                 alertWarnings = Array.isArray(result.alertWarnings) ? result.alertWarnings : [];
             } else if (actionMode === 'confirmLost') {
-                await confirmLostMode(selectedContract._id);
+                await confirmLostMode(selectedContract._id, details);
+            } else if (actionMode === 'rejectLost') {
+                await rejectLostMode(selectedContract._id, details);
             } else {
                 await deactivateLostMode(selectedContract._id, details);
             }
@@ -316,7 +344,9 @@ const LostMode = () => {
                     : 'បានផ្ញើ Description ហើយស្ថានភាពបានប្តូរទៅ Pending។'
                 : actionMode === 'confirmLost'
                     ? 'បានបញ្ជាក់ LostMode ដោយជោគជ័យ។'
-                    : 'បានបញ្ជាក់ UnlostMode ដោយជោគជ័យ។');
+                    : actionMode === 'rejectLost'
+                        ? 'បាន Reject LostMode ដោយជោគជ័យ។'
+                        : 'បានបញ្ជាក់ UnlostMode ដោយជោគជ័យ។');
             setSelectedContract(null);
             setActionMode('');
             await refresh();
@@ -359,6 +389,7 @@ const LostMode = () => {
                 <nav aria-label="Lost Mode device lists" className="mt-4 flex shrink-0 gap-2 overflow-x-auto border-b border-gray-200">
                     <button hidden={!canReadTab('action')} type="button" onClick={() => setActiveTab('action')} className={tabButtonClass('action')}>Action</button>
                     <button hidden={!canReadTab('lost')} type="button" onClick={() => setActiveTab('lost')} className={tabButtonClass('lost')}>LostMode Phone</button>
+                    <button hidden={!canReadTab('rejected')} type="button" onClick={() => setActiveTab('rejected')} className={tabButtonClass('rejected')}>Reject LostDevice</button>
                     <button hidden={!canReadTab('unlost')} type="button" onClick={() => setActiveTab('unlost')} className={tabButtonClass('unlost')}>UnlostMode Phone</button>
                 </nav>
 
@@ -377,6 +408,10 @@ const LostMode = () => {
                             ) : activeTab === 'lost' ? (
                                 <tr>
                                     <th className="px-2 py-3 text-center">No</th><th className="px-2 py-3">LostMode At</th><th className="px-2 py-3">LostMode By</th><th className="px-2 py-3">Customer Name (EN / KM)</th><th className="px-2 py-3">Model</th><th className="px-2 py-3">Description</th><th className="px-2 py-3">Phone Number</th><th className="px-2 py-3">Reason</th><th className="px-2 py-3">Days Late</th><th className="px-2 py-3">Principal</th><th className="px-2 py-3">Interest</th>{isSuperAdmin && <th className="px-2 py-3 text-center">Actions</th>}
+                                </tr>
+                            ) : activeTab === 'rejected' ? (
+                                <tr>
+                                    <th className="px-2 py-3 text-center">No</th><th className="px-2 py-3">Rejected At</th><th className="px-2 py-3">Rejected By</th><th className="px-2 py-3">Customer Name (EN / KM)</th><th className="px-2 py-3">Contract</th><th className="px-2 py-3">Model</th><th className="px-2 py-3">Serial</th><th className="px-2 py-3">Reason</th><th className="px-2 py-3">Days Late</th><th className="px-2 py-3">Principal</th><th className="px-2 py-3">Interest</th>{isSuperAdmin && <th className="px-2 py-3 text-center">Actions</th>}
                                 </tr>
                             ) : (
                                 <tr>
@@ -442,8 +477,8 @@ const LostMode = () => {
                                         {isSuperAdmin && (
                                             <td className="px-2 py-2 text-center">
                                                 <div className="flex items-center justify-center gap-1">
-                                                    <button type="button" onClick={() => openRecordEditor(item, isLostRecord ? 'lost' : 'unlost')} title="Edit history record" className="rounded border border-blue-200 bg-blue-50 p-1.5 text-blue-700 hover:bg-blue-100"><FaEdit /></button>
-                                                    <button type="button" onClick={() => removeHistoryRecord(item, isLostRecord ? 'lost' : 'unlost')} title="Delete history record" className="rounded border border-rose-200 bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"><FaTrash /></button>
+                                                    <button type="button" onClick={() => openRecordEditor(item, item.historyKind || (isLostRecord ? 'lost' : 'unlost'))} title="Edit history record" className="rounded border border-blue-200 bg-blue-50 p-1.5 text-blue-700 hover:bg-blue-100"><FaEdit /></button>
+                                                    <button type="button" onClick={() => removeHistoryRecord(item, item.historyKind || (isLostRecord ? 'lost' : 'unlost'))} title="Delete history record" className="rounded border border-rose-200 bg-rose-50 p-1.5 text-rose-700 hover:bg-rose-100"><FaTrash /></button>
                                                 </div>
                                             </td>
                                         )}
@@ -472,14 +507,16 @@ const LostMode = () => {
                         <header className="flex shrink-0 items-center justify-between border-b border-gray-200 px-5 py-4">
                             <div>
                                 <h2 id="lost-mode-confirm-title" className="text-lg font-bold text-gray-800">
-                                    {actionMode === 'lost' ? 'Send Description' : `Confirm ${actionMode === 'confirmLost' ? 'LostMode' : 'UnlostMode'}`}
+                                    {actionMode === 'lost' ? 'Send Description' : actionMode === 'rejectLost' ? 'Reject LostMode' : `Confirm ${actionMode === 'confirmLost' ? 'LostMode' : 'UnlostMode'}`}
                                 </h2>
                                 <p className="mt-1 text-xs text-gray-500">
                                     {actionMode === 'lost'
                                         ? 'Send the configured Description to Telegram now?'
                                         : actionMode === 'confirmLost'
                                             ? 'Confirm LostMode after the Description has been sent.'
-                                            : 'តើអ្នកប្រាកដថាចង់ដោះ UnlostMode មែនទេ?'}
+                                            : actionMode === 'rejectLost'
+                                                ? 'Reject this Pending LostMode request and return the device to UnlostMode?'
+                                                : 'តើអ្នកប្រាកដថាចង់ដោះ UnlostMode មែនទេ?'}
                                 </p>
                             </div>
                             <button type="button" onClick={closeAction} disabled={saving} className="rounded p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-50" aria-label="Close"><FaTimes /></button>
@@ -501,7 +538,7 @@ const LostMode = () => {
                                 </div>
                             </section>}
 
-                            {actionMode === 'confirmLost' && (
+                            {['confirmLost', 'rejectLost'].includes(actionMode) && (
                                 <section className="mt-4 rounded-[5px] border border-amber-200 bg-amber-50 p-4 text-sm">
                                     <p><strong>Customer ID to send:</strong> {selectedData.customerId || '—'}</p>
                                     <p className="mt-2"><strong>Description:</strong> {selectedContract.pendingLostMode?.description || '—'}</p>
@@ -525,10 +562,10 @@ const LostMode = () => {
                                 </div>
                             )}
 
-                            {actionMode === 'unlost' && (
+                            {['confirmLost', 'rejectLost', 'unlost'].includes(actionMode) && (
                                 <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                                     <div>
-                                        <label className="mb-1.5 block text-xs font-semibold text-gray-700">UnlostMode By <span className="text-red-500">*</span></label>
+                                        <label className="mb-1.5 block text-xs font-semibold text-gray-700">{actionMode === 'confirmLost' ? 'LostMode By' : actionMode === 'rejectLost' ? 'Rejected By' : 'UnlostMode By'} <span className="text-red-500">*</span></label>
                                         <NameSelect value={form.performedBy} onChange={(value) => setForm((current) => ({ ...current, performedBy: value }))} placeholder="ជ្រើសរើសអ្នកធ្វើសកម្មភាព" />
                                     </div>
                                     <div>
@@ -554,9 +591,15 @@ const LostMode = () => {
 
                             <div className="mt-5 flex justify-end gap-2 border-t border-gray-200 pt-4">
                                 <button type="button" onClick={closeAction} disabled={saving} className="rounded-[5px] border border-gray-300 px-5 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">Cancel</button>
+                                {actionMode === 'confirmLost' && canPerform('block') && (
+                                    <button type="button" onClick={openRejectAction} disabled={saving} className="rounded-[5px] bg-rose-700 px-5 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-50">Reject</button>
+                                )}
+                                {actionMode === 'rejectLost' && (
+                                    <button type="button" onClick={() => openAction(selectedContract, 'confirmLost')} disabled={saving} className="rounded-[5px] border border-gray-300 px-5 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50">Back</button>
+                                )}
                                 {canPerform(actionMode === 'lost' ? 'activate' : 'block') && (
-                                    <button type="submit" disabled={saving || (actionMode === 'lost' && !selectedSetting)} className={`rounded-[5px] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50 ${actionMode === 'lost' ? 'bg-rose-700 hover:bg-rose-800' : 'bg-emerald-700 hover:bg-emerald-800'}`}>
-                                        {saving ? 'Saving…' : actionMode === 'lost' ? 'Send Description' : `Confirm ${actionMode === 'confirmLost' ? 'LostMode' : 'UnlostMode'}`}
+                                    <button type="submit" disabled={saving || (actionMode === 'lost' && !selectedSetting)} className={`rounded-[5px] px-5 py-2 text-sm font-semibold text-white disabled:opacity-50 ${actionMode === 'lost' || actionMode === 'rejectLost' ? 'bg-rose-700 hover:bg-rose-800' : 'bg-emerald-700 hover:bg-emerald-800'}`}>
+                                        {saving ? 'Saving…' : actionMode === 'lost' ? 'Send Description' : actionMode === 'rejectLost' ? 'Reject LostMode' : `Confirm ${actionMode === 'confirmLost' ? 'LostMode' : 'UnlostMode'}`}
                                     </button>
                                 )}
                             </div>

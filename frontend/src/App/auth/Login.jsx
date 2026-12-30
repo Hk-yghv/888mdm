@@ -20,6 +20,12 @@ import './login.css';
 const REMEMBER_DEVICE_KEY = 'system_mdm_remember_device';
 const OTP_LENGTH = 6;
 
+function formatCountdown(seconds) {
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    return `${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
+}
+
 const FEATURE_CARDS = [
     {
         icon: FaShieldAlt,
@@ -58,6 +64,8 @@ export default function Login({ onAuthenticated }) {
     const [isShaking, setIsShaking] = useState(false);
     const [message, setMessage] = useState('');
     const [loading, setLoading] = useState(false);
+    const [lockoutUntil, setLockoutUntil] = useState(0);
+    const [lockoutRemaining, setLockoutRemaining] = useState(0);
 
     const shellRef = useRef(null);
     const usernameInputRef = useRef(null);
@@ -80,6 +88,21 @@ export default function Login({ onAuthenticated }) {
         const timer = setTimeout(() => setIsShaking(false), 450);
         return () => clearTimeout(timer);
     }, [error]);
+
+    useEffect(() => {
+        if (!lockoutUntil) return undefined;
+        const updateCountdown = () => {
+            const remaining = Math.max(0, Math.ceil((lockoutUntil - Date.now()) / 1000));
+            setLockoutRemaining(remaining);
+            if (!remaining) {
+                setLockoutUntil(0);
+                setError('');
+            }
+        };
+        updateCountdown();
+        const intervalId = window.setInterval(updateCountdown, 1000);
+        return () => window.clearInterval(intervalId);
+    }, [lockoutUntil]);
 
     const handlePointerMove = (event) => {
         const shell = shellRef.current;
@@ -107,7 +130,7 @@ export default function Login({ onAuthenticated }) {
     };
 
     const submitCredentialsOrCode = async (overrideCode = null) => {
-        if (loading) return;
+        if (loading || lockoutRemaining) return;
         setError('');
         setMessage('');
 
@@ -155,6 +178,11 @@ export default function Login({ onAuthenticated }) {
             }
             onAuthenticated(result);
         } catch (requestError) {
+            const retryAfterSeconds = Number(requestError.retryAfterSeconds) || 0;
+            if (requestError.status === 429 && retryAfterSeconds > 0) {
+                setLockoutRemaining(retryAfterSeconds);
+                setLockoutUntil(Date.now() + retryAfterSeconds * 1000);
+            }
             setError(requestError.message || 'Could not sign in');
         } finally {
             setLoading(false);
@@ -309,10 +337,14 @@ export default function Login({ onAuthenticated }) {
                             </div>
                         </header>
 
-                        {error && (
+                        {(error || lockoutRemaining > 0) && (
                             <p role="alert" className="signin-alert-enter flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-800">
                                 <FaExclamationTriangle className="shrink-0 text-rose-600" aria-hidden="true" />
-                                <span>{error}</span>
+                                <span>
+                                    {lockoutRemaining > 0
+                                        ? `Too many failed sign-in attempts. Try again in ${formatCountdown(lockoutRemaining)}.`
+                                        : error}
+                                </span>
                             </p>
                         )}
                         {message && (
@@ -343,10 +375,10 @@ export default function Login({ onAuthenticated }) {
                                             minLength={3}
                                             maxLength={64}
                                             required
-                                            disabled={loading}
+                                            disabled={loading || lockoutRemaining > 0}
                                             className="w-full rounded-xl border border-slate-300 bg-slate-50/70 py-2.5 pl-10 pr-9 text-sm font-medium text-slate-900 transition focus:border-blue-600 focus:bg-white focus:ring-4 focus:ring-blue-100 disabled:opacity-60"
                                         />
-                                        {username && !loading && (
+                                        {username && !loading && !lockoutRemaining && (
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -390,14 +422,14 @@ export default function Login({ onAuthenticated }) {
                                             autoComplete="current-password"
                                             maxLength={128}
                                             required
-                                            disabled={loading}
+                                            disabled={loading || lockoutRemaining > 0}
                                             className="w-full rounded-xl border border-slate-300 bg-slate-50/70 py-2.5 pl-10 pr-10 text-sm font-medium text-slate-900 transition focus:border-blue-600 focus:bg-white focus:ring-4 focus:ring-blue-100 disabled:opacity-60"
                                         />
                                         <button
                                             type="button"
                                             onClick={() => setShowPassword((visible) => !visible)}
                                             aria-label={showPassword ? 'Hide password' : 'Show password'}
-                                            disabled={loading}
+                                            disabled={loading || lockoutRemaining > 0}
                                             className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700 disabled:opacity-50"
                                         >
                                             {showPassword ? <FaEyeSlash aria-hidden="true" /> : <FaEye aria-hidden="true" />}
@@ -418,7 +450,7 @@ export default function Login({ onAuthenticated }) {
                                                 setRememberDevice(checked);
                                                 persistRememberDevicePreference(checked);
                                             }}
-                                            disabled={loading}
+                                            disabled={loading || lockoutRemaining > 0}
                                             className="h-4 w-4 rounded border-slate-300 text-blue-800 accent-blue-900"
                                         />
                                         <span>Remember Device</span>
@@ -480,7 +512,7 @@ export default function Login({ onAuthenticated }) {
                                     </>
                                 ) : (
                                     <>
-                                        <span>Sign in</span>
+                                        <span>{lockoutRemaining > 0 ? `Try again in ${formatCountdown(lockoutRemaining)}` : 'Sign in'}</span>
                                         <FaArrowRight className="text-xs" aria-hidden="true" />
                                     </>
                                 )}
