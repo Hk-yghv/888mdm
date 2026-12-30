@@ -42,7 +42,15 @@ export function mapContractToCustomerContractView(contract) {
   if (!contract || typeof contract !== 'object') return null;
 
   if (!contract.data && (contract.customerNameKh !== undefined || contract.imeiSerial !== undefined)) {
-    return contract;
+    return {
+      ...contract,
+      permanentHouse: contract.permanentHouse || contract.currentHouse || '',
+      permanentStreet: contract.permanentStreet || contract.currentStreet || '',
+      permanentVillage: contract.permanentVillage || contract.currentVillage || '',
+      permanentCommune: contract.permanentCommune || contract.currentCommune || '',
+      permanentDistrict: contract.permanentDistrict || contract.currentDistrict || '',
+      permanentProvince: contract.permanentProvince || contract.currentProvince || '',
+    };
   }
 
   const data = contract.data || {};

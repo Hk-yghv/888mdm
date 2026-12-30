@@ -49,7 +49,7 @@ export default function CustomerContractView() {
         const doc = await getCustomerContractDocument(contractId, {
           signal: controller.signal,
         });
-        return doc;
+        return mapContractToCustomerContractView(doc);
       } catch (docError) {
         if (docError.name === "AbortError") throw docError;
         const result = await getContractById(contractId, {

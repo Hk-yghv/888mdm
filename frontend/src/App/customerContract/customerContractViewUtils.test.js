@@ -84,11 +84,25 @@ test('mapContractToCustomerContractView maps approved CEO Contract fields cleanl
   });
 });
 
-test('mapContractToCustomerContractView passes through CustomerContractDocument records', () => {
+test('mapContractToCustomerContractView uses saved Customer Contract address when permanent address is absent', () => {
   const existingDoc = {
     _id: 'doc-1',
     customerNameKh: 'គង់ ដារ៉ា',
     imeiSerial: '111222333',
+    currentHouse: '20B',
+    currentStreet: '271',
+    currentVillage: 'ភូមិ២',
+    currentCommune: 'បឹងកេងកង១',
+    currentDistrict: 'បឹងកេងកង',
+    currentProvince: 'ភ្នំពេញ',
   };
-  assert.equal(mapContractToCustomerContractView(existingDoc), existingDoc);
+  assert.deepEqual(mapContractToCustomerContractView(existingDoc), {
+    ...existingDoc,
+    permanentHouse: '20B',
+    permanentStreet: '271',
+    permanentVillage: 'ភូមិ២',
+    permanentCommune: 'បឹងកេងកង១',
+    permanentDistrict: 'បឹងកេងកង',
+    permanentProvince: 'ភ្នំពេញ',
+  });
 });
