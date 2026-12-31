@@ -13,6 +13,7 @@ import {
 } from '../../services/customerContractDocuments';
 import { listProductSettings } from '../../services/productSettings';
 import { usePageActionPermissions } from '../../utils/pageTabPermissions';
+import { englishColorName, stripIPhonePrefix } from './customerContractViewUtils';
 
 const INPUT_CLASS = 'mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100';
 const LABEL_CLASS = 'block text-sm font-medium text-gray-700';
@@ -25,13 +26,7 @@ const emptyContacts = () => Array.from({ length: CONTACT_COUNT }, () => ({
   relationship: '',
 }));
 
-const stripIPhonePrefix = (value) => String(value || '').replace(/^iPhone\s+/i, '').trim();
 const getReferenceId = (value) => (value && typeof value === 'object' ? value._id : value) || '';
-const englishColorName = (value) => String(value || '')
-  .replace(/[\u1780-\u17FF]+/g, ' ')
-  .replace(/[\s/|,;:()-]+/g, ' ')
-  .replace(/\s+/g, ' ')
-  .trim();
 
 function todayAsDateInput() {
   const today = new Date();

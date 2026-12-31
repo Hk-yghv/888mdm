@@ -176,6 +176,7 @@ export default function CustomerContractView() {
       <article
         className="customer-contract-paper relative mx-auto p-10 px-16 text-justify"
         style={{ fontFamily: "simreap" }}
+        lang="km"
         aria-label="Blank A4 contract sheet"
       >
         <h3
@@ -222,7 +223,7 @@ export default function CustomerContractView() {
         <p>
           <span className="pl-10"></span>
           <span style={{ fontFamily: "moul" }}>
-            លោក<span>/</span>លោកស្រី
+            <span className="whitespace-nowrap">លោក/លោកស្រី</span>
           </span>{" "}
           {contract.customerNameKh || "............................."} កើតថ្ងៃទី
           {day || ".........."} ខែ{month || "........."} ឆ្នាំ
@@ -232,9 +233,12 @@ export default function CustomerContractView() {
           {issueYear || "...................."} មានអាសយដ្ឋាននៅផ្ទះលេខ
           {contract.permanentHouse || "..........."} ផ្លូវ
           {contract.permanentStreet || "........"} ភូមិ
-          {contract.permanentVillage || "................"} ឃុំ/សង្កាត់
-          {contract.permanentCommune || "...................."} ស្រុក/ខណ្ឌ
-          {contract.permanentDistrict || "...................."} ខេត្ត/រាជធានី
+          {contract.permanentVillage || "................"}{" "}
+          <span className="whitespace-nowrap">ឃុំ/សង្កាត់</span>
+          {contract.permanentCommune || "...................."}{" "}
+          <span className="whitespace-nowrap">ស្រុក/ខណ្ឌ</span>
+          {contract.permanentDistrict || "...................."}{" "}
+          <span className="whitespace-nowrap">ខេត្ត/រាជធានី</span>
           {contract.permanentProvince || "...................."} ជា
           <b>ភាគីអ្នកជួល</b> (ចាប់ពីពេលនេះតទៅហៅថា{" "}
           <span style={{ fontFamily: "moul" }}>ភាគី “ខ”</span>) ។
@@ -247,89 +251,60 @@ export default function CustomerContractView() {
         </p>
         <div className="flex gap-2 text-justify">
           <p style={{ fontFamily: "moul" }}>ប្រការ១៖</p>
-          <p>
-            ភាគី “ក” យល់ព្រមជួលទូរស័ព្ទម៉ាក{" "}
-            <span
-              style={{
-                display: "inline-block",
-                minWidth: "14mm",
-                paddingInline: "1mm",
-                textAlign: "center",
-              }}
-            >
-              {contract.phoneBrand || ".............................."}
-            </span>{" "}
+          <p
+            className="min-w-0 flex-1"
+            style={{ textAlign: "justify", textAlignLast: "justify" }}
+          >
+            ភាគី “ក” យល់ព្រមជួលទូរស័ព្ទម៉ាក{" "}iPhone
+            {" "}
             ម៉ូដែល{" "}
-            <span
-              style={{
-                display: "inline-block",
-                minWidth: "25mm",
-                paddingInline: "1mm",
-                textAlign: "center",
-              }}
-            >
-              {contract.deviceModel || "............................."}
-            </span>{" "}
+            
+              <span style={{display: "inline-block"}}>{contract.deviceModel || "............................."}</span>
+            {" "}
             ពណ៌{" "}
-            <span
-              style={{
-                display: "inline-block",
-                minWidth: "25mm",
-                paddingInline: "1mm",
-                textAlign: "center",
-              }}
-            >
-              {contract.color || "............................."}
-            </span>{" "}
+            
+              <span style={{display: "inline-block"}}>{contract.color || "............................."}</span>
+            {" "}
             <br />
-            លេខIMEI/Serial៖
-            <span
-              style={{
-                display: "inline-block",
-                minWidth: "35mm",
-                paddingInline: "1mm",
-                textAlign: "center",
-              }}
-            >
-              {contract.imeiSerial || "............................."}
-            </span>{" "}
+            <span className="whitespace-nowrap">លេខIMEI/Serial៖</span>{" "}
+              {contract.serialNumber || "............................."}
+            {" "}
             ជូនភាគី “ខ” ក្នុងតម្លៃព្រមព្រៀងគ្នាចំនួន USD{" "}
-            <span
-              style={{
-                display: "inline-block",
-                minWidth: "16mm",
-                textAlign: "right",
-              }}
-            >
+            
               {monthlyRent === null
                 ? ".................."
                 : monthlyRent.toLocaleString("en-US", {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })}
-            </span>{" "}
-            <br />({" "}
-            {monthlyRent === null
-              ? ".........................................................................................."
-              : khmerAmountWords(monthlyRent)}{" "}
-            ) ក្នុង១ខែ ។
+            {" "}
+            <br />
+            <span
+              style={{
+                display: "block",
+                textAlign: "left",
+                textAlignLast: "left",
+              }}
+            >
+              ({" "}
+              {monthlyRent === null
+                ? ".........................................................................................."
+                : khmerAmountWords(monthlyRent)}{" "}
+              ) ក្នុង១ខែ ។
+            </span>
           </p>
         </div>
         <div className="flex gap-2 text-justify">
           <p style={{ fontFamily: "moul" }}>ប្រការ២៖</p>
           <p>
             ភាគី “ក” យល់ព្រមជួលឱ្យភាគី “ខ” ក្នុងរយៈពេល
-            <span
-              style={{
-                display: "inline-block",
-                minWidth: "20mm",
-                paddingInline: "1mm",
-                textAlign: "center",
-              }}
-            >
-              {contract.rentalTerm || "........................"}
-            </span>
-            <s>សប្តាហ៍</s>/ខែ គិតចាប់ពីថ្ងៃចុះកិច្ចសន្យានេះតទៅ។ ករណីភាគី “ខ”
+            
+              {" "}{contract.rentalTerm || "........................"}{" "}
+            
+            <span className="whitespace-nowrap">
+              <s>សប្តាហ៍</s>/ខែ
+            </span>{" "}
+            គិតចាប់ពីថ្ងៃចុះកិច្ចសន្យានេះតទៅ។ ករណីភាគី “ខ”
             មានការយឺតយ៉ាវក្នុងការបង់ប្រាក់ឈ្នួល ភាគី “ខ”
             យល់ព្រមបង់ប្រាក់ពិន័យចំនួនUSD{" "}
             {dailyPenalty !== null
@@ -344,8 +319,8 @@ export default function CustomerContractView() {
               : "...............................ដុល្លារអាមេរិក"}
             ) ក្នុង១ថ្ងៃ លើប្រាក់ដែលត្រូវបង់
             រហូតដល់ថ្ងៃបង់ប្រាក់ឈ្នួលគ្រប់ចំនួនជូនភាគី “ក” ។ ក្នុងករណីដែលភាគី
-            “ខ” ខកខានមិនបានបង់ការប្រាក់និងប្រាក់ដើម លើសរយៈពេល ............
-            (......) ខែ គិតចាប់ពីដល់ថ្ងៃកំណត់ត្រូវបង់ នោះចាត់ទុកថាភាគី “ខ”
+            “ខ” ខកខានមិនបានបង់ការប្រាក់និងប្រាក់ដើម លើសរយៈពេល ១
+            ( មួយ ) ខែ គិតចាប់ពីដល់ថ្ងៃកំណត់ត្រូវបង់ នោះចាត់ទុកថាភាគី “ខ”
             បានរំលោភបំពាន់កិច្ចសន្យាធ្ងន់ធ្ងរ ហើយភាគី “ខ”
             ត្រូវយកទូរស័ព្ទដែលបានជួលនេះមកប្រគល់ជូនភាគី “ក” វិញ។ ក្នុងករណីនេះ
             ភាគី “ខ” មិនមានសិទ្ធិ ជំទាស់ ឬទាមទារសំណងណាមួយពីភាគី “ក” ឡើយ។
@@ -389,6 +364,7 @@ export default function CustomerContractView() {
       <article
         className="customer-contract-paper relative mx-auto p-10 px-16 text-justify"
         style={{ fontFamily: "simreap" }}
+        lang="km"
         aria-label="Blank A4 contract sheet"
       >
         <div className="flex gap-2 text-justify">
@@ -438,48 +414,36 @@ export default function CustomerContractView() {
             <i style={{ fontFamily: "moul" }}>ដើម្បីជាសាក្ខីភាព</i> ភាគី “ក”{" "}
             <span>និង</span> ភាគី “ខ”
           </span>{" "}
-          បានផ្តិតមេដៃ/ហត្ថលេខាដោយទទួលស្គាល់
+          បាន
+          <span className="whitespace-nowrap">ផ្តិតមេដៃ/ហត្ថលេខា</span>
+          ដោយទទួលស្គាល់
           និងយល់ព្រមទៅលើលក្ខខណ្ឌទាំងអស់នៃកិច្ចសន្យា
           និងចូលជាធរមានចាប់ពីថ្ងៃដែលបានផ្តិតមេដៃនេះតទៅ។
         </p>
         <p className="text-center">
           ធ្វើនៅរាជធានីភ្នំពេញ, ថ្ងៃទី
-          <span
-            style={{
-              display: "inline-block",
-              minWidth: "8mm",
-              textAlign: "center",
-            }}
-          >
+          
             {signDay || ".."}
-          </span>{" "}
+          {" "}
           ខែ
-          <span
-            style={{
-              display: "inline-block",
-              minWidth: "8mm",
-              textAlign: "center",
-            }}
-          >
+          
             {signMonth || "................"}
-          </span>{" "}
+          
           ឆ្នាំ
-          <span
-            style={{
-              display: "inline-block",
-              minWidth: "14mm",
-              textAlign: "center",
-            }}
-          >
+          
             {signYear || "...................."}
-          </span>
+          
         </p>
         <div className="flex justify-between">
           <p style={{ fontFamily: "moul" }}>
-            ស្នាមមេដៃស្តាំ <span>/</span> ហត្ថលេខា ភាគី “ក”
+            <span className="whitespace-nowrap">
+              ស្នាមមេដៃស្តាំ / ហត្ថលេខា ភាគី “ក”
+            </span>
           </p>
           <p style={{ fontFamily: "moul" }}>
-            ស្នាមមេដៃស្តាំ <span>/</span> ហត្ថលេខា ភាគី “ខ”
+            <span className="whitespace-nowrap">
+              ស្នាមមេដៃស្តាំ / ហត្ថលេខា ភាគី “ខ”
+            </span>
           </p>
         </div>
         <p className="absolute bottom-10 right-16 m-0 text-right">២</p>
@@ -520,7 +484,7 @@ export default function CustomerContractView() {
         <p>
           <span className="pl-10"></span>
           <span style={{ fontFamily: "moul" }}>
-            លោក<span>/</span>លោកស្រី
+            <span className="whitespace-nowrap">លោក/លោកស្រី</span>
           </span>{" "}
           {contract.customerNameKh || "............................."} កើតថ្ងៃទី
           {day || ".........."} ខែ{month || "........."} ឆ្នាំ
@@ -528,12 +492,15 @@ export default function CustomerContractView() {
           {contract.idNumber || "................................"} ចុះថ្ងៃទី
           {issueDay || "........"} ខែ{issueMonth || ".........."} ឆ្នាំ
           {issueYear || "...................."} មានអាសយដ្ឋាននៅផ្ទះលេខ
-          {contract.currentHouse || "..........."} ផ្លូវ
-          {contract.currentStreet || "........"} ភូមិ
-          {contract.currentVillage || "................"} ឃុំ/សង្កាត់
-          {contract.currentCommune || "...................."} ស្រុក/ខណ្ឌ
-          {contract.currentDistrict || "...................."} ខេត្ត/រាជធានី
-          {contract.currentProvince || "...................."} ជា
+          {contract.permanentHouse || "..........."} ផ្លូវ
+          {contract.permanentStreet || "........"} ភូមិ
+          {contract.permanentVillage || "................"}{" "}
+          <span className="whitespace-nowrap">ឃុំ/សង្កាត់</span>
+          {contract.permanentCommune || "...................."}{" "}
+          <span className="whitespace-nowrap">ស្រុក/ខណ្ឌ</span>
+          {contract.permanentDistrict || "...................."}{" "}
+          <span className="whitespace-nowrap">ខេត្ត/រាជធានី</span>
+          {contract.permanentProvince || "...................."} ជា
           <b>ភាគីអ្នកជួល</b> (ចាប់ពីពេលនេះតទៅហៅថា{" "}
           <span style={{ fontFamily: "moul" }}>ភាគី “ក”</span>) ។{" "}
         </p>
@@ -559,71 +526,46 @@ export default function CustomerContractView() {
         </p>
         <div className="flex gap-2 text-justify">
           <p style={{ fontFamily: "moul" }}>ប្រការ១៖</p>
-          <p>
-            ភាគី “ក” យល់ព្រមលក់ ហើយភាគី “ខ” យល់ព្រមទិញទូរស័ព្ទម៉ាក{" "}
-            <span
-              style={{
-                display: "inline-block",
-                minWidth: "14mm",
-                paddingInline: "1mm",
-                textAlign: "center",
-              }}
-            >
-              {contract.phoneBrand || ".............................."}
-            </span>{" "}
+          <p
+            className="min-w-0 flex-1"
+            style={{ textAlign: "justify", textAlignLast: "justify" }}
+          >
+            ភាគី “ក” យល់ព្រមលក់ ហើយភាគី “ខ” យល់ព្រមទិញទូរស័ព្ទម៉ាក{" "}iPhone{" "}
             ម៉ូដែល{" "}
-            <span
-              style={{
-                display: "inline-block",
-                minWidth: "25mm",
-                paddingInline: "1mm",
-                textAlign: "center",
-              }}
-            >
+
               {contract.deviceModel || "............................."}
-            </span>{" "}
+            {" "}
             ពណ៌{" "}
-            <span
-              style={{
-                display: "inline-block",
-                minWidth: "25mm",
-                paddingInline: "1mm",
-                textAlign: "center",
-              }}
-            >
+            
               {contract.color || "............................."}
-            </span>{" "}
-            លេខIMEI/Serial៖
-            <span
-              style={{
-                display: "inline-block",
-                minWidth: "30mm",
-                paddingInline: "1mm",
-                textAlign: "center",
-              }}
-            >
-              {contract.imeiSerial || "............................."}
-            </span>{" "}
+            {" "}
+            <span className="whitespace-nowrap">លេខ IMEI/Serial៖</span>
+            
+              {contract.serialNumber || "............................."}
+            {" "}
             ក្នុងតម្លៃព្រមព្រៀងគ្នាចំនួន USD{" "}
-            <span
-              style={{
-                display: "inline-block",
-                minWidth: "16mm",
-                textAlign: "right",
-              }}
-            >
+            
               {amount !== null
                 ? amount.toLocaleString("en-US", {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })
                 : ".................."}
-            </span>{" "}
+            {" "}
+            <br/>
+            <span
+              style={{
+                display: "block",
+                textAlign: "left",
+                textAlignLast: "left",
+              }}
+            >
             ({" "}
             {amount === null
               ? ".........................................................................................."
               : khmerAmountWords(amount)}{" "}
             ) ។
+            </span>
           </p>
         </div>
         <div className="flex gap-2 text-justify">
@@ -704,49 +646,37 @@ export default function CustomerContractView() {
               </span>
             </i>{" "}
             និង <span style={{ fontFamily: "moul" }}>ភាគី “ខ”</span>{" "}
-            បានផ្តិតមេដៃ/ហត្ថលេខាដោយទទួលស្គាល់
+            បាន
+            <span className="whitespace-nowrap">ផ្តិតមេដៃ/ហត្ថលេខា</span>
+            ដោយទទួលស្គាល់
             និងយល់ព្រមទៅលើលក្ខខណ្ឌទាំងអស់នៃកិច្ចសន្យា
             និងចូលជាធរមានចាប់ពីថ្ងៃដែលបានផ្តិតមេដៃនេះតទៅ។
           </p>
         </div>
         <p className="text-center">
           ធ្វើនៅរាជធានីភ្នំពេញ, ថ្ងៃទី
-          <span
-            style={{
-              display: "inline-block",
-              minWidth: "8mm",
-              textAlign: "center",
-            }}
-          >
+          
             {signDay || ".."}
-          </span>{" "}
+          {" "}
           ខែ
-          <span
-            style={{
-              display: "inline-block",
-              minWidth: "8mm",
-              textAlign: "center",
-            }}
-          >
+          
             {signMonth || "................"}
-          </span>{" "}
+          {" "}
           ឆ្នាំ
-          <span
-            style={{
-              display: "inline-block",
-              minWidth: "14mm",
-              textAlign: "center",
-            }}
-          >
+          
             {signYear || "...................."}
-          </span>
+         
         </p>
         <div className="flex justify-between">
           <p style={{ fontFamily: "moul" }}>
-            ស្នាមមេដៃស្តាំ <span>/</span> ហត្ថលេខា ភាគី “ក”
+            <span className="whitespace-nowrap">
+              ស្នាមមេដៃស្តាំ / ហត្ថលេខា ភាគី “ក”
+            </span>
           </p>
           <p style={{ fontFamily: "moul" }}>
-            ស្នាមមេដៃស្តាំ <span>/</span> ហត្ថលេខា ភាគី “ខ”
+            <span className="whitespace-nowrap">
+              ស្នាមមេដៃស្តាំ / ហត្ថលេខា ភាគី “ខ”
+            </span>
           </p>
         </div>
         <p className="absolute bottom-10 right-16 m-0 text-right">១</p>

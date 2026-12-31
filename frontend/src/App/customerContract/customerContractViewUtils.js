@@ -26,6 +26,18 @@ export function normalizeContractDateToIso(value) {
   return '';
 }
 
+export function englishColorName(value) {
+  return String(value || '')
+    .replace(/[\u1780-\u17FF]+/g, ' ')
+    .replace(/[\s/|,;:()-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function stripIPhonePrefix(value) {
+  return String(value || '').replace(/^iPhone\s+/i, '').trim();
+}
+
 function extractMonthsCount(data) {
   const numericPeriods = Number.parseInt(data?.termPeriods, 10);
   if (Number.isFinite(numericPeriods) && numericPeriods > 0) {
@@ -41,9 +53,16 @@ function extractMonthsCount(data) {
 export function mapContractToCustomerContractView(contract) {
   if (!contract || typeof contract !== 'object') return null;
 
-  if (!contract.data && (contract.customerNameKh !== undefined || contract.imeiSerial !== undefined)) {
+  if (!contract.data && (
+    contract.customerNameKh !== undefined
+    || contract.imeiSerial !== undefined
+    || contract.serialNumber !== undefined
+  )) {
     return {
       ...contract,
+      deviceModel: stripIPhonePrefix(contract.deviceModel),
+      color: englishColorName(contract.color),
+      serialNumber: contract.serialNumber || contract.imeiSerial || '',
       permanentHouse: contract.permanentHouse || contract.currentHouse || '',
       permanentStreet: contract.permanentStreet || contract.currentStreet || '',
       permanentVillage: contract.permanentVillage || contract.currentVillage || '',
@@ -77,9 +96,9 @@ export function mapContractToCustomerContractView(contract) {
     currentDistrict: data.currentDistrict || '',
     currentProvince: data.currentProvince || '',
     phoneBrand: data.brand || data.product || '',
-    deviceModel: data.deviceModel || '',
-    color: data.color || '',
-    imeiSerial: data.imei || data.serialNumber || '',
+    deviceModel: stripIPhonePrefix(data.deviceModel),
+    color: englishColorName(data.color),
+    serialNumber: data.serialNumber || '',
     amount: data.pawnPrice ?? '',
     rentalTerm: extractMonthsCount(data) || data.term || '',
     interestRate: data.interestRate ?? '',

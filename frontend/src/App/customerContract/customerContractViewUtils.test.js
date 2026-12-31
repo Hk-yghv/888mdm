@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  englishColorName,
   mapContractToCustomerContractView,
   normalizeContractDateToIso,
 } from './customerContractViewUtils.js';
+
+test('englishColorName removes Khmer text while preserving English color names', () => {
+  assert.equal(englishColorName('Natural Titanium (ធម្មជាតិ)'), 'Natural Titanium');
+});
 
 test('normalizeContractDateToIso handles DD-MM-YYYY, ISO, and invalid inputs', () => {
   assert.equal(normalizeContractDateToIso('05-09-2003'), '2003-09-05');
@@ -39,8 +44,9 @@ test('mapContractToCustomerContractView maps approved CEO Contract fields cleanl
       currentProvince: 'ភ្នំពេញ',
       brand: 'Apple',
       deviceModel: 'iPhone 15 Pro Max',
-      color: 'Natural Titanium',
+      color: 'Natural Titanium (ធម្មជាតិ)',
       imei: '356789012345678',
+      serialNumber: 'SN-123456',
       pawnPrice: '850',
       term: '6 Months',
       termPeriods: '6',
@@ -71,9 +77,9 @@ test('mapContractToCustomerContractView maps approved CEO Contract fields cleanl
     currentDistrict: 'សែនសុខ',
     currentProvince: 'ភ្នំពេញ',
     phoneBrand: 'Apple',
-    deviceModel: 'iPhone 15 Pro Max',
+    deviceModel: '15 Pro Max',
     color: 'Natural Titanium',
-    imeiSerial: '356789012345678',
+    serialNumber: 'SN-123456',
     amount: '850',
     rentalTerm: '6',
     interestRate: '11.5',
@@ -88,7 +94,9 @@ test('mapContractToCustomerContractView uses saved Customer Contract address whe
   const existingDoc = {
     _id: 'doc-1',
     customerNameKh: 'គង់ ដារ៉ា',
+    deviceModel: 'iPhone 14 Pro',
     imeiSerial: '111222333',
+    color: 'Black (ខ្មៅ)',
     currentHouse: '20B',
     currentStreet: '271',
     currentVillage: 'ភូមិ២',
@@ -98,6 +106,9 @@ test('mapContractToCustomerContractView uses saved Customer Contract address whe
   };
   assert.deepEqual(mapContractToCustomerContractView(existingDoc), {
     ...existingDoc,
+    deviceModel: '14 Pro',
+    color: 'Black',
+    serialNumber: '111222333',
     permanentHouse: '20B',
     permanentStreet: '271',
     permanentVillage: 'ភូមិ២',
