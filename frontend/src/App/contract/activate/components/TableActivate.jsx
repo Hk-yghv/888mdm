@@ -12,6 +12,7 @@ import { PagePermissionsContext, usePageActionPermissions } from '../../../../ut
 import CustomerIdLink from '../../../customer/CustomerIdLink';
 import ModalEditContractSys from './ModalEditContractSys';
 import ModalEditUdidDevice from './ModalEditUdidDevice';
+import ModalConfigMail from './ModalConfigMail';
 
 const getHttpUrl = (value) => {
     if (typeof value !== 'string' || !value.trim()) return '';
@@ -35,10 +36,13 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
     const canViewTelegramUid = canPerform('view_telegram_uid');
     const canViewUrlFile = canPerform('view_url_file');
     const canViewUdidDevice = canPerform('view_udid_device');
+    const canViewMailConfig = canPerform('view_mail_config');
     const [scheduleContract, setScheduleContract] = useState(null);
     const [contractSysContract, setContractSysContract] = useState(null);
     const [udidDeviceContract, setUdidDeviceContract] = useState(null);
-    const tableColumnCount = 27
+    const [mailConfigContract, setMailConfigContract] = useState(null);
+    const [mailConfigSaving, setMailConfigSaving] = useState(false);
+    const tableColumnCount = 28
         + Number(canViewFacebookUid)
         + Number(canViewTelegramUid)
         + Number(canViewUrlFile)
@@ -55,6 +59,10 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
         }
         if (action === 'editUdidDevice') {
             setUdidDeviceContract(contract);
+            return;
+        }
+        if (action === 'editMailConfig') {
+            setMailConfigContract(contract);
             return;
         }
         actions.openAction(contract, action);
@@ -74,6 +82,16 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
     const saveUdidDevice = async (contractId, udidDevice) => {
         await applyContractAction(contractId, { action: 'updateUdidDevice', udidDevice });
         await refresh();
+    };
+
+    const saveMailConfig = async (contractId, configId) => {
+        setMailConfigSaving(true);
+        try {
+            await applyContractAction(contractId, { action: 'setMailConfig', configId });
+            await refresh();
+        } finally {
+            setMailConfigSaving(false);
+        }
     };
 
     return (
@@ -110,6 +128,7 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                         {canViewTelegramUid && <th className='py-2 px-2 text-center'>UID/Telegram</th>}
                         {canViewUrlFile && <th className='py-2 px-2 text-center'>URL File</th>}
                         {canViewUdidDevice && <th className='py-2 px-2 text-center'>UDID Device</th>}
+                        <th className='py-2 px-2 text-center'>Config</th>
                         <th className='py-2 px-2'>Comment Status</th>
                         <th className='py-2 px-2'></th>
                     </tr>
@@ -195,6 +214,13 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                                         ? <a href={udidDeviceUrl} target='_blank' rel='noopener noreferrer' className='text-blue-700 underline hover:text-blue-900'>{udidDevice}</a>
                                         : '—'}
                                 </td>}
+                                <td className='py-2 px-2 text-center'>
+                                    {item.mailConfig
+                                        ? canViewMailConfig
+                                            ? `${item.mailConfig.type || 'Config'} · ${item.mailConfig.account || '—'}`
+                                            : 'Configured'
+                                        : '—'}
+                                </td>
                                 <td className='py-2 px-2'>{item.comments?.[item.comments.length - 1]?.text || data.commentStatus || '—'}</td>
                                 <td className='py-2 px-2 text-right'><ContractActionsMenu contract={item} stage='activated' onAction={handleAction} /></td>
                             </tr>
@@ -222,6 +248,14 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                     contract={udidDeviceContract}
                     onClose={() => setUdidDeviceContract(null)}
                     onSave={saveUdidDevice}
+                />
+            )}
+            {mailConfigContract && (
+                <ModalConfigMail
+                    contract={mailConfigContract}
+                    saving={mailConfigSaving}
+                    onClose={() => setMailConfigContract(null)}
+                    onSave={saveMailConfig}
                 />
             )}
         </>

@@ -128,6 +128,7 @@ const SIDEBAR_ROUTE_GROUPS = [
     paths: [Route.settings.printDocument],
   },
   { menuRoute: Route.settings.lostMode, paths: [Route.settings.lostMode] },
+  { menuRoute: Route.settings.mailConfig, paths: [Route.settings.mailConfig] },
   { menuRoute: Route.settings.name, paths: [Route.settings.name] },
   {
     menuRoute: Route.report.reportActivated,
@@ -571,6 +572,11 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
             to: Route.settings.lostMode,
             label: "Code Alert/Send",
             isActive: activeRoute === Route.settings.lostMode,
+          },
+          {
+            to: Route.settings.mailConfig,
+            label: "Mail Config",
+            isActive: activeRoute === Route.settings.mailConfig,
           },
           {
             to: Route.settings.name,

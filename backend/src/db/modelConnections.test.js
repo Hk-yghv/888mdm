@@ -16,6 +16,8 @@ import CustomerPortalTelegramLink from '../models/CustomerPortalTelegramLink.js'
 import DailyEntry from '../models/DailyEntry.js';
 import LostModeBotSetting from '../models/LostModeBotSetting.js';
 import LostModeSetting from '../models/LostModeSetting.js';
+import MailConfig from '../models/MailConfig.js';
+import MailConfigEditHistory from '../models/MailConfigEditHistory.js';
 import NameSetting from '../models/NameSetting.js';
 import ProductSetting from '../models/ProductSetting.js';
 import PrintDocumentPreset from '../models/PrintDocumentPreset.js';
@@ -28,7 +30,7 @@ import TelegramBot from '../models/TelegramBot.js';
 
 test('registers settings collections on the Settings connection', () => {
   const settingsModels = [
-    Brand, SubBrand, Role, NameSetting, ProductSetting, PrintDocumentPreset, LostModeSetting, TelegramBot, LostModeBotSetting,
+    Brand, SubBrand, Role, NameSetting, ProductSetting, PrintDocumentPreset, LostModeSetting, MailConfig, MailConfigEditHistory, TelegramBot, LostModeBotSetting,
   ];
 
   assert.ok(settingsModels.every((model) => model.db === settingsConnection));

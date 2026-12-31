@@ -13,6 +13,8 @@ import CustomerPortalTelegramChallenge from '../src/models/CustomerPortalTelegra
 import CustomerPortalTelegramLink from '../src/models/CustomerPortalTelegramLink.js';
 import LostModeBotSetting from '../src/models/LostModeBotSetting.js';
 import LostModeSetting from '../src/models/LostModeSetting.js';
+import MailConfig from '../src/models/MailConfig.js';
+import MailConfigEditHistory from '../src/models/MailConfigEditHistory.js';
 import NameSetting from '../src/models/NameSetting.js';
 import ProductSetting from '../src/models/ProductSetting.js';
 import PrintDocumentPreset from '../src/models/PrintDocumentPreset.js';
@@ -34,6 +36,8 @@ const settingsModels = [
   Brand,
   LostModeBotSetting,
   LostModeSetting,
+  MailConfig,
+  MailConfigEditHistory,
   NameSetting,
   ProductSetting,
   PrintDocumentPreset,

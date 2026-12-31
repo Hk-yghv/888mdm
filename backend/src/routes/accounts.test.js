@@ -91,6 +91,16 @@ test('accepts Activated customer-link and UDID Device permissions', () => {
       view_url_file: true,
       view_udid_device: true,
       edit_udid_device: false,
+      view_mail_config: true,
+      edit_mail_config: false,
+    },
+    '/settings/mail_config/list': {
+      read: true,
+      create: true,
+      edit: true,
+      delete: false,
+      history: true,
+      view_secrets: false,
     },
   };
 

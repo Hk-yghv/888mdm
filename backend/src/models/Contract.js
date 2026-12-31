@@ -42,6 +42,8 @@ const contractSchema = new mongoose.Schema({
   rejectedLostModeHistory: { type: [mongoose.Schema.Types.Mixed], default: [] },
   pendingLostMode: { type: mongoose.Schema.Types.Mixed },
   contractSys: { type: String, trim: true, maxlength: 100 },
+  mailConfig: { type: mongoose.Schema.Types.Mixed, default: null },
+  mailConfigHistory: { type: [mongoose.Schema.Types.Mixed], default: [] },
   contractNumber: { type: String },
   comments: { type: [mongoose.Schema.Types.Mixed], default: [] },
 }, { timestamps: true, minimize: false });
@@ -51,6 +53,8 @@ contractSchema.index({ 'data.brandId': 1, 'data.subBrandId': 1, updatedAt: 1, _i
 contractSchema.index({ 'data.brandId': 1, 'data.subBrandId': 1, status: 1, 'data.deviceModel': 1, createdAt: -1, _id: -1 });
 contractSchema.index({ 'data.customerId': 1, status: 1, updatedAt: -1, _id: -1 });
 contractSchema.index({ 'data.brandId': 1, 'data.subBrandId': 1, 'comments.createdAt': -1, _id: -1 });
+contractSchema.index({ 'mailConfig.id': 1, deviceStatus: 1 });
+contractSchema.index({ 'mailConfigHistory.configId': 1 });
 [
   'contractNumber',
   'data.customerId',

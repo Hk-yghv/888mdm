@@ -118,6 +118,8 @@ export const PAGE_ROUTE_ACTIONS = {
         'view_udid_device',
         'edit_udid_device',
         'edit_contract_sys',
+        'view_mail_config',
+        'edit_mail_config',
     ],
     '/contract/applicant/applicant_create': ['create', 'edit', 'submit'],
     '/contract/activate/payment_schedule/:contractId': ['print', 'export'],
@@ -139,6 +141,7 @@ export const PAGE_ROUTE_ACTIONS = {
     '/settings/role/:roleId/edit': ['edit'],
     '/settings/name/list': ['create', 'edit', 'delete'],
     '/settings/print_document/list': ['create', 'edit', 'delete'],
+    '/settings/mail_config/list': ['create', 'edit', 'delete', 'history', 'view_secrets'],
 };
 
 export const PAGE_PERMISSION_ALIASES = {

@@ -40,6 +40,9 @@ export const PERMISSION_ACTIONS = [
     { id: 'view_udid_device', label: 'View UDID Device' },
     { id: 'edit_udid_device', label: 'Edit UDID Device' },
     { id: 'edit_contract_sys', label: 'Edit Contract Sys' },
+    { id: 'view_mail_config', label: 'View Mail Config' },
+    { id: 'edit_mail_config', label: 'Edit Mail Config' },
+    { id: 'view_secrets', label: 'View Mail Config Secrets' },
 ];
 
 function flattenRoutes(routes, parent = '') {
@@ -144,6 +147,7 @@ export const PERMISSION_GROUPS = [
             Route.settings.productDevice,
             Route.settings.printDocument,
             Route.settings.lostMode,
+            Route.settings.mailConfig,
             Route.settings.name,
             Route.settings.cambodiaGeographicalList,
             Route.settings.address,
@@ -156,6 +160,7 @@ export const PERMISSION_GROUPS = [
             Route.settings.productDevice,
             Route.settings.printDocument,
             Route.settings.lostMode,
+            Route.settings.mailConfig,
             Route.settings.name,
             Route.settings.address,
             Route.settings.checkColor,
@@ -203,6 +208,7 @@ const PERMISSION_ROUTE_LABELS = {
     [Route.settings.productDevice]: 'Product / Device',
     [Route.settings.printDocument]: 'Print Document',
     [Route.settings.lostMode]: 'Code Alert / Send Settings',
+    [Route.settings.mailConfig]: 'Mail Config',
     [Route.settings.name]: 'Name',
     [Route.settings.cambodiaGeographicalList]: 'Find Address',
     [Route.settings.address]: 'Address',

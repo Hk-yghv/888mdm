@@ -46,6 +46,7 @@ import Address from "../App/settings/Address/page/Address.jsx";
 import CheckColor from "../App/settings/CheckColor.jsx";
 import LostMode from "../App/deviceCustomer/page/LostMode.jsx";
 import LostModeSettings from "../App/settings/LostMode/page/LostMode.jsx";
+import MailConfig from "../App/settings/MailConfig/page/MailConfig.jsx";
 import Member from "../App/teams/page/Member.jsx";
 import DayOff from "../App/teams/page/DayOff.jsx";
 import OrganizationalChart from "../App/teams/page/OrganizationalChart.jsx";
@@ -129,6 +130,7 @@ const sidebarRouteOrder = [
   json.settings.productDevice,
   json.settings.printDocument,
   json.settings.lostMode,
+  json.settings.mailConfig,
   json.settings.name,
   json.settings.cambodiaGeographicalList,
   json.settings.address,
@@ -358,6 +360,7 @@ function AnimatedRoutes({ isSuperAdmin, permissions, accountSubBrands, session }
       <Route path={json.settings.checkColor} element={<Container><CheckColor /></Container>} />
       <Route path={json.deviceCustomer.lostMode} element={<Container><LostMode /></Container>} />
       <Route path={json.settings.lostMode} element={<Container><LostModeSettings /></Container>} />
+      <Route path={json.settings.mailConfig} element={<Container><MailConfig /></Container>} />
       <Route path={json.team.member} element={<Container><Member /></Container>} />
       <Route path={json.team.dayoff} element={<Container><DayOff /></Container>} />
       <Route path={json.team.organizationalChart} element={<Container><OrganizationalChart /></Container>} />

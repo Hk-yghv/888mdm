@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CiMenuKebab } from 'react-icons/ci';
-import { MdCheckCircleOutline, MdDeleteForever, MdEdit, MdHistory, MdInsertLink, MdOutlineCancel } from 'react-icons/md';
+import { MdCheckCircleOutline, MdDeleteForever, MdEdit, MdHistory, MdInsertLink, MdOutlineCancel, MdOutlineEmail } from 'react-icons/md';
 import { HiMiniCalendarDateRange } from 'react-icons/hi2';
 import { PagePermissionsContext, usePageActionPermissions } from '../../../utils/pageTabPermissions';
 import { canReadRoute } from '../../../utils/routePermissions';
@@ -151,6 +151,7 @@ export default function ContractActionsMenu({ contract, stage, onAction, comment
           : []),
         ['Link', <MdInsertLink className="text-sm text-purple-600" />, () => action('link'), 'link'],
         ['UDID Device', <MdEdit className="text-sm text-blue-600" />, () => action('editUdidDevice'), 'edit_udid_device'],
+        ['Config Mail', <MdOutlineEmail className="text-sm text-blue-600" />, () => action('editMailConfig'), 'edit_mail_config'],
         ['Contract Sys', <MdEdit className="text-sm text-blue-600" />, () => action('editContractSys'), 'edit_contract_sys'],
         ...(contract.paymentSchedule
           ? [['Payment Schedule', <HiMiniCalendarDateRange className="text-sm text-green-600" />, openPaymentSchedule, 'payment_schedule']]

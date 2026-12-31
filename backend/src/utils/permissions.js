@@ -6,6 +6,7 @@ const permissionActions = new Set([
   'edit_contract_sys',
   'show_history', 'repayment', 'penalty', 'view_facebook_uid',
   'view_telegram_uid', 'view_url_file', 'view_udid_device', 'edit_udid_device',
+  'view_mail_config', 'edit_mail_config', 'view_secrets',
 ]);
 
 function requestError(message) {

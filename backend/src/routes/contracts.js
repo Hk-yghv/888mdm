@@ -2,6 +2,7 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import Brand from '../models/Brand.js';
 import Contract from '../models/Contract.js';
+import MailConfig from '../models/MailConfig.js';
 import ProductSetting from '../models/ProductSetting.js';
 import SubBrand from '../models/SubBrand.js';
 import { appConnection } from '../db/connections.js';
@@ -25,6 +26,49 @@ import { sendWorkflowAlert } from '../services/telegramAlerts.js';
 import { WORKFLOW_ALERT_ACTIONS } from '../utils/workflowAlertCodes.js';
 
 const router = Router();
+const ACTIVATE_ROUTE = '/contract/activate/activate_list';
+
+function requireMailConfigEditPermission(req, res) {
+  if (req.isSuperAdmin) return true;
+  const permissions = req.account?.permissions || {};
+  if (!Object.keys(permissions).length) return true;
+  if (permissions[ACTIVATE_ROUTE]?.read === true
+    && permissions[ACTIVATE_ROUTE]?.edit_mail_config === true) {
+    return true;
+  }
+  res.status(403).json({ message: 'Edit Mail Config permission is required' });
+  return false;
+}
+
+function canViewMailConfig(req) {
+  if (req.isSuperAdmin) return true;
+  const permissions = req.account?.permissions || {};
+  return !Object.keys(permissions).length
+    || (permissions[ACTIVATE_ROUTE]?.read === true
+      && permissions[ACTIVATE_ROUTE]?.view_mail_config === true);
+}
+
+async function addMailConfigAccounts(contracts, req) {
+  if (!canViewMailConfig(req)) return contracts;
+  const configIds = [...new Set(contracts
+    .map((contract) => contract.mailConfig?.id)
+    .filter(Boolean)
+    .map(String))];
+  if (!configIds.length) return contracts;
+
+  const configs = await MailConfig.find({
+    _id: { $in: configIds },
+    brandId: req.brandId,
+    subBrandId: { $in: req.availableSubBrandIds || [req.subBrandId] },
+  }).select('_id account').lean();
+  const accountById = new Map(configs.map((config) => [String(config._id), config.account]));
+  return contracts.map((contract) => {
+    const account = accountById.get(String(contract.mailConfig?.id || ''));
+    return account
+      ? { ...contract, mailConfig: { ...contract.mailConfig, account } }
+      : contract;
+  });
+}
 
 async function getWorkflowAlertWarnings(code, contract, performedBy) {
   try {
@@ -665,8 +709,11 @@ router.get('/', async (req, res, next) => {
           dailyPenaltyAmount: brand ? getDailyPenaltyAmount(brand) : 1,
         };
       });
+      const responseContracts = stage === 'activated_list'
+        ? await addMailConfigAccounts(contractsWithPenalty, req)
+        : contractsWithPenalty;
       return res.json({
-        contracts: contractsWithPenalty,
+        contracts: responseContracts,
         removedIds,
         totalCount,
         page: pagination.page,
@@ -747,16 +794,19 @@ router.get('/', async (req, res, next) => {
           : {}),
       };
     });
+    const responseContracts = stage === 'activated_list'
+      ? await addMailConfigAccounts(contractsWithPenalty, req)
+      : contractsWithPenalty;
     if (pagination) {
       return res.json({
-        contracts: contractsWithPenalty,
+        contracts: responseContracts,
         totalCount: result.totalCount,
         page: pagination.page,
         limit: pagination.limit,
         cursor: cursor.toISOString(),
       });
     }
-    return res.json({ contracts: contractsWithPenalty });
+    return res.json({ contracts: responseContracts });
   } catch (error) {
     return next(error);
   }
@@ -2250,6 +2300,74 @@ router.patch('/:id/actions', async (req, res, next) => {
         { $set: { 'data.udidDevice': details.udidDevice.trim() } },
         { new: true, runValidators: true },
       );
+    } else if (action === 'setMailConfig') {
+      if (!requireMailConfigEditPermission(req, res)) return;
+      if (details.configId !== null && details.configId !== ''
+        && !mongoose.isValidObjectId(details.configId)) {
+        return res.status(400).json({ message: 'Select a valid Mail Config or clear the selection' });
+      }
+      const contract = await Contract.findOne({
+        _id: req.params.id,
+        status: { $in: ['activated', 'pending_redeem'] },
+      });
+      if (!contract) {
+        return res.status(409).json({ message: 'Mail Config can only be changed for an activated contract' });
+      }
+
+      const config = details.configId
+        ? await MailConfig.findOne({
+          _id: details.configId,
+          brandId: req.brandId,
+          subBrandId: req.subBrandId,
+        }).select('_id configId type name account')
+        : null;
+      if (details.configId && !config) {
+        return res.status(404).json({ message: 'Mail Config was not found for the selected Brand and Subbrand' });
+      }
+
+      const previousConfigId = String(contract.mailConfig?.id || '');
+      const nextConfigId = config ? String(config._id) : '';
+      if (previousConfigId === nextConfigId) {
+        return res.json({ contract });
+      }
+
+      const history = Array.isArray(contract.mailConfigHistory)
+        ? [...contract.mailConfigHistory]
+        : [];
+      const actor = req.account.name || req.account.username || req.account.accountId || String(req.account._id);
+      if (previousConfigId) {
+        for (let index = history.length - 1; index >= 0; index -= 1) {
+          const entry = history[index];
+          if (String(entry.configId || '') === previousConfigId && !entry.unlinkedAt) {
+            history[index] = { ...entry, unlinkedAt: new Date(), unlinkedBy: actor };
+            break;
+          }
+        }
+      }
+      contract.mailConfig = config ? {
+        id: nextConfigId,
+        configId: config.configId,
+        type: config.type,
+        linkedAt: new Date(),
+        linkedBy: actor,
+      } : null;
+      if (config) {
+        history.push({
+          configId: nextConfigId,
+          configAutoId: config.configId,
+          type: config.type,
+          contractNumber: contract.contractNumber || '',
+          deviceModel: contract.data?.deviceModel || '',
+          serialNumber: contract.data?.serialNumber || '',
+          imei: contract.data?.imei || '',
+          deviceStatus: contract.deviceStatus || 'Unenrole',
+          linkedAt: contract.mailConfig.linkedAt,
+          linkedBy: actor,
+        });
+      }
+      contract.mailConfigHistory = history;
+      contract.markModified('mailConfigHistory');
+      updated = await contract.save();
     } else if (action === 'requestRedeem' || action === 'requestRenew') {
       const redemptionType = action === 'requestRenew' ? 'Renew' : 'Redeem';
       const redeemedBy = requiredText(details.redeemedBy, `${redemptionType} By`);

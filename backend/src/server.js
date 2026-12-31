@@ -26,6 +26,7 @@ import subBrandsRouter from './routes/subBrands.js';
 import rolesRouter from './routes/roles.js';
 import namesRouter from './routes/names.js';
 import productSettingsRouter from './routes/productSettings.js';
+import mailConfigsRouter from './routes/mailConfigs.js';
 import lostModesRouter from './routes/lostModes.js';
 import teamMembersRouter from './routes/teamMembers.js';
 import teamDayOffsRouter from './routes/teamDayOffs.js';
@@ -67,6 +68,7 @@ app.use(cors({
   exposedHeaders: ['Retry-After'],
 }));
 app.use('/api/product-settings', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, productSettingsRouter);
+app.use('/api/mail-configs', express.json({ limit: '1mb' }), requireAccountAuth, requireSubBrandContext, mailConfigsRouter);
 app.use('/api/team-organizations', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, teamOrganizationsRouter);
 app.use('/api/accounts', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, accountsRouter);
 app.use(express.json({ limit: '1mb' }));
