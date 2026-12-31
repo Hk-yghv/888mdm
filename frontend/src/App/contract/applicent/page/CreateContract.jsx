@@ -8,12 +8,14 @@ import {
     FaFileContract,
     FaIdBadge,
     FaMobileAlt,
+    FaPhoneAlt,
     FaSave,
     FaUser,
 } from 'react-icons/fa';
 import { MdOutlineInfo, MdLocationOn } from 'react-icons/md';
 
 import CustomerInformation from '../components/create_contract/CustomerInformation';
+import CustomerContact from '../components/create_contract/CustomerContact';
 import CustomerAddress from '../components/create_contract/CustomerAddress';
 import ContractInfo from '../components/create_contract/ContractInfo';
 import DeviceInfo from '../components/create_contract/DeviceInfo';
@@ -45,6 +47,7 @@ const CreateContract = () => {
     const isEditMode = Boolean(location.state?.editMode && location.state?.contractId);
     const isCustomerDeviceOnlyEdit = isEditMode && Boolean(location.state?.customerDeviceOnly);
     const contractId = location.state?.contractId;
+    const [savedContractId, setSavedContractId] = useState(contractId || '');
     const returnPath = location.state?.returnPath || '/contract/applicant/applicant_list';
     const selectedCustomer = !isEditMode && typeof location.state?.customer === 'object' && location.state.customer !== null
         ? location.state.customer
@@ -60,20 +63,16 @@ const CreateContract = () => {
     const [mainTab, setMainTab] = useState('customer');
     const [tabDirection, setTabDirection] = useState('right');
 
-    // Customer Sub Tab: 'information' | 'address'
+    // Customer Sub Tab: 'information' | 'contact' | 'address'
     const [customerSubTab, setCustomerSubTab] = useState('information');
 
     // Current logged-in account name (auto-fill createBy)
     const [accountName, setAccountName] = useState('');
-    useEffect(() => {
-        getCurrentSession().then((s) => {
-            if (s?.account?.name) setAccountName(s.account.name);
-        }).catch(() => {});
-    }, []);
 
     // Modal state for Save confirmation and Submit Contract
     const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
     const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
+    const [isAutoSaving, setIsAutoSaving] = useState(false);
 
     // Toast message state
     const [toastState, setToastState] = useState(null);
@@ -178,7 +177,8 @@ const CreateContract = () => {
     };
 
     const changeCustomerSubTab = (nextTab) => {
-        setTabDirection(nextTab === 'address' ? 'right' : 'left');
+        const order = ['information', 'contact', 'address'];
+        setTabDirection(order.indexOf(nextTab) >= order.indexOf(customerSubTab) ? 'right' : 'left');
         setCustomerSubTab(nextTab);
         scrollStageTop();
     };
@@ -191,6 +191,28 @@ const CreateContract = () => {
             toastTimerRef.current = null;
         }, duration);
     }, []);
+
+    useEffect(() => {
+        let isCurrentRequest = true;
+        getCurrentSession()
+            .then((session) => {
+                if (!isCurrentRequest) return;
+                const name = session?.account?.name || session?.account?.username;
+                if (typeof name === 'string' && name.trim()) {
+                    setAccountName(name.trim());
+                    return;
+                }
+                showToast('Could not load the current account name.', 'error');
+            })
+            .catch((error) => {
+                if (isCurrentRequest) {
+                    showToast(`Could not load the current account name: ${error.message}`, 'error');
+                }
+            });
+        return () => {
+            isCurrentRequest = false;
+        };
+    }, [showToast]);
 
     useEffect(() => () => {
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -261,17 +283,19 @@ const CreateContract = () => {
             historyService: getHistoryServiceEntriesForSave(formData.historyService),
         };
         try {
-            if (isEditMode) {
-                await updateContract(contractId, { data: contractData, createBy });
+            if (savedContractId) {
+                await updateContract(savedContractId, { data: contractData, createBy });
             } else {
-                await createContract({ action: 'save', data: contractData, createBy, generatedCustomerId });
+                const result = await createContract({ action: 'save', data: contractData, createBy, generatedCustomerId });
+                if (!result?.contract?._id) throw new Error('The server did not return the saved Contract ID');
+                setSavedContractId(String(result.contract._id));
             }
             setIsSaveModalOpen(false);
             showToast(`រក្សាទុកបានជោគជ័យដោយ ${createBy}! (Saved successfully!)`, 'success');
             setTimeout(() => navigate(returnPath), 700);
             return true;
         } catch (error) {
-            if (error.status === 409 && generatedCustomerId) {
+            if (error.status === 409 && generatedCustomerId && !savedContractId) {
                 try {
                     await refreshGeneratedCustomerId();
                     showToast('Customer ID មានអ្នកប្រើរួចហើយ។ បានបង្កើត ID ថ្មី សូមចុច Save ម្តងទៀត។', 'error', 3400);
@@ -306,8 +330,8 @@ const CreateContract = () => {
         };
         try {
             let result;
-            if (isEditMode) {
-                result = await applyContractAction(contractId, {
+            if (savedContractId) {
+                result = await applyContractAction(savedContractId, {
                     action: 'submit',
                     data: contractData,
                     createBy,
@@ -340,7 +364,7 @@ const CreateContract = () => {
             setTimeout(() => navigate('/contract/approve/approval_list'), 900);
             return true;
         } catch (error) {
-            if (error.status === 409 && generatedCustomerId) {
+            if (error.status === 409 && generatedCustomerId && !savedContractId) {
                 try {
                     await refreshGeneratedCustomerId();
                     showToast('Customer ID មានអ្នកប្រើរួចហើយ។ បានបង្កើត ID ថ្មី សូមចុច Submit ម្តងទៀត។', 'error', 3400);
@@ -365,6 +389,7 @@ const CreateContract = () => {
 
     const stepFlow = useMemo(() => ([
         { mainTab: 'customer', customerSubTab: 'information', label: 'Information' },
+        { mainTab: 'customer', customerSubTab: 'contact', label: 'Contact' },
         { mainTab: 'customer', customerSubTab: 'address', label: 'Address' },
         ...(!isCustomerDeviceOnlyEdit
             ? [{ mainTab: 'contract', customerSubTab: null, label: 'Contract Info' }]
@@ -385,14 +410,70 @@ const CreateContract = () => {
         scrollStageTop();
     };
 
+    const handleNextFlowStep = async () => {
+        const nextIndex = currentFlowIndex + 1;
+        if (!stepFlow[nextIndex] || isAutoSaving) return;
+        if (!canSaveAction) {
+            showToast('You do not have permission to save this Application.', 'error');
+            return;
+        }
+        if (isCustomerIdLoading || !formData.customerId) {
+            showToast('Please wait for the Customer ID to finish generating.', 'error');
+            return;
+        }
+        if (hasIncompleteHistoryServiceEntries(formData.historyService)) {
+            showToast('Please select a Status for each History Service Name.', 'error');
+            return;
+        }
+        if (!hasValidCardDateRange(formData.idCardValidFrom, formData.idCardExpiredDate)) {
+            showToast('Card start date must be on or before the expired date.', 'error');
+            return;
+        }
+
+        const contractData = {
+            ...formData,
+            historyService: getHistoryServiceEntriesForSave(formData.historyService),
+        };
+        setIsAutoSaving(true);
+        try {
+            if (savedContractId) {
+                await updateContract(savedContractId, { data: contractData });
+            } else {
+                const result = await createContract({
+                    action: 'save',
+                    data: contractData,
+                    autoSave: true,
+                    generatedCustomerId,
+                });
+                if (!result?.contract?._id) throw new Error('The server did not return the saved Application ID');
+                setSavedContractId(String(result.contract._id));
+            }
+            showToast('Application saved automatically.', 'success');
+            goToFlowStep(nextIndex);
+        } catch (error) {
+            if (error.status === 409 && generatedCustomerId && !savedContractId) {
+                try {
+                    await refreshGeneratedCustomerId();
+                    showToast('Customer ID is already in use. A new ID was generated; click Next again.', 'error', 3400);
+                } catch (refreshError) {
+                    showToast(`Could not generate a new Customer ID: ${refreshError.message}`, 'error');
+                }
+            } else {
+                showToast(`Automatic save failed: ${error.message}`, 'error');
+            }
+        } finally {
+            setIsAutoSaving(false);
+        }
+    };
+
     const mainTabs = useMemo(() => ([
         {
             id: 'customer',
             stepNumber: 1,
             title: 'Customer',
-            subtitle: 'Profile & Address',
+            subtitle: 'Profile, Contact & Address',
             icon: FaUser,
-            complete: progress.customerInfoComplete && progress.customerAddressComplete,
+            complete: progress.customerInfoComplete && progress.customerContactComplete && progress.customerAddressComplete,
         },
         ...(!isCustomerDeviceOnlyEdit ? [{
             id: 'contract',
@@ -513,6 +594,18 @@ const CreateContract = () => {
 
                             <button
                                 type="button"
+                                onClick={() => changeCustomerSubTab('contact')}
+                                className={`contract-subtab-pill ${customerSubTab === 'contact' ? 'is-active' : ''}`}
+                            >
+                                <FaPhoneAlt className="text-sm" aria-hidden="true" />
+                                <span>Contact</span>
+                                {progress.customerContactComplete && (
+                                    <FaCheck className="text-[10px] text-emerald-400" aria-hidden="true" />
+                                )}
+                            </button>
+
+                            <button
+                                type="button"
                                 onClick={() => changeCustomerSubTab('address')}
                                 className={`contract-subtab-pill ${customerSubTab === 'address' ? 'is-active' : ''}`}
                             >
@@ -539,6 +632,10 @@ const CreateContract = () => {
                                 customerIdLoading={isCustomerIdLoading}
                                 readOnlyBrand={isCustomerDeviceOnlyEdit}
                             />
+                        )}
+
+                        {mainTab === 'customer' && customerSubTab === 'contact' && (
+                            <CustomerContact formData={formData} updateFormData={updateFormData} />
                         )}
 
                         {mainTab === 'customer' && customerSubTab === 'address' && (
@@ -570,10 +667,11 @@ const CreateContract = () => {
                         {currentFlowIndex < stepFlow.length - 1 && (
                             <button
                                 type="button"
-                                onClick={() => goToFlowStep(currentFlowIndex + 1)}
+                                onClick={handleNextFlowStep}
+                                disabled={isAutoSaving}
                                 className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-800 transition hover:bg-blue-100 active:scale-95"
                             >
-                                <span>Next: {stepFlow[currentFlowIndex + 1].label}</span>
+                                <span>{isAutoSaving ? 'Saving…' : `Next: ${stepFlow[currentFlowIndex + 1].label}`}</span>
                                 <FaArrowRight className="text-[11px]" aria-hidden="true" />
                             </button>
                         )}

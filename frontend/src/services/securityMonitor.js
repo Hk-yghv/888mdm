@@ -17,11 +17,15 @@ export function getSecurityIpRules(filters = {}) {
     return apiRequest(`/security-monitor/rules${buildQuery(filters)}`, { tenantContext: false });
 }
 
-export function saveSecurityIpRule(ip, mode, reason = '') {
+export function getSecurityIpLocks(filters = {}) {
+    return apiRequest(`/security-monitor/locks${buildQuery(filters)}`, { tenantContext: false });
+}
+
+export function saveSecurityIpRule(ip, mode, { countThreshold } = {}) {
     return apiRequest('/security-monitor/rules', {
         method: 'POST',
         tenantContext: false,
-        body: JSON.stringify({ ip, mode, reason }),
+        body: JSON.stringify({ ip, mode, countThreshold }),
     });
 }
 
@@ -29,6 +33,14 @@ export function releaseSecurityIpRule(ruleId) {
     return apiRequest(`/security-monitor/rules/${encodeURIComponent(ruleId)}`, {
         method: 'DELETE',
         tenantContext: false,
+    });
+}
+
+export function releaseSecurityIpLock(ip) {
+    return apiRequest('/security-monitor/locks/release', {
+        method: 'POST',
+        tenantContext: false,
+        body: JSON.stringify({ ip }),
     });
 }
 

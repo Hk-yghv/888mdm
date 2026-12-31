@@ -22,6 +22,10 @@ import { validatePaymentCheckDateTime } from '../utils/paymentCheckDates.js';
 import { getReceiptYearSuffix } from '../utils/receiptIdentifiers.js';
 import { buildCustomerCountCycle } from '../utils/customerCountCycle.js';
 import { sortActivatedContracts } from '../utils/activatedContractSort.js';
+import {
+  buildContractMenuCountFilter,
+  getCambodiaDayBounds,
+} from '../utils/contractMenuCounts.js';
 import { sendWorkflowAlert } from '../services/telegramAlerts.js';
 import { WORKFLOW_ALERT_ACTIONS } from '../utils/workflowAlertCodes.js';
 
@@ -134,6 +138,64 @@ const stageFilters = {
   all: {},
 };
 
+const contractMenuCountDefinitions = [
+  {
+    key: 'applicant',
+    route: '/contract/applicant/applicant_list',
+    pageKey: 'applicant',
+    fallbackPath: 'createdAt',
+    stageFilter: stageFilters.applicant,
+  },
+  {
+    key: 'approval',
+    route: '/contract/approve/approval_list',
+    pageKey: 'approval',
+    stageFilter: stageFilters.ceo,
+  },
+  {
+    key: 'activate',
+    route: '/contract/activate/activate_list',
+    pageKey: 'activate',
+    fallbackPath: 'paymentSchedule.finalizedAt',
+    stageFilter: stageFilters.activated_list,
+  },
+  {
+    key: 'redeem',
+    route: '/contract/redeem/redeem_list',
+    pageKey: 'redeem',
+    fallbackPath: 'redemption.requestedAt',
+    stageFilter: { $or: [stageFilters.redeemed, stageFilters.redeemed_unenroled] },
+  },
+  {
+    key: 'reject',
+    route: '/contract/rejected_cencelled/list',
+    pageKey: 'reject',
+    stageFilter: {
+      $or: [stageFilters.rejected, stageFilters.cancelled, stageFilters.failed_enrole],
+    },
+  },
+  {
+    key: 'terminate',
+    route: '/contract/terminate/terminate_list',
+    pageKey: 'terminate',
+    fallbackPath: 'termination.requestedAt',
+    stageFilter: {
+      $or: [
+        stageFilters.pending_terminate,
+        stageFilters.terminated_unenroled,
+        stageFilters.killed_contract,
+      ],
+    },
+  },
+  {
+    key: 'comment',
+    route: '/contract/comment/comment_list',
+    pageKey: 'comment',
+    fallbackPath: 'comments.0.createdAt',
+    stageFilter: stageFilters.comments,
+  },
+];
+
 export function supportsAllSubBrandListing(stage) {
   return stage === 'all' || stage === 'comments';
 }
@@ -143,6 +205,53 @@ function getContractListFilter(stage, pagination) {
   if (stage === 'redeemed') filters.push(buildRedeemListFilter(pagination));
   return { $and: filters };
 }
+
+router.get('/today-counts', async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const permissions = req.account?.permissions || {};
+    const hasConfiguredPermissions = Object.keys(permissions).length > 0;
+    const readableDefinitions = contractMenuCountDefinitions.filter(({ route }) => (
+      req.isSuperAdmin
+      || !hasConfiguredPermissions
+      || permissions[route]?.read === true
+    ));
+    if (!readableDefinitions.length) return res.json({ counts: {} });
+
+    const { start, end } = getCambodiaDayBounds();
+    const facets = Object.fromEntries(readableDefinitions.map(({
+      key,
+      pageKey,
+      fallbackPath,
+      stageFilter,
+    }) => [
+      key,
+      [
+        {
+          $match: buildContractMenuCountFilter({
+            stageFilter,
+            pageKey,
+            fallbackPath,
+            start,
+            end,
+          }),
+        },
+        { $count: 'count' },
+      ],
+    ]));
+    const [result = {}] = await Contract.collection.aggregate([
+      { $match: getContractTenantFilter() },
+      { $facet: facets },
+    ]).toArray();
+    const counts = Object.fromEntries(readableDefinitions.map(({ key }) => [
+      key,
+      result[key]?.[0]?.count || 0,
+    ]));
+    return res.json({ counts });
+  } catch (error) {
+    return next(error);
+  }
+});
 
 async function getRedeemedContracts(filter, pagination) {
   if (!pagination) {
@@ -847,6 +956,7 @@ router.post('/', async (req, res, next) => {
       time,
       action,
       generatedCustomerId,
+      autoSave = false,
     } = req.body;
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
       return res.status(400).json({ message: 'Contract data is required' });
@@ -854,8 +964,15 @@ router.post('/', async (req, res, next) => {
     if (action !== 'save' && action !== 'submit') {
       return res.status(400).json({ message: 'Action must be save or submit' });
     }
+    if (typeof autoSave !== 'boolean' || (autoSave && action !== 'save')) {
+      return res.status(400).json({ message: 'Automatic saving is only available for saved Applications' });
+    }
 
-    const creator = requiredText(createBy, 'Create By');
+    const loggedInName = req.account?.name
+      || req.account?.username
+      || req.account?.accountId
+      || String(req.account?._id || '');
+    const creator = requiredText(autoSave ? loggedInName : createBy, 'Create By');
     const contractData = { ...data };
     contractData.customerId = requiredText(contractData.customerId, 'Customer ID');
     if (generatedCustomerId) {
@@ -882,6 +999,7 @@ router.post('/', async (req, res, next) => {
     const savedTelegramIdentity = getSavedCustomerTelegramIdentity(previousCustomerContracts);
     if (savedTelegramIdentity) Object.assign(contractData, savedTelegramIdentity);
 
+    const createdAt = new Date();
     const contract = await Contract.create({
       data: contractData,
       createBy: creator,
@@ -890,7 +1008,10 @@ router.post('/', async (req, res, next) => {
       registrationDate: action === 'submit' && date ? { date, time: time || '' } : undefined,
       status: action === 'save' ? 'applicant' : 'ceo_pending',
       ceoStatus: action === 'save' ? 'Not Submitted' : 'Pending Approve',
-      createdAt: new Date(),
+      pageEnteredAt: {
+        [action === 'save' ? 'applicant' : 'approval']: createdAt,
+      },
+      createdAt,
     });
 
     const alertWarnings = action === 'submit'
@@ -1885,6 +2006,7 @@ router.patch('/:id/actions', async (req, res, next) => {
         registrations,
         deviceStatus: 'Unenrole',
         accountingStatus: 'Pending Disburse',
+        'pageEnteredAt.approval': new Date(),
         ...(details.data ? { data: details.data } : {}),
         ...(details.date ? { registrationDate: { date: details.date, time: details.time || '' } } : {}),
       };
@@ -1919,6 +2041,7 @@ router.patch('/:id/actions', async (req, res, next) => {
             ceoStatus: 'Cancelled',
             accountingStatus: 'Cancelled',
             cancellation: { ...cancellation, sourceStage: 'accounting' },
+            'pageEnteredAt.reject': new Date(),
           },
         },
         { new: true, runValidators: true },
@@ -1932,6 +2055,7 @@ router.patch('/:id/actions', async (req, res, next) => {
               ceoStatus: 'Cancelled',
               accountingStatus: 'Cancelled',
               cancellation: { ...cancellation, sourceStage: 'applicant' },
+              'pageEnteredAt.reject': new Date(),
             },
           },
           { new: true, runValidators: true },
@@ -1952,6 +2076,7 @@ router.patch('/:id/actions', async (req, res, next) => {
               date: details.date || new Date(),
               time: details.time || '',
             },
+            'pageEnteredAt.reject': new Date(),
           },
         },
         { new: true, runValidators: true },
@@ -1988,6 +2113,7 @@ router.patch('/:id/actions', async (req, res, next) => {
               time: details.time || '',
               comment: details.comment || '',
             },
+            ...(action === 'reject' ? { 'pageEnteredAt.reject': new Date() } : {}),
           },
         },
         { new: true, runValidators: true },
@@ -2202,6 +2328,7 @@ router.patch('/:id/actions', async (req, res, next) => {
       const totalPaid = roundMoney(savedRows.reduce((total, row) => total + row.customerPaid, 0));
       const firstDueDate = savedRows[0].dueDate;
       const lastDueDate = savedRows[savedRows.length - 1].dueDate;
+      const finalizedAt = new Date();
 
       updated = await Contract.findOneAndUpdate(
         { _id: req.params.id, status: 'pending_schedule' },
@@ -2224,8 +2351,9 @@ router.patch('/:id/actions', async (req, res, next) => {
               totalDue: totalScheduleDue,
               totalPaid,
               rows: savedRows,
-              finalizedAt: new Date(),
+              finalizedAt,
             },
+            'pageEnteredAt.activate': finalizedAt,
           },
         },
         { new: true, runValidators: true },
@@ -2394,12 +2522,14 @@ router.patch('/:id/actions', async (req, res, next) => {
       if (hasPendingPayment || hasOutstandingBalance) {
         return res.status(409).json({ message: `All installment payments must be confirmed before requesting ${redemptionType.toLowerCase()}` });
       }
+      const requestedAt = new Date();
       updated = await Contract.findOneAndUpdate(
         { _id: req.params.id, status: 'activated', updatedAt: contract.updatedAt },
         {
           $set: {
             status: 'pending_redeem',
-            redemption: { status: 'Pending', type: redemptionType, redeemedBy, requestedAt: new Date() },
+            redemption: { status: 'Pending', type: redemptionType, redeemedBy, requestedAt },
+            'pageEnteredAt.redeem': requestedAt,
           },
         },
         { new: true, runValidators: true },
@@ -2629,6 +2759,7 @@ router.patch('/:id/actions', async (req, res, next) => {
       const officerName = requiredText(details.officerName, 'Terminate By');
       const date = requiredText(details.date, 'Terminate Date');
       const comment = requiredText(details.description, 'Termination description');
+      const requestedAt = new Date();
       updated = await Contract.findOneAndUpdate(
         {
           _id: req.params.id,
@@ -2642,8 +2773,9 @@ router.patch('/:id/actions', async (req, res, next) => {
               officerName,
               date,
               comment,
-              requestedAt: new Date(),
+              requestedAt,
             },
+            'pageEnteredAt.terminate': requestedAt,
           },
         },
         { new: true, runValidators: true },
@@ -2771,6 +2903,7 @@ router.patch('/:id/actions', async (req, res, next) => {
       }
       const expiration = typeof details.expiration === 'string' ? details.expiration.trim() : '';
       const contactVia = typeof details.contactVia === 'string' ? details.contactVia.trim().slice(0, 120) : '';
+      const createdAt = new Date();
       const comment = {
         commentId: new mongoose.Types.ObjectId().toString(),
         text,
@@ -2779,11 +2912,14 @@ router.patch('/:id/actions', async (req, res, next) => {
         expirationType: expirationType || '',
         expirationDate,
         createdBy: details.officerName || '',
-        createdAt: new Date(),
+        createdAt,
       };
       updated = await Contract.findByIdAndUpdate(
         req.params.id,
-        { $push: { comments: { $each: [comment], $position: 0 } } },
+        {
+          $set: { 'pageEnteredAt.comment': createdAt },
+          $push: { comments: { $each: [comment], $position: 0 } },
+        },
         { new: true },
       );
     } else if (action === 'editComment') {

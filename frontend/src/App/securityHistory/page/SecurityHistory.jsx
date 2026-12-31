@@ -35,6 +35,16 @@ function formatDate(value) {
     return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
 }
 
+function formatLockCountdown(blockedUntil, nowMs) {
+    const remainingSeconds = Math.max(
+        0,
+        Math.ceil((new Date(blockedUntil).getTime() - nowMs) / 1000),
+    );
+    const minutes = Math.floor(remainingSeconds / 60);
+    const seconds = remainingSeconds % 60;
+    return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
 function eventLabel(type) {
     return ({
         login_success: 'Login success',
@@ -349,6 +359,106 @@ function RuleTable({ rules, mode, busyRule, onRelease }) {
     );
 }
 
+function ActiveLockTable({ locks, busyIp, onRelease, nowMs }) {
+    if (!locks.length) {
+        return (
+            <div className="p-6 text-center text-sm text-slate-500">
+                No IP addresses are currently waiting due to Count or login rate limits.
+            </div>
+        );
+    }
+
+    return (
+        <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th className="whitespace-nowrap px-3 py-2.5">IP Address</th>
+                        <th className="whitespace-nowrap px-3 py-2.5">Lock Type</th>
+                        <th className="whitespace-nowrap px-3 py-2.5">Time Remaining</th>
+                        <th className="whitespace-nowrap px-3 py-2.5">Action</th>
+                    </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                    {locks.map((lock) => (
+                        <tr key={lock.ip} className="hover:bg-slate-50/70">
+                            <td className="whitespace-nowrap px-3 py-3 font-mono font-semibold text-slate-800">{lock.ip}</td>
+                            <td className="px-3 py-3 text-slate-600">
+                                {lock.source === 'count_rule'
+                                    ? 'Automatic Count'
+                                    : lock.source === 'request_limit'
+                                        ? 'Request rate limit'
+                                        : 'Failed-login cooldown'}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-3 font-mono font-bold text-amber-700">
+                                {formatLockCountdown(lock.blockedUntil, nowMs)}
+                            </td>
+                            <td className="px-3 py-3">
+                                <button
+                                    type="button"
+                                    onClick={() => onRelease(lock)}
+                                    disabled={busyIp === lock.ip}
+                                    className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                >
+                                    {busyIp === lock.ip ? 'Please wait…' : 'Disconnect'}
+                                </button>
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
+}
+
+function CountRuleModal({ ip, busy, error, onClose, onSave }) {
+    const [threshold, setThreshold] = useState(5);
+    const save = (event) => {
+        event.preventDefault();
+        const countThreshold = Number(threshold);
+        if (!Number.isInteger(countThreshold) || countThreshold < 1 || countThreshold > 50) return;
+        onSave(countThreshold);
+    };
+
+    if (!ip) return null;
+    return (
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="count-rule-title">
+            <form onSubmit={save} className="w-full max-w-md rounded-xl bg-white p-5 shadow-2xl">
+                <h2 id="count-rule-title" className="text-lg font-bold text-slate-900">Set Automatic Count</h2>
+                <p className="mt-1 text-sm text-slate-600">
+                    Apply to <span className="font-mono font-semibold">{ip}</span>.
+                    Sign-in will pause after the configured number of failed attempts.
+                </p>
+                <label className="mt-4 block text-xs font-semibold text-slate-700">
+                    Failed sign-ins within 60 seconds
+                    <input
+                        type="number"
+                        min="1"
+                        max="50"
+                        step="1"
+                        required
+                        value={threshold}
+                        onChange={(event) => setThreshold(event.target.value)}
+                        className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    />
+                </label>
+                <p className="mt-2 text-xs text-slate-500">
+                    Cooldown starts at 30 seconds and doubles on each later Count lock, up to 15 minutes.
+                </p>
+                {error && <p role="alert" className="mt-3 text-xs font-semibold text-rose-700">{error}</p>}
+                <div className="mt-5 flex justify-end gap-2">
+                    <button type="button" onClick={onClose} disabled={busy} className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                        Cancel
+                    </button>
+                    <button type="submit" disabled={busy} className="rounded-lg bg-amber-600 px-3.5 py-2 text-sm font-bold text-white hover:bg-amber-700 disabled:opacity-50">
+                        {busy ? 'Please wait…' : 'Enable Count'}
+                    </button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
 export default function SecurityHistory() {
     const [searchParams, setSearchParams] = useSearchParams();
     const requestedTab = searchParams.get('tab') || 'all';
@@ -360,12 +470,16 @@ export default function SecurityHistory() {
     const [page, setPage] = useState(1);
     const [events, setEvents] = useState([]);
     const [rules, setRules] = useState([]);
+    const [locks, setLocks] = useState([]);
     const [total, setTotal] = useState(0);
     const [pages, setPages] = useState(1);
     const [loading, setLoading] = useState(true);
     const [systemOnline, setSystemOnline] = useState(false);
     const [busyIp, setBusyIp] = useState('');
+    const [busyLockIp, setBusyLockIp] = useState('');
     const [busyRule, setBusyRule] = useState('');
+    const [countRuleIp, setCountRuleIp] = useState('');
+    const [nowMs, setNowMs] = useState(() => Date.now());
     const [notice, setNotice] = useState('');
     const [error, setError] = useState('');
     const [reloadVersion, setReloadVersion] = useState(0);
@@ -379,6 +493,13 @@ export default function SecurityHistory() {
                     const result = await getSecurityIpRules({ mode: activeTab, ...filters });
                     if (!mounted) return;
                     setRules(result.rules || []);
+                    if (activeTab === 'count') {
+                        const lockResult = await getSecurityIpLocks({ ip: filters.ip });
+                        if (!mounted) return;
+                        setLocks(lockResult.locks || []);
+                    } else {
+                        setLocks([]);
+                    }
                 } else {
                     const category = activeTab === 'login' || activeTab === 'api' ? activeTab : 'all';
                     const result = await getSecurityEvents({ category, page, ...filters });
@@ -409,6 +530,12 @@ export default function SecurityHistory() {
         };
     }, [activeTab, filters, page, reloadVersion]);
 
+    useEffect(() => {
+        if (activeTab !== 'count' || !locks.length) return undefined;
+        const intervalId = window.setInterval(() => setNowMs(Date.now()), 1000);
+        return () => window.clearInterval(intervalId);
+    }, [activeTab, locks.length]);
+
     const applyFilters = (event) => {
         event.preventDefault();
         setFilters({ ip: ipInput.trim(), from: fromInput, to: toInput });
@@ -423,19 +550,47 @@ export default function SecurityHistory() {
         setPage(1);
     };
 
-    const handleSetRule = async (ip, mode) => {
+    const handleSetRule = async (ip, mode, countThreshold) => {
+        if (mode === 'count' && countThreshold === undefined) {
+            setCountRuleIp(ip);
+            setError('');
+            return;
+        }
         if (mode === 'block' && !window.confirm(`Block ${ip} from signing in?`)) return;
         setBusyIp(ip);
         setError('');
         setNotice('');
         try {
-            await saveSecurityIpRule(ip, mode);
-            setNotice(`${ip} ${mode === 'block' ? 'is blocked from signing in' : 'is being monitored for failed logins'}.`);
+            await saveSecurityIpRule(
+                ip,
+                mode,
+                mode === 'count' ? { countThreshold } : undefined,
+            );
+            setNotice(mode === 'block'
+                ? `${ip} is blocked from signing in.`
+                : `${ip} will be paused after ${countThreshold} failed sign-ins in 60 seconds.`);
+            if (mode === 'count') setCountRuleIp('');
             setReloadVersion((value) => value + 1);
         } catch (requestError) {
             setError(requestError.message || 'Could not update this IP rule.');
         } finally {
             setBusyIp('');
+        }
+    };
+
+    const handleReleaseLock = async (lock) => {
+        if (!window.confirm(`Disconnect ${lock.ip}? This releases the active cooldown and disables its automatic Count rule.`)) return;
+        setBusyLockIp(lock.ip);
+        setError('');
+        setNotice('');
+        try {
+            await releaseSecurityIpLock(lock.ip);
+            setNotice(`The active cooldown for ${lock.ip} was released.`);
+            setReloadVersion((value) => value + 1);
+        } catch (requestError) {
+            setError(requestError.message || 'Could not release this IP cooldown.');
+        } finally {
+            setBusyLockIp('');
         }
     };
 
@@ -539,7 +694,7 @@ export default function SecurityHistory() {
 
             {activeTab === 'count' && (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                    Count mode monitors 5 failed sign-ins per IP within 60 seconds and alerts Telegram; it does not automatically block the IP.
+                    Count rules pause sign-in after the configured number of failed attempts within 60 seconds. Cooldowns grow from 30 seconds up to 15 minutes.
                 </p>
             )}
             {activeTab === 'api' && (
@@ -576,11 +731,35 @@ export default function SecurityHistory() {
                         </div>
                     )}
                 </div>
-                {(activeTab === 'block' || activeTab === 'count')
-                    ? <RuleTable rules={rules} mode={activeTab} busyRule={busyRule} onRelease={handleRelease} />
-                    : <EventTable events={events} activeTab={activeTab} onSetRule={handleSetRule} busyIp={busyIp} />}
+                {activeTab === 'count' ? (
+                    <div className="divide-y divide-slate-200">
+                        <section>
+                            <div className="border-b border-slate-100 px-3 py-2 text-xs font-bold text-slate-800">
+                                IP addresses currently waiting · {locks.length}
+                            </div>
+                            <ActiveLockTable
+                                locks={locks}
+                                busyIp={busyLockIp}
+                                onRelease={handleReleaseLock}
+                                nowMs={nowMs}
+                            />
+                        </section>
+                        <RuleTable rules={rules} mode={activeTab} busyRule={busyRule} onRelease={handleRelease} />
+                    </div>
+                ) : activeTab === 'block' ? (
+                    <RuleTable rules={rules} mode={activeTab} busyRule={busyRule} onRelease={handleRelease} />
+                ) : (
+                    <EventTable events={events} activeTab={activeTab} onSetRule={handleSetRule} busyIp={busyIp} />
+                )}
                 {loading && <div className="border-t border-slate-100 px-4 py-2 text-center text-[11px] text-slate-500">Loading Security History…</div>}
             </section>
+            <CountRuleModal
+                ip={countRuleIp}
+                busy={busyIp === countRuleIp}
+                error={error}
+                onClose={() => setCountRuleIp('')}
+                onSave={(threshold) => handleSetRule(countRuleIp, 'count', threshold)}
+            />
         </main>
     );
 }

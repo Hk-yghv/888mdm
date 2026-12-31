@@ -24,6 +24,14 @@ export function getCurrentSession() {
     return apiRequest('/auth/session', { tenantContext: false });
 }
 
+export async function getSessionCommand() {
+    const payload = await apiRequest('/auth/session/command', { tenantContext: false });
+    if (payload.command !== null && payload.command !== 'reload') {
+        throw new Error('The server returned an invalid Account session command');
+    }
+    return payload.command;
+}
+
 export function logoutAccount() {
     return apiRequest('/auth/logout', { method: 'POST', tenantContext: false });
 }
@@ -105,6 +113,33 @@ export async function listAccountHistory(id) {
     const payload = await request(`/${encodeURIComponent(id)}/history`);
     if (!Array.isArray(payload.history)) throw new Error('The server returned an invalid Account history');
     return payload.history;
+}
+
+export async function listAccountDeviceSessions(id) {
+    const payload = await request(`/${encodeURIComponent(id)}/sessions`, {
+        headers: { 'Cache-Control': 'no-cache' },
+    });
+    if (!Array.isArray(payload.devices)) {
+        throw new Error('The server returned an invalid Account device list');
+    }
+    return payload.devices;
+}
+
+export async function sendAccountSessionCommand(id, sessionId, action) {
+    if (!['logout', 'reload'].includes(action)) {
+        throw new Error('Select a valid Account device action');
+    }
+    const payload = await request(
+        `/${encodeURIComponent(id)}/sessions/${encodeURIComponent(sessionId)}/command`,
+        {
+            method: 'POST',
+            body: JSON.stringify({ action }),
+        },
+    );
+    if (!payload.success || payload.action !== action) {
+        throw new Error('The server did not confirm the Account device action');
+    }
+    return payload;
 }
 
 export async function deleteAccount(id) {

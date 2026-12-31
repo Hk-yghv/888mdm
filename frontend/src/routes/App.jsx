@@ -4,7 +4,7 @@ import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate, useNa
 import "./index.css";
 import json from "./Routes.json";
 import Login from "../App/auth/Login.jsx";
-import { getCurrentSession, logoutAccount } from "../services/accounts";
+import { getCurrentSession, getSessionCommand, logoutAccount } from "../services/accounts";
 import { canReadRoute, hasConfiguredPermissions, resolveDefaultRoute } from "../utils/routePermissions";
 import { PagePermissionsContext } from "../utils/pageTabPermissions";
 import AccountNameContext from "../utils/accountNameContext";
@@ -523,16 +523,25 @@ function AppShell() {
 
   useEffect(() => {
     if (!session) return undefined;
-    const intervalId = window.setInterval(() => {
-      getCurrentSession()
-        .then(() => setSessionValidationError(""))
+    const pollSessionCommand = () => {
+      getSessionCommand()
+        .then((command) => {
+          setSessionValidationError("");
+          if (command === "reload") window.location.reload();
+        })
         .catch((error) => {
           if (error.status !== 401) {
             setSessionValidationError(error.message || "Could not verify the Account session");
           }
         });
-    }, 30000);
-    return () => window.clearInterval(intervalId);
+    };
+    pollSessionCommand();
+    const intervalId = window.setInterval(pollSessionCommand, 5000);
+    window.addEventListener("focus", pollSessionCommand);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", pollSessionCommand);
+    };
   }, [session]);
 
   useEffect(() => {

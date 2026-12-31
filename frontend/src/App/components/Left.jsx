@@ -32,6 +32,7 @@ import {
   hasConfiguredPermissions,
   matchesRoute,
 } from "../../utils/routePermissions";
+import { getContractTodayCounts } from "../../services/contracts";
 
 const SIDEBAR_ROUTE_GROUPS = [
   { menuRoute: Route.dashboard, paths: [Route.start, Route.dashboard] },
@@ -194,6 +195,35 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
 
   const [menuQuery, setMenuQuery] = useState("");
   const [openSections, setOpenSections] = useState({});
+  const [contractMenuCounts, setContractMenuCounts] = useState({});
+
+  useEffect(() => {
+    let isMounted = true;
+    const loadContractMenuCounts = async () => {
+      try {
+        const counts = await getContractTodayCounts();
+        if (isMounted) setContractMenuCounts(counts);
+      } catch (error) {
+        console.error("Unable to load today's Contract menu counts", error);
+      }
+    };
+
+    loadContractMenuCounts();
+    const intervalId = window.setInterval(loadContractMenuCounts, 60_000);
+    const handleFocus = () => loadContractMenuCounts();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") loadContractMenuCounts();
+    };
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      isMounted = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [pathname, search]);
 
   const menuItems = useMemo(
     () => [
@@ -263,36 +293,43 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
           {
             to: Route.contract.applicant,
             label: "Applicant List",
+            countKey: "applicant",
             isActive: activeRoute === Route.contract.applicant,
           },
           {
             to: Route.contract.approval,
             label: "Approval List",
+            countKey: "approval",
             isActive: activeRoute === Route.contract.approval,
           },
           {
             to: Route.contract.activate,
             label: "Activate List",
+            countKey: "activate",
             isActive: activeRoute === Route.contract.activate,
           },
           {
             to: Route.contract.redeem,
             label: "Redeem/Renew",
+            countKey: "redeem",
             isActive: activeRoute === Route.contract.redeem,
           },
           {
             to: Route.contract.reject,
             label: "Rejected/Cencelled/Failed",
+            countKey: "reject",
             isActive: activeRoute === Route.contract.reject,
           },
           {
             to: Route.contract.terminate,
             label: "Terminate",
+            countKey: "terminate",
             isActive: activeRoute === Route.contract.terminate,
           },
           {
             to: Route.contract.comment,
             label: "Comment",
+            countKey: "comment",
             isActive: activeRoute === Route.contract.comment,
           },
         ],
@@ -795,6 +832,15 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
                                   />
                                 )}
                                 <span className="truncate">{child.label}</span>
+                                {contractMenuCounts[child.countKey] > 0 && (
+                                  <span
+                                    className="ml-auto shrink-0 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+                                    aria-label={`${contractMenuCounts[child.countKey]} items entered this page today`}
+                                    title={`${contractMenuCounts[child.countKey]} items entered this page today`}
+                                  >
+                                    {contractMenuCounts[child.countKey]}
+                                  </span>
+                                )}
                               </Link>
                             </li>
                           );
@@ -809,21 +855,6 @@ const Left = ({ permissions = {}, isSuperAdmin = false, isOpen = true }) => {
         )}
       </nav>
 
-      {/* Footer Status Strip */}
-      <div className="shrink-0 border-t border-slate-200/80 px-3.5 py-2.5 text-[11px] text-slate-500">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-600">
-            <FaShieldAlt className="text-blue-700" aria-hidden="true" />
-            <span>
-              {isSuperAdmin ? "Super Admin Access" : "Workspace Menu"}
-            </span>
-          </span>
-          <span
-            className="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.18)]"
-            aria-hidden="true"
-          />
-        </div>
-      </div>
     </section>
   );
 };

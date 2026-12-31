@@ -11,8 +11,10 @@ import {
     createAccount,
     deleteAccount,
     getAccountPermissions,
+    listAccountDeviceSessions,
     listAccountHistory,
     listAccounts,
+    sendAccountSessionCommand,
     setAccountActive,
     updateAccount,
     updateAccountPermissions,
@@ -112,6 +114,12 @@ const Accounts = () => {
     const [historyTarget, setHistoryTarget] = useState(null);
     const [history, setHistory] = useState([]);
     const [historyLoading, setHistoryLoading] = useState(false);
+    const [deviceActionTarget, setDeviceActionTarget] = useState(null);
+    const [deviceSessions, setDeviceSessions] = useState([]);
+    const [selectedDeviceSessionId, setSelectedDeviceSessionId] = useState('');
+    const [deviceSessionsLoading, setDeviceSessionsLoading] = useState(false);
+    const [deviceSessionsError, setDeviceSessionsError] = useState('');
+    const [deviceActionBusy, setDeviceActionBusy] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
 
@@ -176,6 +184,41 @@ const Accounts = () => {
         return () => window.clearInterval(timerId);
     }, [hasActiveOtps]);
 
+    useEffect(() => {
+        const accountId = deviceActionTarget?.account?._id;
+        if (!accountId) return undefined;
+        let active = true;
+        let hasLoaded = false;
+        const loadDevices = async () => {
+            if (!hasLoaded) setDeviceSessionsLoading(true);
+            try {
+                const devices = await listAccountDeviceSessions(accountId);
+                if (!active) return;
+                hasLoaded = true;
+                setDeviceSessions(devices);
+                setSelectedDeviceSessionId((current) => (
+                    current && devices.some((device) => device.sessionId === current)
+                        ? current
+                        : ''
+                ));
+                setDeviceSessionsError('');
+            } catch (requestError) {
+                hasLoaded = true;
+                if (active) {
+                    setDeviceSessionsError(requestError.message || 'Could not load Account devices');
+                }
+            } finally {
+                if (active) setDeviceSessionsLoading(false);
+            }
+        };
+        void loadDevices();
+        const intervalId = window.setInterval(loadDevices, 5000);
+        return () => {
+            active = false;
+            window.clearInterval(intervalId);
+        };
+    }, [deviceActionTarget]);
+
     const filteredAccounts = useMemo(() => {
         const query = search.trim().toLocaleLowerCase();
         return accounts.filter((account) => !query || [
@@ -215,7 +258,7 @@ const Accounts = () => {
         const updatePosition = () => {
             if (!actionButtonRef.current) return;
             const rect = actionButtonRef.current.getBoundingClientRect();
-            const menuHeight = 200;
+            const menuHeight = 250;
             const spaceBelow = window.innerHeight - rect.bottom - 8;
             const spaceAbove = rect.top - 8;
             const opensUp = spaceBelow < menuHeight && spaceAbove > spaceBelow;
@@ -450,6 +493,50 @@ const Accounts = () => {
             setError(requestError.message || 'Could not load Account history');
         } finally {
             setHistoryLoading(false);
+        }
+    };
+
+    const openDeviceAction = (account, action) => {
+        setActionMenuId('');
+        setDeviceActionTarget({ account, action });
+        setDeviceSessions([]);
+        setSelectedDeviceSessionId('');
+        setDeviceSessionsError('');
+    };
+
+    const confirmDeviceAction = async () => {
+        if (!deviceActionTarget || !selectedDeviceSessionId) return;
+        const device = deviceSessions.find(
+            (item) => item.sessionId === selectedDeviceSessionId,
+        );
+        if (!device) {
+            setDeviceSessionsError('Select an active device before continuing.');
+            return;
+        }
+        const action = deviceActionTarget.action;
+        const actionLabel = action === 'logout' ? 'force logout' : 'force reload';
+        if (!window.confirm(
+            `Are you sure you want to ${actionLabel} ${device.deviceLabel} (${device.ipAddress || 'IP unavailable'})?`,
+        )) return;
+
+        setDeviceActionBusy(true);
+        setDeviceSessionsError('');
+        setError('');
+        try {
+            await sendAccountSessionCommand(
+                deviceActionTarget.account._id,
+                selectedDeviceSessionId,
+                action,
+            );
+            setMessage(
+                `${action === 'logout' ? 'Force logout' : 'Force reload'} was sent to ${device.deviceLabel}.`,
+            );
+            setDeviceActionTarget(null);
+            await refresh({ silent: true });
+        } catch (requestError) {
+            setDeviceSessionsError(requestError.message || 'Could not apply the device action.');
+        } finally {
+            setDeviceActionBusy(false);
         }
     };
 
@@ -699,6 +786,16 @@ const Accounts = () => {
                                                                     </button>
                                                                 )}
                                                                 {canEditAccount(account) && <button type="button" onClick={() => { setActionMenuId(''); openEdit(account); }} className="w-full px-3 py-2 text-left hover:bg-gray-50">Edit</button>}
+                                                                {canEditAccount(account) && (
+                                                                    <>
+                                                                        <button type="button" onClick={() => openDeviceAction(account, 'logout')} className="w-full px-3 py-2 text-left text-rose-700 hover:bg-rose-50">
+                                                                            Force Logout
+                                                                        </button>
+                                                                        <button type="button" onClick={() => openDeviceAction(account, 'reload')} className="w-full px-3 py-2 text-left text-amber-800 hover:bg-amber-50">
+                                                                            Force Reload
+                                                                        </button>
+                                                                    </>
+                                                                )}
                                                                 {isInCurrentBrand(account) && canPerform('history') && <button type="button" onClick={() => openHistory(account)} className="w-full px-3 py-2 text-left hover:bg-gray-50">History</button>}
                                                                 {isInCurrentBrand(account) && canPerform('permissions') && (
                                                                     <button type="button" onClick={() => openPermissions(account)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-gray-50">
@@ -1005,6 +1102,101 @@ const Accounts = () => {
                                 </ol>
                             )}
                         </div>
+                    </section>
+                </div>
+            )}
+
+            {deviceActionTarget && (
+                <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-gray-900/50 p-4" role="dialog" aria-modal="true" aria-labelledby="account-device-action-title">
+                    <section className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-[5px] bg-white shadow-2xl">
+                        <header className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
+                            <div>
+                                <h2 id="account-device-action-title" className="font-bold text-gray-800">
+                                    {deviceActionTarget.action === 'logout' ? 'Force Logout' : 'Force Reload'}
+                                </h2>
+                                <p className="mt-1 text-xs text-gray-500">
+                                    {deviceActionTarget.account.accountId} · {deviceActionTarget.account.name}
+                                </p>
+                            </div>
+                            <button type="button" onClick={() => setDeviceActionTarget(null)} disabled={deviceActionBusy} className="rounded border border-gray-200 px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50">Close</button>
+                        </header>
+                        <div className="min-h-0 flex-1 overflow-auto p-5">
+                            <p className="mb-3 text-sm text-gray-600">
+                                Select a device. The action will be confirmed before it is sent.
+                            </p>
+                            {deviceSessionsLoading && !deviceSessions.length && (
+                                <p className="py-6 text-center text-sm text-gray-500">Loading devices…</p>
+                            )}
+                            {!deviceSessionsLoading && !deviceSessions.length && (
+                                <p className="rounded-lg border border-slate-200 bg-slate-50 p-5 text-center text-sm text-slate-500">
+                                    This Account has no active device sessions.
+                                </p>
+                            )}
+                            <div className="space-y-2">
+                                {deviceSessions.map((device) => (
+                                    <label
+                                        key={device.sessionId}
+                                        className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition ${
+                                            selectedDeviceSessionId === device.sessionId
+                                                ? 'border-blue-500 bg-blue-50'
+                                                : 'border-gray-200 hover:bg-gray-50'
+                                        }`}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="account-device-session"
+                                            value={device.sessionId}
+                                            checked={selectedDeviceSessionId === device.sessionId}
+                                            onChange={() => setSelectedDeviceSessionId(device.sessionId)}
+                                            disabled={deviceActionBusy}
+                                            className="mt-1 h-4 w-4 accent-blue-900"
+                                        />
+                                        <span className="min-w-0 flex-1">
+                                            <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-800">
+                                                {device.deviceLabel}
+                                                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                                    device.isOnline
+                                                        ? 'bg-emerald-100 text-emerald-800'
+                                                        : 'bg-slate-100 text-slate-600'
+                                                }`}>
+                                                    {device.isOnline ? 'Online' : 'Offline'}
+                                                </span>
+                                            </span>
+                                            <span className="mt-1 block break-all text-xs text-gray-500">
+                                                IP: {device.ipAddress || 'Unavailable'} · Signed in: {new Date(device.createdAt).toLocaleString()}
+                                            </span>
+                                            <span className="mt-0.5 block text-xs text-gray-500">
+                                                Last active: {new Date(device.lastSeenAt).toLocaleString()}
+                                            </span>
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
+                            {deviceSessionsError && (
+                                <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                                    {deviceSessionsError}
+                                </p>
+                            )}
+                        </div>
+                        <footer className="flex justify-end gap-2 border-t border-gray-200 px-5 py-4">
+                            <button type="button" onClick={() => setDeviceActionTarget(null)} disabled={deviceActionBusy} className="rounded-[5px] border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50 disabled:opacity-50">Cancel</button>
+                            <button
+                                type="button"
+                                onClick={confirmDeviceAction}
+                                disabled={!selectedDeviceSessionId || deviceActionBusy || deviceSessionsLoading}
+                                className={`rounded-[5px] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${
+                                    deviceActionTarget.action === 'logout'
+                                        ? 'bg-rose-600 hover:bg-rose-700'
+                                        : 'bg-amber-600 hover:bg-amber-700'
+                                }`}
+                            >
+                                {deviceActionBusy
+                                    ? 'Please wait…'
+                                    : deviceActionTarget.action === 'logout'
+                                        ? 'Force Logout'
+                                        : 'Force Reload'}
+                            </button>
+                        </footer>
                     </section>
                 </div>
             )}

@@ -28,7 +28,7 @@ import {
   getRetryAfterSeconds,
   recordAccountLoginFailure,
 } from '../utils/progressiveLoginLockout.js';
-import { isSecurityIpBlocked, recordLoginSecurityEvent } from '../services/securityMonitor.js';
+import { getSecurityIpLock, recordLoginSecurityEvent } from '../services/securityMonitor.js';
 
 const router = Router();
 const scrypt = promisify(scryptCallback);
@@ -76,20 +76,26 @@ function sendLoginLockedResponse(res, retryAfterSeconds) {
 }
 
 async function respondToFailedLogin(req, res, account, now, username) {
-  const ipLock = loginIpRateLimiter.recordFailure(getRequestIp(req));
   let accountRetryAfterSeconds = 0;
   if (account) {
     accountRetryAfterSeconds = recordAccountLoginFailure(account, now);
     await account.save();
   }
-  await recordLoginSecurityEvent({
-    type: 'login_failure',
-    ip: getRequestIp(req),
-    username,
-    accountId: account?._id || null,
-    description: account ? 'Password did not match the Account.' : 'Username or credentials were invalid.',
-    now,
-  });
+  let ipLock;
+  let countThreshold;
+  try {
+    const securityResult = await recordLoginSecurityEvent({
+      type: 'login_failure',
+      ip: getRequestIp(req),
+      username,
+      accountId: account?._id || null,
+      description: account ? 'Password did not match the Account.' : 'Username or credentials were invalid.',
+      now,
+    });
+    countThreshold = securityResult.countThreshold;
+  } finally {
+    ipLock = loginIpRateLimiter.recordFailure(getRequestIp(req), countThreshold);
+  }
 
   const retryAfterSeconds = Math.max(accountRetryAfterSeconds, ipLock.retryAfterSeconds);
   if (retryAfterSeconds) return sendLoginLockedResponse(res, retryAfterSeconds);
@@ -167,7 +173,8 @@ router.post('/login', loginIpRateLimiter, async (req, res, next) => {
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const rememberDevice = Boolean(req.body?.rememberDevice);
     const ip = getRequestIp(req);
-    if (await isSecurityIpBlocked(ip)) {
+    const ipLock = await getSecurityIpLock(ip);
+    if (ipLock?.mode === 'block') {
       await recordLoginSecurityEvent({
         type: 'login_blocked',
         ip,
@@ -175,6 +182,18 @@ router.post('/login', loginIpRateLimiter, async (req, res, next) => {
         description: 'A manually blocked IP attempted to sign in.',
       });
       return res.status(403).json({ message: 'Sign in is blocked for this IP address. Contact a SuperAdmin.' });
+    }
+    if (ipLock?.mode === 'count') {
+      const retryAfterSeconds = getRetryAfterSeconds(ipLock.blockedUntil);
+      if (retryAfterSeconds > 0) {
+        await recordLoginSecurityEvent({
+          type: 'login_blocked',
+          ip,
+          username,
+          description: 'Automatic Count cooldown is active for this IP.',
+        });
+        return sendLoginLockedResponse(res, retryAfterSeconds);
+      }
     }
     if (!/^@[a-z0-9._-]{2,63}$/.test(username) || !password || password.length > 128) {
       return await respondToFailedLogin(req, res, null, new Date(), username);
@@ -251,7 +270,7 @@ router.post('/login', loginIpRateLimiter, async (req, res, next) => {
       return res.json({ requiresTwoFactor: true, challengeToken });
     }
 
-    const session = await registerAccountSession(account._id);
+    const session = await registerAccountSession(account._id, req);
     setSessionCookie(res, session.account, session.sessionId);
     return res.json(await getSessionData(account._id));
   } catch (error) {
@@ -309,7 +328,7 @@ router.post('/verify-two-factor', async (req, res, next) => {
     account.twoFactorAttempts = 0;
     account.twoFactorRememberDevice = false;
     await account.save();
-    const session = await registerAccountSession(account._id);
+    const session = await registerAccountSession(account._id, req);
     setSessionCookie(res, session.account, session.sessionId);
     if (deviceTokenToSet) {
       res.append(
@@ -326,6 +345,35 @@ router.post('/verify-two-factor', async (req, res, next) => {
 router.get('/session', requireAccountAuth, async (req, res, next) => {
   try {
     return res.json(await getSessionData(req.account._id));
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/session/command', requireAccountAuth, async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const activeSession = req.activeAccountSession;
+    if (activeSession?.pendingCommand !== 'reload') return res.json({ command: null });
+
+    const result = await Account.updateOne(
+      {
+        _id: req.account._id,
+        activeSessions: {
+          $elemMatch: {
+            sessionId: activeSession.sessionId,
+            pendingCommand: 'reload',
+          },
+        },
+      },
+      {
+        $set: {
+          'activeSessions.$.pendingCommand': '',
+          'activeSessions.$.commandIssuedAt': null,
+        },
+      },
+    );
+    return res.json({ command: result.modifiedCount === 1 ? 'reload' : null });
   } catch (error) {
     return next(error);
   }

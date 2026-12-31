@@ -120,9 +120,9 @@ export function computeCreateContractProgress(formData = {}, isCustomerDeviceOnl
     const hasPhone = Array.isArray(formData.phones) && formData.phones.some(hasText);
     const infoChecks = [
         hasText(formData.nameEn) || hasText(formData.nameKh),
-        hasPhone,
         hasText(formData.idType) || hasText(formData.idNumber),
     ];
+    const contactChecks = [hasPhone];
     const addressChecks = [
         hasText(formData.currentProvince),
     ];
@@ -139,13 +139,14 @@ export function computeCreateContractProgress(formData = {}, isCustomerDeviceOnl
         hasText(formData.serialNumber) || hasText(formData.imei),
     ];
 
-    const allChecks = [...infoChecks, ...addressChecks, ...contractChecks, ...deviceChecks];
+    const allChecks = [...infoChecks, ...contactChecks, ...addressChecks, ...contractChecks, ...deviceChecks];
     const completed = allChecks.filter(Boolean).length;
     const percent = allChecks.length ? Math.round((completed / allChecks.length) * 100) : 0;
 
     return {
         percent,
         customerInfoComplete: infoChecks.every(Boolean),
+        customerContactComplete: contactChecks.every(Boolean),
         customerAddressComplete: addressChecks.every(Boolean),
         contractComplete: !isCustomerDeviceOnlyEdit && contractChecks.every(Boolean),
         deviceComplete: deviceChecks.every(Boolean),

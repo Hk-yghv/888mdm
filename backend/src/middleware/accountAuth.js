@@ -77,10 +77,39 @@ export function setSessionCookie(res, account, sessionId) {
   );
 }
 
-export async function registerAccountSession(accountId) {
+function getSessionDeviceLabel(userAgent) {
+  if (!userAgent) return 'Unknown device';
+  const browser = /Edg(?:e|A|iOS)?\//i.test(userAgent)
+    ? 'Edge'
+    : /OPR\//i.test(userAgent)
+      ? 'Opera'
+      : /Firefox\//i.test(userAgent)
+        ? 'Firefox'
+        : /Chrome\//i.test(userAgent)
+          ? 'Chrome'
+          : /Safari\//i.test(userAgent)
+            ? 'Safari'
+            : 'Browser';
+  const platform = /iPhone|iPad|iPod/i.test(userAgent)
+    ? 'iOS'
+    : /Android/i.test(userAgent)
+      ? 'Android'
+      : /Windows/i.test(userAgent)
+        ? 'Windows'
+        : /Macintosh|Mac OS X/i.test(userAgent)
+          ? 'macOS'
+          : /Linux/i.test(userAgent)
+            ? 'Linux'
+            : 'device';
+  return `${browser} on ${platform}`;
+}
+
+export async function registerAccountSession(accountId, req) {
   const sessionId = randomBytes(32).toString('base64url');
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_TTL_SECONDS * 1000);
+  const userAgent = String(req?.get?.('user-agent') || '').slice(0, 500);
+  const ipAddress = String(req?.ip || req?.socket?.remoteAddress || '').slice(0, 64);
   const account = await Account.findOneAndUpdate(
     { _id: accountId, isActive: true },
     [{
@@ -107,6 +136,10 @@ export async function registerAccountSession(accountId) {
                   createdAt: { $literal: now },
                   lastSeenAt: { $literal: now },
                   expiresAt: { $literal: expiresAt },
+                  deviceLabel: { $literal: getSessionDeviceLabel(userAgent) },
+                  ipAddress: { $literal: ipAddress },
+                  pendingCommand: { $literal: '' },
+                  commandIssuedAt: { $literal: null },
                 }],
               ],
             },
@@ -166,6 +199,7 @@ export async function requireAccountAuth(req, res, next) {
       clearSessionCookie(res);
       return res.status(401).json({ message: 'This Account session is no longer active' });
     }
+    req.activeAccountSession = activeSession;
 
     const lastSeenMs = activeSession.lastSeenAt ? new Date(activeSession.lastSeenAt).getTime() : 0;
     if (!lastSeenMs || now - lastSeenMs >= 45_000) {

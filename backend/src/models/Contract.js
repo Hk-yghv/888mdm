@@ -20,6 +20,7 @@ const contractSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.Mixed,
     required: true,
   },
+  pageEnteredAt: { type: mongoose.Schema.Types.Mixed, default: {} },
   createBy: { type: String, required: true, trim: true },
   executedBy: { type: String, trim: true },
   registrations: { type: String, trim: true },

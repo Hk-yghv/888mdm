@@ -6,6 +6,35 @@ async function request(path, options = {}) {
   return apiRequest(path, options);
 }
 
+export async function getContractTodayCounts() {
+  const payload = await request('/contracts/today-counts');
+  const allowedKeys = new Set([
+    'applicant',
+    'approval',
+    'activate',
+    'redeem',
+    'reject',
+    'terminate',
+    'comment',
+  ]);
+  if (
+    !payload
+    || typeof payload !== 'object'
+    || !payload.counts
+    || typeof payload.counts !== 'object'
+    || Array.isArray(payload.counts)
+  ) {
+    throw new Error('The server returned invalid Contract menu counts');
+  }
+
+  return Object.fromEntries(Object.entries(payload.counts).map(([key, count]) => {
+    if (!allowedKeys.has(key) || !Number.isSafeInteger(count) || count < 0) {
+      throw new Error('The server returned invalid Contract menu counts');
+    }
+    return [key, count];
+  }));
+}
+
 export async function listContracts(stage, { includeAllSubBrands = false } = {}) {
   const params = new URLSearchParams({ stage });
   if (includeAllSubBrands) params.set('allSubBrands', 'true');
@@ -233,10 +262,20 @@ export async function waiveInstallmentPenalty(contractId, month, days) {
   });
 }
 
-export async function createContract({ action, data, createBy, executedBy, registrationsBy, date, time, generatedCustomerId }) {
+export async function createContract({
+  action,
+  data,
+  createBy,
+  executedBy,
+  registrationsBy,
+  date,
+  time,
+  generatedCustomerId,
+  autoSave,
+}) {
   return request('/contracts', {
     method: 'POST',
-    body: JSON.stringify({ action, data, createBy, executedBy, registrationsBy, date, time, generatedCustomerId }),
+    body: JSON.stringify({ action, data, createBy, executedBy, registrationsBy, date, time, generatedCustomerId, autoSave }),
   });
 }
 

@@ -20,9 +20,12 @@ export function createLoginIpRateLimiter({
   const failedLoginsByIp = new Map();
   let lastCleanupAt = Number.NEGATIVE_INFINITY;
 
-  function recordFailure(ip) {
+  function recordFailure(ip, failureThreshold = LOGIN_FAILURES_BEFORE_LOCK) {
     if (!ip) return { retryAfterSeconds: 0 };
     const requestTime = now();
+    const threshold = Number.isSafeInteger(failureThreshold) && failureThreshold > 0
+      ? failureThreshold
+      : LOGIN_FAILURES_BEFORE_LOCK;
     let record = failedLoginsByIp.get(ip);
     if (record?.blockedUntil > requestTime) {
       return { retryAfterSeconds: getRetryAfterSeconds(record.blockedUntil, requestTime) };
@@ -33,7 +36,7 @@ export function createLoginIpRateLimiter({
 
     record.attempts += 1;
     record.lastFailureAt = requestTime;
-    if (record.attempts >= LOGIN_FAILURES_BEFORE_LOCK) {
+    if (record.attempts >= threshold) {
       const lockDurationMs = getProgressiveLoginLockDurationMs(record.lockoutLevel);
       record.attempts = 0;
       record.lockoutLevel += 1;
@@ -49,9 +52,38 @@ export function createLoginIpRateLimiter({
     if (ip) failedLoginsByIp.delete(ip);
   }
 
+  function getActiveLocks(requestTime = now()) {
+    const activeLocks = [];
+    for (const [ip, record] of failedLoginsByIp) {
+      if (record.blockedUntil > requestTime) {
+        activeLocks.push({
+          ip,
+          source: 'failed_login',
+          blockedUntil: new Date(record.blockedUntil).toISOString(),
+        });
+      }
+    }
+    for (const [ip, record] of attemptsByIp) {
+      if (record.blockedUntil > requestTime) {
+        activeLocks.push({
+          ip,
+          source: 'request_limit',
+          blockedUntil: new Date(record.blockedUntil).toISOString(),
+        });
+      }
+    }
+    return activeLocks;
+  }
+
+  function releaseIp(ip) {
+    if (!ip) return;
+    attemptsByIp.delete(ip);
+    failedLoginsByIp.delete(ip);
+  }
+
   function loginIpRateLimiter(req, res, next) {
     const requestTime = now();
-    const ip = req.ip || req.socket?.remoteAddress;
+    const ip = String(req.ip || req.socket?.remoteAddress || '').toLowerCase();
     if (!ip) return next(new Error('Unable to determine client IP for login rate limiting'));
 
     if (requestTime - lastCleanupAt >= windowMs) {
@@ -106,6 +138,8 @@ export function createLoginIpRateLimiter({
 
   loginIpRateLimiter.recordFailure = recordFailure;
   loginIpRateLimiter.recordSuccess = recordSuccess;
+  loginIpRateLimiter.getActiveLocks = getActiveLocks;
+  loginIpRateLimiter.releaseIp = releaseIp;
   return loginIpRateLimiter;
 }
 

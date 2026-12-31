@@ -2,6 +2,7 @@ import SecurityAlertConfig from '../models/SecurityAlertConfig.js';
 import SecurityEvent from '../models/SecurityEvent.js';
 import SecurityIpRule from '../models/SecurityIpRule.js';
 import { createApiScanDetector } from '../utils/apiScanDetector.js';
+import { getProgressiveLoginLockDurationMs } from '../utils/progressiveLoginLockout.js';
 import { decryptTelegramBotToken } from '../utils/telegramBotToken.js';
 
 export const SECURITY_ALERT_CONFIG_ID = 'security-alert-config';
@@ -91,7 +92,7 @@ export async function sendSecurityAlert(event) {
 async function incrementCountRule(ip, now = new Date()) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const rule = await SecurityIpRule.findOne({ ip, mode: 'count', isActive: true })
-      .select('failureCount countThreshold windowSeconds windowStartedAt alertedWindowStartedAt')
+      .select('failureCount countThreshold windowSeconds windowStartedAt alertedWindowStartedAt lockoutLevel')
       .lean();
     if (!rule) return null;
 
@@ -107,14 +108,17 @@ async function incrementCountRule(ip, now = new Date()) {
       ? { $set: { failureCount: 1, windowStartedAt: now } }
       : { $inc: { failureCount: 1 } };
     const updated = await SecurityIpRule.findOneAndUpdate(filter, update, { new: true })
-      .select('ip failureCount countThreshold windowSeconds windowStartedAt alertedWindowStartedAt')
+      .select('ip failureCount countThreshold windowSeconds windowStartedAt alertedWindowStartedAt lockoutLevel')
       .lean();
     if (updated) return updated;
   }
   return null;
 }
 
-async function claimCountAlert(rule) {
+async function claimCountAlert(rule, now) {
+  const blockedUntil = new Date(
+    now.getTime() + getProgressiveLoginLockDurationMs(rule.lockoutLevel),
+  );
   const result = await SecurityIpRule.updateOne(
     {
       _id: rule._id,
@@ -124,7 +128,13 @@ async function claimCountAlert(rule) {
       windowStartedAt: rule.windowStartedAt,
       alertedWindowStartedAt: { $ne: rule.windowStartedAt },
     },
-    { $set: { alertedWindowStartedAt: rule.windowStartedAt } },
+    {
+      $set: {
+        alertedWindowStartedAt: rule.windowStartedAt,
+        blockedUntil,
+      },
+      $inc: { lockoutLevel: 1 },
+    },
   );
   return result.modifiedCount > 0;
 }
@@ -146,25 +156,36 @@ export async function recordLoginSecurityEvent({
     createdAt: now,
   });
 
-  if (type !== 'login_failure' || !ip) return event;
+  if (type !== 'login_failure' || !ip) return { event, countThreshold: null };
   const rule = await incrementCountRule(ip, now);
-  if (!rule || rule.failureCount < rule.countThreshold || !await claimCountAlert(rule)) return event;
+  if (!rule) return { event, countThreshold: null };
+  if (rule.failureCount < rule.countThreshold || !await claimCountAlert(rule, now)) {
+    return { event, countThreshold: rule.countThreshold };
+  }
 
   const alertEvent = await SecurityEvent.create({
     type: 'login_count_alert',
     ip,
     count: rule.failureCount,
     threshold: rule.countThreshold,
-    description: `${rule.failureCount} failed login attempts from this IP within ${rule.windowSeconds} seconds.`,
+    description: `${rule.failureCount} failed login attempts from this IP within ${rule.windowSeconds} seconds. Sign-in is paused temporarily.`,
     createdAt: now,
   });
   await sendSecurityAlert(alertEvent);
-  return event;
+  return { event, countThreshold: rule.countThreshold };
 }
 
-export async function isSecurityIpBlocked(ip) {
-  if (!ip) return false;
-  return Boolean(await SecurityIpRule.exists({ ip, mode: 'block', isActive: true }));
+export async function getSecurityIpLock(ip, now = new Date()) {
+  if (!ip) return null;
+  const rule = await SecurityIpRule.findOne({
+    ip,
+    isActive: true,
+    $or: [
+      { mode: 'block' },
+      { mode: 'count', blockedUntil: { $gt: now } },
+    ],
+  }).select('mode blockedUntil').lean();
+  return rule ? { mode: rule.mode, blockedUntil: rule.blockedUntil } : null;
 }
 
 export async function recordApiScanIncident({ ip, path, method, now = Date.now() }) {

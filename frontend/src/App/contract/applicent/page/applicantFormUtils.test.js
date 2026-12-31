@@ -116,6 +116,7 @@ test('computes live contract form progress and section completion flags', () => 
     const empty = computeCreateContractProgress({});
     assert.equal(empty.percent, 0);
     assert.equal(empty.customerInfoComplete, false);
+    assert.equal(empty.customerContactComplete, false);
 
     const partial = computeCreateContractProgress({
         nameEn: 'SOKHA',
@@ -131,7 +132,18 @@ test('computes live contract form progress and section completion flags', () => 
     });
     assert.equal(partial.percent, 100);
     assert.equal(partial.customerInfoComplete, true);
+    assert.equal(partial.customerContactComplete, true);
     assert.equal(partial.customerAddressComplete, true);
     assert.equal(partial.contractComplete, true);
     assert.equal(partial.deviceComplete, true);
+});
+
+test('tracks Contact completion separately from Information', () => {
+    const progress = computeCreateContractProgress({
+        nameEn: 'SOKHA',
+        idType: 'National ID',
+    });
+
+    assert.equal(progress.customerInfoComplete, true);
+    assert.equal(progress.customerContactComplete, false);
 });

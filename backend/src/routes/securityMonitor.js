@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import SecurityAlertConfig from '../models/SecurityAlertConfig.js';
 import SecurityEvent from '../models/SecurityEvent.js';
 import SecurityIpRule from '../models/SecurityIpRule.js';
+import { loginIpRateLimiter } from '../middleware/loginIpRateLimit.js';
 import {
   SECURITY_ALERT_CONFIG_ID,
   testSecurityTelegramConfig,
@@ -165,11 +166,70 @@ router.get('/rules', async (req, res, next) => {
   }
 });
 
+router.get('/locks', async (req, res, next) => {
+  try {
+    const now = new Date();
+    const ipSearch = buildIpSearch(req.query.ip);
+    const activeLocks = new Map();
+    loginIpRateLimiter.getActiveLocks(now.getTime())
+      .filter(({ ip }) => !ipSearch.ip || ipSearch.ip.test(ip))
+      .forEach((lock) => activeLocks.set(lock.ip, lock));
+
+    const [countRules, permanentlyBlockedIps] = await Promise.all([
+      SecurityIpRule.find({
+        mode: 'count',
+        isActive: true,
+        blockedUntil: { $gt: now },
+        ...ipSearch,
+      }).select('ip blockedUntil').lean(),
+      SecurityIpRule.distinct('ip', {
+        mode: 'block',
+        isActive: true,
+        ...ipSearch,
+      }),
+    ]);
+    permanentlyBlockedIps.forEach((ip) => activeLocks.delete(ip));
+    countRules.forEach((rule) => {
+      const current = activeLocks.get(rule.ip);
+      if (!current
+        || new Date(rule.blockedUntil).getTime() >= new Date(current.blockedUntil).getTime()) {
+        activeLocks.set(rule.ip, {
+          ip: rule.ip,
+          source: 'count_rule',
+          blockedUntil: rule.blockedUntil,
+        });
+      }
+    });
+
+    return res.json({
+      locks: [...activeLocks.values()]
+        .map((lock) => ({
+          ...lock,
+          remainingSeconds: Math.max(
+            0,
+            Math.ceil((new Date(lock.blockedUntil).getTime() - now.getTime()) / 1000),
+          ),
+        }))
+        .sort((left, right) => (
+          new Date(left.blockedUntil).getTime() - new Date(right.blockedUntil).getTime()
+        )),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.post('/rules', async (req, res, next) => {
   try {
     const ip = normalizeIp(req.body?.ip);
     const mode = req.body?.mode;
     if (!['block', 'count'].includes(mode)) throw requestError('Select Block or Count mode');
+    const countThreshold = req.body?.countThreshold === undefined
+      ? 5
+      : Number(req.body.countThreshold);
+    if (!Number.isInteger(countThreshold) || countThreshold < 1 || countThreshold > 50) {
+      throw requestError('Count threshold must be a whole number from 1 to 50');
+    }
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
     const rule = await SecurityIpRule.findOneAndUpdate(
       { ip },
@@ -177,11 +237,13 @@ router.post('/rules', async (req, res, next) => {
         $set: {
           mode,
           isActive: true,
-          countThreshold: 5,
+          countThreshold: mode === 'count' ? countThreshold : 5,
           windowSeconds: 60,
           failureCount: 0,
           windowStartedAt: null,
           alertedWindowStartedAt: null,
+          lockoutLevel: 0,
+          blockedUntil: null,
           reason,
           createdBy: req.account?._id || null,
           expiresAt: null,
@@ -189,7 +251,9 @@ router.post('/rules', async (req, res, next) => {
       },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
     ).lean();
-    const action = mode === 'block' ? 'Blocked' : 'Added to failed-login monitoring';
+    const action = mode === 'block'
+      ? 'Blocked'
+      : `Added to automatic Count after ${countThreshold} failed sign-ins per 60 seconds`;
     await SecurityEvent.create({
       type: 'ip_rule_added',
       ip,
@@ -213,12 +277,14 @@ router.delete('/rules/:id', async (req, res, next) => {
         $set: {
           isActive: false,
           failureCount: 0,
+          blockedUntil: null,
           expiresAt: new Date(Date.now() + HISTORY_RETENTION_MS),
         },
       },
       { new: false },
     ).lean();
     if (!rule) return res.status(404).json({ message: 'Active IP rule was not found' });
+    if (rule.mode === 'count') loginIpRateLimiter.releaseIp(rule.ip);
     await SecurityEvent.create({
       type: 'ip_rule_released',
       ip: rule.ip,
@@ -227,6 +293,38 @@ router.delete('/rules/:id', async (req, res, next) => {
       description: `${rule.mode === 'block' ? 'IP block released' : 'IP count monitoring removed'} by SuperAdmin.`,
     });
     return res.json({ rule: { ...rule, isActive: false } });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/locks/release', async (req, res, next) => {
+  try {
+    const ip = normalizeIp(req.body?.ip);
+    const ruleResult = await SecurityIpRule.updateMany(
+      { ip, mode: 'count', isActive: true },
+      {
+        $set: {
+          isActive: false,
+          failureCount: 0,
+          blockedUntil: null,
+          expiresAt: new Date(Date.now() + HISTORY_RETENTION_MS),
+        },
+      },
+    );
+    const hadRuntimeLock = loginIpRateLimiter.getActiveLocks().some((lock) => lock.ip === ip);
+    if (!ruleResult.modifiedCount && !hadRuntimeLock) {
+      return res.status(404).json({ message: 'An active Count lock was not found for this IP' });
+    }
+    loginIpRateLimiter.releaseIp(ip);
+    await SecurityEvent.create({
+      type: 'ip_rule_released',
+      ip,
+      ruleMode: 'count',
+      createdBy: req.account?._id || null,
+      description: 'Active Count lock released and Count rules disabled by SuperAdmin.',
+    });
+    return res.json({ success: true });
   } catch (error) {
     return next(error);
   }

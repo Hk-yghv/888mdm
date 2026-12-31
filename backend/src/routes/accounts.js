@@ -15,6 +15,7 @@ import { includesAllBrands } from '../utils/settingsReadAccess.js';
 import { canManageBrand } from '../utils/brandAccess.js';
 import { validatePermissions } from '../utils/permissions.js';
 import {
+  ACCOUNT_ONLINE_WINDOW_MS,
   getAccountOnlineStatus,
   getAccountTelegramChatIds,
   getActiveTwoFactorOtp,
@@ -26,6 +27,8 @@ export { validatePermissions };
 
 const router = Router();
 const scrypt = promisify(scryptCallback);
+const ACCOUNT_LIST_ROUTE = '/settings/account/list';
+const ACCOUNT_LIST_TAB_PERMISSION = `${ACCOUNT_LIST_ROUTE}::tab:accounts`;
 
 function requestError(message, status = 400) {
   const error = new Error(message);
@@ -238,6 +241,59 @@ function isProtectedAdministrator(account) {
     || (protectedUsername && account?.username === protectedUsername));
 }
 
+function canManageAccountDevices(req) {
+  if (req.isSuperAdmin) return true;
+  const permissions = req.account?.permissions || {};
+  if (!Object.keys(permissions).length) return true;
+  return permissions[ACCOUNT_LIST_ROUTE]?.read === true
+    && permissions[ACCOUNT_LIST_TAB_PERMISSION]?.read === true
+    && permissions[ACCOUNT_LIST_TAB_PERMISSION]?.edit === true;
+}
+
+async function getAccountForDeviceManagement(req, accountId) {
+  if (!mongoose.isValidObjectId(accountId)) throw requestError('Invalid Account ID');
+  if (!canManageAccountDevices(req)) {
+    throw requestError('Account Edit permission is required to manage devices', 403);
+  }
+  const account = await Account.findOne(getAccountUpdateFilter(req, accountId))
+    .select('accountId name brandId isActive isSuperAdmin authVersion maxDeviceSessions +activeSessions')
+    .lean();
+  if (!account) throw requestError('Account was not found', 404);
+  if (isProtectedAdministrator(account)) {
+    throw requestError('The protected Administrator Account devices cannot be changed', 409);
+  }
+  if (!canManageBrand(req, account.brandId)) {
+    throw requestError('Accounts can only be managed in your Brand', 403);
+  }
+  return account;
+}
+
+function getActiveDeviceSessions(account, now) {
+  if (!account.isActive) return [];
+  const maxDeviceSessions = Math.min(
+    20,
+    Math.max(1, Math.floor(Number(account.maxDeviceSessions) || 1)),
+  );
+  return (account.activeSessions || [])
+    .filter((session) => (
+      Number(session.authVersion || 0) === (Number(account.authVersion) || 0)
+      && new Date(session.expiresAt || 0).getTime() > now
+    ))
+    .slice(-maxDeviceSessions)
+    .map((session) => {
+      const lastSeenAt = session.lastSeenAt || session.createdAt;
+      return {
+        sessionId: session.sessionId,
+        deviceLabel: session.deviceLabel || 'Unknown device',
+        ipAddress: session.ipAddress || '',
+        createdAt: session.createdAt,
+        lastSeenAt,
+        expiresAt: session.expiresAt,
+        isOnline: new Date(lastSeenAt || 0).getTime() >= now - ACCOUNT_ONLINE_WINDOW_MS,
+      };
+    });
+}
+
 async function ensureRoleCapacity(roleId, brandId) {
   const role = await Role.findOne({ _id: roleId, brandId }).select('name userLimit').lean();
   if (!role) throw requestError('Selected Role was not found');
@@ -331,6 +387,68 @@ router.get('/', async (req, res, next) => {
       })),
       totalContractStats: { customerCount: totalCustomerCount, totalAmount },
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/:id/sessions', async (req, res, next) => {
+  try {
+    const account = await getAccountForDeviceManagement(req, req.params.id);
+    const devices = getActiveDeviceSessions(account, Date.now());
+    res.set('Cache-Control', 'no-store');
+    return res.json({ devices });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/:id/sessions/:sessionId/command', async (req, res, next) => {
+  try {
+    const account = await getAccountForDeviceManagement(req, req.params.id);
+    const { sessionId } = req.params;
+    const action = req.body?.action;
+    if (!/^[A-Za-z0-9_-]{20,80}$/.test(sessionId)) {
+      throw requestError('Invalid device session ID');
+    }
+    if (!['logout', 'reload'].includes(action)) {
+      throw requestError('Action must be logout or reload');
+    }
+
+    const now = new Date();
+    const device = getActiveDeviceSessions(account, now.getTime())
+      .find((session) => session.sessionId === sessionId);
+    if (!device) return res.status(404).json({ message: 'Active device session was not found' });
+
+    const sessionFilter = {
+      _id: account._id,
+      activeSessions: {
+        $elemMatch: {
+          sessionId,
+          authVersion: Number(account.authVersion) || 0,
+          expiresAt: { $gt: now },
+        },
+      },
+    };
+    const update = action === 'logout'
+      ? { $pull: { activeSessions: { sessionId } } }
+      : {
+        $set: {
+          'activeSessions.$.pendingCommand': 'reload',
+          'activeSessions.$.commandIssuedAt': now,
+        },
+      };
+    const result = await Account.updateOne(sessionFilter, update);
+    if (result.modifiedCount !== 1) {
+      return res.status(409).json({ message: 'The device session changed before the action was applied' });
+    }
+
+    await addHistory(
+      account,
+      action === 'logout' ? 'force_logout' : 'force_reload',
+      `${device.deviceLabel} · ${device.ipAddress || 'IP unavailable'}`,
+    );
+    return res.json({ success: true, action });
   } catch (error) {
     return next(error);
   }
@@ -448,7 +566,7 @@ router.put('/profile', async (req, res, next) => {
     account.twoFactorAttempts = 0;
     account.twoFactorRememberDevice = false;
     await account.save();
-    const session = await registerAccountSession(account._id);
+    const session = await registerAccountSession(account._id, req);
     setSessionCookie(res, session.account, session.sessionId);
     await account.populate(populateFields);
     return res.json({ account: publicAccount(account) });

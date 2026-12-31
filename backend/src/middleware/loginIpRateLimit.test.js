@@ -87,3 +87,34 @@ test('locks IPs after three failed logins, escalates each time, and resets after
     assert.equal(result.retryAfterSeconds, attempt === 2 ? 30 : 0);
   }
 });
+
+test('lists and releases active IP cooldowns', () => {
+  let currentTime = 1000;
+  const limiter = createLoginIpRateLimiter({ now: () => currentTime });
+  const ip = '203.0.113.9';
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    makeRequest(limiter, ip);
+    limiter.recordFailure(ip);
+  }
+
+  assert.deepEqual(limiter.getActiveLocks(), [{
+    ip,
+    source: 'failed_login',
+    blockedUntil: new Date(currentTime + 30_000).toISOString(),
+  }]);
+  limiter.releaseIp(ip);
+  assert.deepEqual(limiter.getActiveLocks(), []);
+});
+
+test('uses the configured Count threshold instead of the default IP failure threshold', () => {
+  let currentTime = 1_000;
+  const limiter = createLoginIpRateLimiter({ now: () => currentTime });
+
+  for (let attempt = 1; attempt < 5; attempt += 1) {
+    assert.deepEqual(limiter.recordFailure('203.0.113.15', 5), { retryAfterSeconds: 0 });
+  }
+  assert.equal(limiter.recordFailure('203.0.113.15', 5).retryAfterSeconds, 30);
+  currentTime += 30_000;
+  assert.deepEqual(limiter.recordFailure('203.0.113.15', 5), { retryAfterSeconds: 0 });
+});
