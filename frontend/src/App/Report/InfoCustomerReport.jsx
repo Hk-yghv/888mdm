@@ -1,8 +1,14 @@
 import { useMemo } from 'react';
 import useContractList from '../contract/hooks/useContractList';
 import { getCustomerAge, getFirstCycleCustomerGroups } from './customerReportUtils';
+import { normalizeRelativePhones } from '../../utils/relativePhones';
 
 const getCustomerName = (data) => [data.nameEn, data.nameKh].filter(Boolean).join(' / ') || '—';
+const getPhoneNumbers = (...values) => values
+    .flatMap((value) => Array.isArray(value) ? value : [value])
+    .map((value) => (value && typeof value === 'object' ? value.phone : value))
+    .filter(Boolean)
+    .join(', ') || '—';
 
 const getAddress = (data, type) => [
     data[`${type}House`] && `ផ្ទះ ${data[`${type}House`]}`,
@@ -30,29 +36,31 @@ function InfoCustomerReport() {
                 <h1 className="text-2xl font-bold leading-tight text-gray-800">Info customer</h1>
             </header>
             <div className="mt-4 w-full max-w-full overflow-x-auto border border-gray-300 bg-white shadow-sm">
-                <table className="min-w-[1500px] w-full table-fixed border-collapse border border-gray-800 text-left text-xs">
+                <table className="min-w-[1800px] w-full table-fixed border-collapse border border-gray-800 text-left text-xs">
                     <thead className="bg-[#f7deb0] text-gray-900">
                         <tr>
                             <th className="w-[4%] border border-black px-2 py-4 text-center">No</th>
-                            <th className="w-[11%] border border-black px-2 py-4 text-center">idcustomer</th>
-                            <th className="w-[15%] border border-black px-2 py-4 text-center">Customer name</th>
-                            <th className="w-[8%] border border-black px-2 py-4 text-center">Date of birth</th>
-                            <th className="w-[5%] border border-black px-2 py-4 text-center">Age</th>
-                            <th className="w-[16%] border border-black px-2 py-4 text-center">Current address</th>
-                            <th className="w-[16%] border border-black px-2 py-4 text-center">Birth Address</th>
-                            <th className="w-[16%] border border-black px-2 py-4 text-center">Permanent Address</th>
-                            <th className="w-[9%] border border-black px-2 py-4 text-center">ប្រភេទបញ្ចាំ</th>
+                            <th className="w-[9%] border border-black px-2 py-4 text-center">idcustomer</th>
+                            <th className="w-[12%] border border-black px-2 py-4 text-center">Customer name</th>
+                            <th className="w-[7%] border border-black px-2 py-4 text-center">Date of birth</th>
+                            <th className="w-[4%] border border-black px-2 py-4 text-center">Age</th>
+                            <th className="w-[12%] border border-black px-2 py-4 text-center">Current address</th>
+                            <th className="w-[12%] border border-black px-2 py-4 text-center">Birth Address</th>
+                            <th className="w-[12%] border border-black px-2 py-4 text-center">Permanent Address</th>
+                            <th className="w-[8%] border border-black px-2 py-4 text-center">Phone number</th>
+                            <th className="w-[8%] border border-black px-2 py-4 text-center">Relative phone number</th>
+                            <th className="w-[12%] border border-black px-2 py-4 text-center">ប្រភេទបញ្ចាំ</th>
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-200 text-gray-800">
                         {loading && (
-                            <tr><td colSpan={9} className="p-6 text-center text-gray-500">Loading customer information…</td></tr>
+                            <tr><td colSpan={11} className="p-6 text-center text-gray-500">Loading customer information…</td></tr>
                         )}
                         {!loading && error && (
-                            <tr><td colSpan={9} role="alert" className="p-6 text-center text-red-600">{error}</td></tr>
+                            <tr><td colSpan={11} role="alert" className="p-6 text-center text-red-600">{error}</td></tr>
                         )}
                         {!loading && !error && !customers.length && (
-                            <tr><td colSpan={9} className="p-6 text-center text-gray-500">No first-cycle customers found.</td></tr>
+                            <tr><td colSpan={11} className="p-6 text-center text-gray-500">No first-cycle customers found.</td></tr>
                         )}
                         {!loading && !error && customers.map((customer, index) => {
                             const data = customer.latestContract?.data || {};
@@ -66,6 +74,8 @@ function InfoCustomerReport() {
                                     <td className="border border-black px-3 py-2">{getAddress(data, 'current')}</td>
                                     <td className="border border-black px-3 py-2">{getAddress(data, 'birth')}</td>
                                     <td className="border border-black px-3 py-2">{getAddress(data, 'permanent')}</td>
+                                    <td className="border border-black px-3 py-2">{getPhoneNumbers(data.phones, data.phoneNumber, data.phone)}</td>
+                                    <td className="border border-black px-3 py-2">{getPhoneNumbers(normalizeRelativePhones(data.relativePhones).map((relative) => relative.phone))}</td>
                                     <td className="border border-black px-3 py-2">{getPawnType(data)}</td>
                                 </tr>
                             );
@@ -74,7 +84,7 @@ function InfoCustomerReport() {
                     {!loading && !error && (
                         <tfoot className="border-t-2 border-gray-800 bg-[#f7deb0] font-bold text-gray-900">
                             <tr>
-                                <td colSpan={8} className="border border-gray-800 px-3 py-3">សរុបអតិថិជន</td>
+                                <td colSpan={10} className="border border-gray-800 px-3 py-3">សរុបអតិថិជន</td>
                                 <td className="border border-gray-800 px-3 py-3 text-center">{customers.length.toLocaleString()}</td>
                             </tr>
                         </tfoot>

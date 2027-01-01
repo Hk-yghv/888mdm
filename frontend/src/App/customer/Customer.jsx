@@ -1,10 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { FaEye } from 'react-icons/fa';
+import { MdClose } from 'react-icons/md';
 import { useSearchParams } from 'react-router-dom';
 import { getCustomerDetails } from '../../services/contracts';
 import formatDateTime from '../contract/utils/formatDateTime';
 import { normalizeRelativePhones } from '../../utils/relativePhones';
 import Route from '../../routes/Routes.json';
 import { usePageActionPermissions } from '../../utils/pageTabPermissions';
+import { normalizeHistoryServiceEntries } from '../contract/applicent/page/applicantFormUtils';
+import { getInstallmentRows } from '../installment/installment/installmentRows';
+import { getAutoWaive, getNonComplianceTotal, getSystemFeeTotal } from '../installment/installment/repaymentScheduleUtils';
+import ReceiptLink from '../installment/Recipt/components/ReceiptLink';
 import CustomerPortalQrModal from './CustomerPortalQrModal';
 
 const TABS = [
@@ -14,6 +20,19 @@ const TABS = [
     { id: 'contracts', label: 'Contracts' },
     { id: 'registration', label: 'Registration / Approve' },
     { id: 'payments', label: 'Payment Accounting' },
+];
+const ADDRESS_TYPES = [
+    { prefix: 'birth', label: 'Birth Address' },
+    { prefix: 'permanent', label: 'Permanent Address' },
+    { prefix: 'current', label: 'Current Address' },
+];
+const ADDRESS_FIELDS = [
+    { suffix: 'Province', label: 'Province' },
+    { suffix: 'District', label: 'District' },
+    { suffix: 'Commune', label: 'Commune' },
+    { suffix: 'Village', label: 'Village' },
+    { suffix: 'Street', label: 'Street' },
+    { suffix: 'House', label: 'House' },
 ];
 
 function displayValue(value) {
@@ -43,23 +62,26 @@ function formatBirthDate(value) {
 }
 
 function formatAmount(value) {
+    if (value === undefined || value === null || value === '') return '—';
     const amount = Number(value);
     return Number.isFinite(amount) ? `$ ${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—';
+}
+
+function formatInstallmentAmount(value) {
+    const amount = Number(value);
+    return Number.isFinite(amount)
+        ? `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+        : '—';
 }
 
 function formatStatus(value) {
     return displayValue(value).replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function joinAddress(data, prefix) {
-    return [
-        data[`${prefix}House`],
-        data[`${prefix}Street`],
-        data[`${prefix}Village`],
-        data[`${prefix}Commune`],
-        data[`${prefix}District`],
-        data[`${prefix}Province`],
-    ].filter(Boolean).join(', ') || '—';
+function getHistoryServices(value) {
+    return normalizeHistoryServiceEntries(value).filter((entry) => (
+        [entry.name, entry.status, entry.description].some((field) => String(field || '').trim())
+    ));
 }
 
 function DetailField({ label, value }) {
@@ -71,11 +93,71 @@ function DetailField({ label, value }) {
     );
 }
 
+function CustomerAddressTable({ data }) {
+    return (
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <table className="min-w-[1050px] w-full text-left text-sm">
+                <thead className="bg-slate-100 text-xs uppercase text-slate-600">
+                    <tr>
+                        <th className="px-4 py-3">Address Type</th>
+                        {ADDRESS_FIELDS.map(({ suffix, label }) => (
+                            <th key={suffix} className="px-4 py-3">{label}</th>
+                        ))}
+                    </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                    {ADDRESS_TYPES.map(({ prefix, label }) => (
+                        <tr key={prefix} className="hover:bg-slate-50">
+                            <th scope="row" className="whitespace-nowrap px-4 py-3 font-semibold text-slate-700">{label}</th>
+                            {ADDRESS_FIELDS.map(({ suffix }) => (
+                                <td key={suffix} className="whitespace-nowrap px-4 py-3 text-slate-700">
+                                    {displayValue(data[`${prefix}${suffix}`])}
+                                </td>
+                            ))}
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
+}
+
 function SectionTitle({ children }) {
     return <h2 className="mb-4 text-lg font-bold text-slate-800">{children}</h2>;
 }
 
-function RelativePhonesTable({ value, customerName }) {
+function getInstallmentStatus(item, latestPayment, paidOffMonth) {
+    if (paidOffMonth !== undefined && item.installment > paidOffMonth) return '';
+    if (latestPayment?.kind === 'payoff' && ['Paid', 'Paid off'].includes(latestPayment.status)) {
+        return 'Paid off';
+    }
+    if (item.dueStatus === 'Overdue') {
+        return `Overdue ${item.lateDays} ${item.lateDays === 1 ? 'day' : 'days'}`;
+    }
+    if (item.dueStatus === 'Due Today') return 'Due Today';
+    if (item.dueStatus === 'Upcoming' && Number.isFinite(item.daysFromDue) && item.daysFromDue > 0) {
+        return `Due in ${item.daysFromDue} ${item.daysFromDue === 1 ? 'day' : 'days'}`;
+    }
+    return item.dueStatus;
+}
+
+function InstallmentStatus({ value }) {
+    const color = value === 'Paid' || value === 'Paid off'
+        ? 'bg-green-500'
+        : value.startsWith('Overdue')
+            ? 'bg-red-500'
+            : value === 'Pending Paid' || value === 'Due Today'
+                ? 'bg-amber-500'
+                : 'bg-blue-600';
+
+    return (
+        <span className={`block w-fit rounded-full px-2 py-1 text-[10px] font-bold text-white ${color}`}>
+            {value}
+        </span>
+    );
+}
+
+function RelativePhonesTable({ value }) {
     const relatives = normalizeRelativePhones(value).filter((relative) => (
         relative.name || relative.phone || relative.relationship
     ));
@@ -87,7 +169,7 @@ function RelativePhonesTable({ value, customerName }) {
                 <table className="min-w-[600px] w-full text-left text-sm">
                     <thead className="bg-slate-100 text-xs uppercase text-slate-600">
                         <tr>
-                            <th className="px-4 py-3">Customer Name</th>
+                            <th className="px-4 py-3">Relative Name</th>
                             <th className="px-4 py-3">Relationship</th>
                             <th className="px-4 py-3">Phone Number</th>
                         </tr>
@@ -95,7 +177,7 @@ function RelativePhonesTable({ value, customerName }) {
                     <tbody className="divide-y divide-slate-100">
                         {relatives.map((relative, index) => (
                             <tr key={`${relative.phone}-${index}`} className="hover:bg-slate-50">
-                                <td className="px-4 py-3">{displayValue(customerName)}</td>
+                                <td className="px-4 py-3">{displayValue(relative.name)}</td>
                                 <td className="px-4 py-3">{displayValue(relative.relationship)}</td>
                                 <td className="px-4 py-3">{displayValue(relative.phone)}</td>
                             </tr>
@@ -113,6 +195,68 @@ function RelativePhonesTable({ value, customerName }) {
 function formatActionDate(action) {
     if (!action) return '—';
     return formatDateTime(action.date, action.time);
+}
+
+function HistoryServiceModal({ contractNumber, entries, onClose }) {
+    useEffect(() => {
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [onClose]);
+
+    return (
+        <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4"
+            role="presentation"
+            onMouseDown={(event) => {
+                if (event.target === event.currentTarget) onClose();
+            }}
+        >
+            <section
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="customer-history-service-title"
+                className="max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"
+            >
+                <div className="mb-4 flex items-start justify-between gap-4">
+                    <div>
+                        <h2 id="customer-history-service-title" className="text-lg font-bold text-slate-900">History Service</h2>
+                        <p className="mt-1 text-sm text-slate-500">Contract {displayValue(contractNumber)}</p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Close History Service"
+                        className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+                    >
+                        <MdClose className="text-xl" />
+                    </button>
+                </div>
+                <div className="overflow-x-auto rounded-lg border border-slate-200">
+                    <table className="min-w-[560px] w-full text-left text-sm">
+                        <thead className="bg-slate-100 text-xs uppercase text-slate-600">
+                            <tr>
+                                <th className="px-4 py-3">History Service Name</th>
+                                <th className="px-4 py-3">Status</th>
+                                <th className="px-4 py-3">Description</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {entries.map((entry, index) => (
+                                <tr key={`${entry.settingId || entry.name}-${index}`}>
+                                    <td className="px-4 py-3">{displayValue(entry.name)}</td>
+                                    <td className="px-4 py-3">{displayValue(entry.status)}</td>
+                                    <td className="px-4 py-3">{displayValue(entry.description)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    );
 }
 
 function PaymentHistory({ contracts }) {
@@ -224,15 +368,16 @@ export default function Customer() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [activeTab, setActiveTab] = useState('personal');
-    const [selectedContractId, setSelectedContractId] = useState('');
     const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+    const [historyServiceModal, setHistoryServiceModal] = useState(null);
+    const closeHistoryServiceModal = useCallback(() => setHistoryServiceModal(null), []);
 
     useEffect(() => {
         if (!customerId) {
             setCustomer(null);
             setError('');
             setLoading(false);
-            setSelectedContractId('');
+            setHistoryServiceModal(null);
             setActiveTab('personal');
             return undefined;
         }
@@ -241,14 +386,13 @@ export default function Customer() {
         setLoading(true);
         setError('');
         setCustomer(null);
-        setSelectedContractId('');
+        setHistoryServiceModal(null);
         setActiveTab('personal');
 
         getCustomerDetails(customerId)
             .then((result) => {
                 if (!isCurrent) return;
                 setCustomer(result);
-                setSelectedContractId(String(result.contracts[result.contracts.length - 1]._id));
             })
             .catch((requestError) => {
                 if (isCurrent) setError(requestError.message || 'Unable to load customer details.');
@@ -265,8 +409,31 @@ export default function Customer() {
     const contracts = customer?.contracts || [];
     const latestContract = contracts[contracts.length - 1];
     const latestData = latestContract?.data || {};
-    const selectedContract = contracts.find((contract) => String(contract._id) === selectedContractId);
-    const selectedData = selectedContract?.data || {};
+    const paymentScheduleRows = useMemo(() => getInstallmentRows(contracts), [contracts]);
+    const paidOffMonthByContract = useMemo(() => {
+        const monthsByContract = new Map();
+        paymentScheduleRows.forEach((item) => {
+            const contractId = String(item.contract._id);
+            const payments = Array.isArray(item.row.payments) ? item.row.payments : [];
+            payments
+                .filter((payment) => payment.kind === 'payoff' && ['Paid', 'Paid off'].includes(payment.status))
+                .forEach((payment) => {
+                    const allocations = Array.isArray(payment.allocations) && payment.allocations.length
+                        ? payment.allocations
+                        : [{ month: item.installment }];
+                    allocations.forEach((allocation) => {
+                        const month = Number(allocation.month);
+                        if (!Number.isFinite(month)) return;
+                        const currentMonth = monthsByContract.get(contractId);
+                        monthsByContract.set(
+                            contractId,
+                            currentMonth === undefined ? month : Math.min(currentMonth, month),
+                        );
+                    });
+                });
+        });
+        return monthsByContract;
+    }, [paymentScheduleRows]);
 
     return (
         <main className="mx-auto w-full max-w-[1500px] p-4 md:p-6">
@@ -347,7 +514,6 @@ export default function Customer() {
                                 </dl>
                                 <RelativePhonesTable
                                     value={latestData.relativePhones}
-                                    customerName={[latestData.nameEn, latestData.nameKh].filter(Boolean).join(' - ')}
                                 />
                             </>
                         )}
@@ -355,47 +521,71 @@ export default function Customer() {
                         {activeTab === 'address' && (
                             <>
                                 <SectionTitle>Address Information</SectionTitle>
-                                <div className="grid gap-4 lg:grid-cols-2">
-                                    <article className="rounded-lg border border-slate-200 bg-white p-4">
-                                        <h3 className="mb-3 font-semibold text-slate-800">Current address</h3>
-                                        <p className="text-sm leading-6 text-slate-700">{joinAddress(latestData, 'current')}</p>
-                                    </article>
-                                    <article className="rounded-lg border border-slate-200 bg-white p-4">
-                                        <h3 className="mb-3 font-semibold text-slate-800">Permanent address</h3>
-                                        <p className="text-sm leading-6 text-slate-700">{joinAddress(latestData, 'permanent')}</p>
-                                    </article>
-                                    <article className="rounded-lg border border-slate-200 bg-white p-4">
-                                        <h3 className="mb-3 font-semibold text-slate-800">Birth address</h3>
-                                        <p className="text-sm leading-6 text-slate-700">{joinAddress(latestData, 'birth')}</p>
-                                    </article>
-                                </div>
+                                <CustomerAddressTable data={latestData} />
                             </>
                         )}
 
                         {activeTab === 'device' && (
                             <>
                                 <SectionTitle>Device History</SectionTitle>
-                                <div className="grid gap-4 lg:grid-cols-2">
-                                    {contracts.map((contract, index) => {
-                                        const data = contract.data || {};
-                                        return (
-                                            <article key={contract._id} className="rounded-lg border border-slate-200 bg-white p-4">
-                                                <div className="mb-3 flex items-center justify-between gap-3">
-                                                    <h3 className="font-semibold text-slate-800">Contract {index + 1}</h3>
-                                                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{formatStatus(contract.status)}</span>
-                                                </div>
-                                                <dl className="grid gap-2 sm:grid-cols-2">
-                                                    <DetailField label="Contract number" value={contract.contractNumber} />
-                                                    <DetailField label="Product" value={data.product} />
-                                                    <DetailField label="Device model" value={data.deviceModel} />
-                                                    <DetailField label="Color" value={data.color} />
-                                                    <DetailField label="Model / capacity" value={[data.modelNumber, data.capacity].filter(Boolean).join(' / ')} />
-                                                    <DetailField label="Serial number" value={data.serialNumber} />
-                                                    <DetailField label="IMEI" value={data.imei} />
-                                                </dl>
-                                            </article>
-                                        );
-                                    })}
+                                <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                                    <table className="min-w-[1600px] w-full text-left text-sm">
+                                        <thead className="bg-slate-100 text-xs uppercase text-slate-600">
+                                            <tr>
+                                                <th className="px-3 py-3">Contract</th>
+                                                <th className="px-3 py-3">Status</th>
+                                                <th className="px-3 py-3">Product Type</th>
+                                                <th className="px-3 py-3">Product</th>
+                                                <th className="px-3 py-3">Device Model</th>
+                                                <th className="px-3 py-3">Color</th>
+                                                <th className="px-3 py-3">Model Number</th>
+                                                <th className="px-3 py-3">Capacity</th>
+                                                <th className="px-3 py-3">Serial Number</th>
+                                                <th className="px-3 py-3">IMEI</th>
+                                                <th className="px-3 py-3 text-right">Market Price</th>
+                                                <th className="px-3 py-3 text-right">Hot Sale</th>
+                                                <th className="px-3 py-3 text-center">History Service</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {contracts.map((contract) => {
+                                                const data = contract.data || {};
+                                                const historyServices = getHistoryServices(data.historyService);
+                                                return (
+                                                    <tr key={contract._id} className="hover:bg-slate-50">
+                                                        <td className="whitespace-nowrap px-3 py-3">{displayValue(contract.contractNumber)}</td>
+                                                        <td className="whitespace-nowrap px-3 py-3">{formatStatus(contract.status)}</td>
+                                                        <td className="px-3 py-3">{displayValue(data.productType)}</td>
+                                                        <td className="px-3 py-3">{displayValue(data.product)}</td>
+                                                        <td className="px-3 py-3">{displayValue(data.deviceModel)}</td>
+                                                        <td className="px-3 py-3">{displayValue(data.color)}</td>
+                                                        <td className="px-3 py-3">{displayValue(data.modelNumber)}</td>
+                                                        <td className="px-3 py-3">{displayValue(data.capacity)}</td>
+                                                        <td className="whitespace-nowrap px-3 py-3">{displayValue(data.serialNumber)}</td>
+                                                        <td className="whitespace-nowrap px-3 py-3">{displayValue(data.imei)}</td>
+                                                        <td className="whitespace-nowrap px-3 py-3 text-right">{formatAmount(data.marketPrice)}</td>
+                                                        <td className="whitespace-nowrap px-3 py-3 text-right">{formatAmount(data.hotSale)}</td>
+                                                        <td className="px-3 py-3 text-center">
+                                                            {historyServices.length > 0 ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setHistoryServiceModal({
+                                                                        contractNumber: contract.contractNumber,
+                                                                        entries: historyServices,
+                                                                    })}
+                                                                    className="inline-flex items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-800 hover:bg-violet-100"
+                                                                    aria-label={`View History Service for contract ${displayValue(contract.contractNumber)}`}
+                                                                >
+                                                                    <FaEye aria-hidden="true" />
+                                                                    View
+                                                                </button>
+                                                            ) : '—'}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
                                 </div>
                             </>
                         )}
@@ -403,86 +593,131 @@ export default function Customer() {
                         {activeTab === 'contracts' && (
                             <>
                                 <SectionTitle>All Contracts</SectionTitle>
-                                <div className="grid gap-4 xl:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.8fr)]">
-                                    <div className="space-y-2">
-                                        {contracts.map((contract, index) => (
-                                            <button
-                                                key={contract._id}
-                                                type="button"
-                                                onClick={() => setSelectedContractId(String(contract._id))}
-                                                className={`w-full rounded-lg border p-4 text-left transition-colors ${
-                                                    String(contract._id) === selectedContractId
-                                                        ? 'border-violet-800 bg-violet-50 ring-1 ring-violet-800'
-                                                        : 'border-slate-200 bg-white hover:border-violet-300'
-                                                }`}
-                                            >
-                                                <span className="flex items-center justify-between gap-3">
-                                                    <span className="font-semibold text-slate-800">Contract {index + 1}</span>
-                                                    <span className="text-xs text-slate-500">{formatStatus(contract.status)}</span>
-                                                </span>
-                                                <span className="mt-1 block text-sm text-slate-600">{displayValue(contract.contractNumber)}</span>
-                                                <span className="mt-1 block text-xs text-slate-500">{formatDate(contract.registrationDate || contract.createdAt)}</span>
-                                            </button>
-                                        ))}
-                                    </div>
-
-                                    {selectedContract ? (
-                                        <article className="rounded-lg border border-slate-200 bg-white p-4 md:p-5">
-                                            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-                                                <div>
-                                                    <h3 className="text-lg font-bold text-slate-800">{displayValue(selectedContract.contractNumber)}</h3>
-                                                    <p className="mt-1 text-sm text-slate-500">
-                                                        {formatDate(selectedContract.registrationDate || selectedContract.createdAt)}
-                                                    </p>
-                                                </div>
-                                                <span className="rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-900">{formatStatus(selectedContract.status)}</span>
-                                            </div>
-                                            <dl className="grid gap-3 sm:grid-cols-2">
-                                                <DetailField label="Customer" value={selectedData.nameEn || selectedData.nameKh} />
-                                                <DetailField label="Brand / Subbrand" value={[selectedData.brand, selectedData.subBrand].filter(Boolean).join(' / ')} />
-                                                <DetailField label="Product" value={selectedData.product} />
-                                                <DetailField label="Term" value={selectedData.term} />
-                                                <DetailField label="Frequency" value={selectedData.frequency} />
-                                                <DetailField label="Principal" value={formatAmount(selectedData.principal ?? selectedData.pawnPrice)} />
-                                                <DetailField label="Interest rate" value={selectedData.interestRate ? `${selectedData.interestRate}%` : '—'} />
-                                                <DetailField label="Created by" value={selectedContract.createBy} />
-                                            </dl>
-                                            {Array.isArray(selectedContract.paymentSchedule?.rows) && selectedContract.paymentSchedule.rows.length > 0 && (
-                                                <div className="mt-6">
-                                                    <h4 className="mb-3 font-semibold text-slate-800">Repayment schedule</h4>
-                                                    <div className="overflow-x-auto rounded-lg border border-slate-200">
-                                                        <table className="min-w-[620px] w-full text-left text-sm">
-                                                            <thead className="bg-slate-100 text-xs uppercase text-slate-600">
-                                                                <tr>
-                                                                    <th className="px-3 py-2">Month</th>
-                                                                    <th className="px-3 py-2">Due date</th>
-                                                                    <th className="px-3 py-2 text-right">Principal</th>
-                                                                    <th className="px-3 py-2 text-right">Interest</th>
-                                                                    <th className="px-3 py-2 text-right">Total</th>
-                                                                    <th className="px-3 py-2">Status</th>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody className="divide-y divide-slate-100">
-                                                                {selectedContract.paymentSchedule.rows.map((row, index) => (
-                                                                    <tr key={`${row.month || index + 1}`}>
-                                                                        <td className="px-3 py-2">{row.month || index + 1}</td>
-                                                                        <td className="px-3 py-2">{formatDate(row.dueDate)}</td>
-                                                                        <td className="px-3 py-2 text-right">{formatAmount(row.principal)}</td>
-                                                                        <td className="px-3 py-2 text-right">{formatAmount(row.interest)}</td>
-                                                                        <td className="px-3 py-2 text-right">{formatAmount(row.total ?? row.amount)}</td>
-                                                                        <td className="px-3 py-2">{formatStatus(row.status || (row.paidDate ? 'Paid' : 'Pending'))}</td>
-                                                                    </tr>
-                                                                ))}
-                                                            </tbody>
-                                                        </table>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </article>
-                                    ) : (
-                                        <p className="rounded-lg bg-white p-5 text-sm text-slate-600">Select a contract to view its details.</p>
-                                    )}
+                                <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                                    <table className="min-w-[1500px] w-full text-left text-sm">
+                                        <thead className="bg-slate-100 text-xs uppercase text-slate-600">
+                                            <tr>
+                                                <th className="px-3 py-3">Contract</th>
+                                                <th className="px-3 py-3">Registration Date</th>
+                                                <th className="px-3 py-3">Status</th>
+                                                <th className="px-3 py-3">Customer</th>
+                                                <th className="px-3 py-3">Brand / Subbrand</th>
+                                                <th className="px-3 py-3">Product</th>
+                                                <th className="px-3 py-3">Term</th>
+                                                <th className="px-3 py-3">Frequency</th>
+                                                <th className="px-3 py-3 text-right">Principal</th>
+                                                <th className="px-3 py-3 text-right">Interest Rate</th>
+                                                <th className="px-3 py-3">Created By</th>
+                                            </tr>
+                                        </thead>
+                                        {contracts.map((contract) => {
+                                            const data = contract.data || {};
+                                            return (
+                                                <tbody key={contract._id} className="divide-y divide-slate-100">
+                                                    <tr className="hover:bg-slate-50">
+                                                        <td className="whitespace-nowrap px-3 py-3">{displayValue(contract.contractNumber)}</td>
+                                                        <td className="whitespace-nowrap px-3 py-3">{formatDate(contract.registrationDate?.date || contract.registrationDate || contract.createdAt)}</td>
+                                                        <td className="whitespace-nowrap px-3 py-3">{formatStatus(contract.status)}</td>
+                                                        <td className="px-3 py-3">{displayValue(data.nameEn || data.nameKh)}</td>
+                                                        <td className="px-3 py-3">{displayValue([data.brand, data.subBrand].filter(Boolean).join(' / '))}</td>
+                                                        <td className="px-3 py-3">{displayValue(data.product)}</td>
+                                                        <td className="px-3 py-3">{displayValue(data.term)}</td>
+                                                        <td className="px-3 py-3">{displayValue(data.frequency)}</td>
+                                                        <td className="whitespace-nowrap px-3 py-3 text-right">{formatAmount(data.principal ?? data.pawnPrice)}</td>
+                                                        <td className="whitespace-nowrap px-3 py-3 text-right">{data.interestRate ? `${displayValue(data.interestRate)}%` : '—'}</td>
+                                                        <td className="px-3 py-3">{displayValue(contract.createBy)}</td>
+                                                    </tr>
+                                                </tbody>
+                                            );
+                                        })}
+                                    </table>
                                 </div>
+                                {paymentScheduleRows.length > 0 && (
+                                    <div className="mt-5">
+                                        <h3 className="mb-3 font-semibold text-slate-800">Repayment Schedules</h3>
+                                        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                                            <table className="min-w-[1900px] w-full whitespace-nowrap text-left text-xs">
+                                                <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-700">
+                                                    <tr>
+                                                        <th className="px-2 py-2">Contract</th>
+                                                        <th className="px-2 py-2">Period</th>
+                                                        <th className="px-2 py-2">Due Date</th>
+                                                        <th className="px-2 py-2 text-right">Principal Due</th>
+                                                        <th className="px-2 py-2 text-right">Interest Due</th>
+                                                        <th className="px-2 py-2 text-center">Days Late</th>
+                                                        <th className="px-2 py-2 text-right">Late Penalty</th>
+                                                        <th className="px-2 py-2 text-right">Waive</th>
+                                                        <th className="px-2 py-2 text-right">System Fee</th>
+                                                        <th className="px-2 py-2 text-right">Non-Compliance</th>
+                                                        <th className="px-2 py-2 text-right">Total Due</th>
+                                                        <th className="px-2 py-2 text-right">Customer Paid</th>
+                                                        <th className="px-2 py-2">Payment Date</th>
+                                                        <th className="px-2 py-2">Payment Remark</th>
+                                                        <th className="px-2 py-2">OR.Receipt</th>
+                                                        <th className="px-2 py-2">Submit By</th>
+                                                        <th className="px-2 py-2">Reviewer</th>
+                                                        <th className="px-2 py-2">Check Date</th>
+                                                        <th className="px-2 py-2 text-center">Status</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
+                                                    {paymentScheduleRows.map((item) => {
+                                                        const { contract, row } = item;
+                                                        const latestPayment = Array.isArray(row.payments)
+                                                            ? row.payments
+                                                                .filter((payment) => payment.status !== 'Rejected' && payment.kind !== 'penalty')
+                                                                .pop()
+                                                            : null;
+                                                        const autoWaive = getAutoWaive(
+                                                            latestPayment,
+                                                            item.dailyPenaltyAmount,
+                                                            row.dueDate,
+                                                        );
+                                                        const systemFee = getSystemFeeTotal(row);
+                                                        const nonCompliance = getNonComplianceTotal(row);
+                                                        const status = getInstallmentStatus(
+                                                            item,
+                                                            latestPayment,
+                                                            paidOffMonthByContract.get(String(contract._id)),
+                                                        );
+
+                                                        return (
+                                                            <tr key={item.id} className="hover:bg-gray-50">
+                                                                <td className="px-2 py-2">{displayValue(contract.contractNumber)}</td>
+                                                                <td className="px-2 py-2">{item.installment}</td>
+                                                                <td className="px-2 py-2">{formatDateTime(row.dueDate)}</td>
+                                                                <td className="px-2 py-2 text-right">{formatInstallmentAmount(item.principal)}</td>
+                                                                <td className="px-2 py-2 text-right">{formatInstallmentAmount(item.interest)}</td>
+                                                                <td className="px-2 py-2 text-center">{item.lateDays}</td>
+                                                                <td className="px-2 py-2 text-right">{formatInstallmentAmount(item.penalty)}</td>
+                                                                <td className="px-2 py-2 text-right">
+                                                                    {autoWaive?.days > 0
+                                                                        ? `${autoWaive.days} day${autoWaive.days === 1 ? '' : 's'} / ${formatInstallmentAmount(autoWaive.amount)}`
+                                                                        : '—'}
+                                                                </td>
+                                                                <td className="px-2 py-2 text-right">{systemFee > 0 ? formatInstallmentAmount(systemFee) : '—'}</td>
+                                                                <td className="px-2 py-2 text-right">{nonCompliance > 0 ? formatInstallmentAmount(nonCompliance) : '—'}</td>
+                                                                <td className="px-2 py-2 text-right">{formatInstallmentAmount(item.totalDue)}</td>
+                                                                <td className="px-2 py-2 text-right">{formatInstallmentAmount(item.customerPaid)}</td>
+                                                                <td className="px-2 py-2">{latestPayment?.date ? formatDateTime(latestPayment.date, latestPayment.time) : '—'}</td>
+                                                                <td className="max-w-40 truncate px-2 py-2" title={latestPayment?.remark || ''}>{latestPayment?.remark || '—'}</td>
+                                                                <td className="px-2 py-2">
+                                                                    <ReceiptLink type="or" contractId={contract._id} receipt={latestPayment?.orReceipt} />
+                                                                </td>
+                                                                <td className="px-2 py-2">{latestPayment?.submittedBy || '—'}</td>
+                                                                <td className="px-2 py-2">{latestPayment?.checkedBy || '—'}</td>
+                                                                <td className="px-2 py-2">{formatDateTime(latestPayment?.checkedDate || latestPayment?.checkedAt, latestPayment?.checkedTime)}</td>
+                                                                <td className="px-2 py-2 text-center">
+                                                                    {status && <InstallmentStatus value={status} />}
+                                                                </td>
+                                                            </tr>
+                                                        );
+                                                    })}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                )}
                             </>
                         )}
 
@@ -562,6 +797,13 @@ export default function Customer() {
             ) : null}
             {isQrModalOpen && canPerform('portal_qr') && (
                 <CustomerPortalQrModal customerId={customerId} onClose={() => setIsQrModalOpen(false)} />
+            )}
+            {historyServiceModal && (
+                <HistoryServiceModal
+                    contractNumber={historyServiceModal.contractNumber}
+                    entries={historyServiceModal.entries}
+                    onClose={closeHistoryServiceModal}
+                />
             )}
         </main>
     );

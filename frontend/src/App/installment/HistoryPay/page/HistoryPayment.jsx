@@ -64,6 +64,11 @@ const formatMoney = (value) => {
         : '—';
 };
 
+const toAmount = (value) => {
+    const amount = Number(value);
+    return Number.isFinite(amount) ? amount : 0;
+};
+
 const formatStatus = (status) => {
     const paid = status === 'Paid' || status === 'Paid off';
     return (
@@ -127,6 +132,21 @@ const HistoryPayment = () => {
     const receivedPageCount = Math.max(1, Math.ceil(receivedPayments.length / itemsPerPage));
     const pagePayments = payments.slice((paymentPage - 1) * itemsPerPage, paymentPage * itemsPerPage);
     const pageReceivedPayments = receivedPayments.slice((receivedPage - 1) * itemsPerPage, receivedPage * itemsPerPage);
+    const paymentTotal = useMemo(
+        () => pagePayments.reduce((total, contract) => total + toAmount(contract.disbursement.amount), 0),
+        [pagePayments],
+    );
+    const receivedTotals = useMemo(() => pageReceivedPayments.reduce((totals, item) => {
+        const row = item.contract.paymentSchedule?.rows?.find((scheduleRow, rowIndex) => (
+            Number(scheduleRow.month || rowIndex + 1) === Number(item.installment)
+        ));
+        const amounts = getReceiptDetails({ contract: item.contract, row, payment: item.payment }).amounts;
+        totals.amount += toAmount(item.payment.paymentAmount);
+        totals.principal += toAmount(amounts.principal);
+        totals.interest += toAmount(amounts.interest);
+        totals.penalty += toAmount(amounts.penalty);
+        return totals;
+    }, { amount: 0, principal: 0, interest: 0, penalty: 0 }), [pageReceivedPayments]);
 
     useEffect(() => {
         setPaymentPage((page) => Math.min(page, paymentPageCount));
@@ -222,6 +242,13 @@ const HistoryPayment = () => {
                                     );
                                 })}
                             </tbody>
+                            <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                                <tr>
+                                    <td colSpan={5} className="px-3 py-2">Total</td>
+                                    <td className="px-3 py-2 text-right">{formatMoney(paymentTotal)}</td>
+                                    <td colSpan={6}></td>
+                                </tr>
+                            </tfoot>
                         </table>
                     ) : (
                         <table className="min-w-full whitespace-nowrap text-left text-xs">
@@ -301,6 +328,16 @@ const HistoryPayment = () => {
                                     );
                                 })}
                             </tbody>
+                            <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                                <tr>
+                                    <td colSpan={7} className="px-3 py-2">Total</td>
+                                    <td className="px-3 py-2 text-right">{formatMoney(receivedTotals.amount)}</td>
+                                    <td className="px-3 py-2 text-right">{formatMoney(receivedTotals.principal)}</td>
+                                    <td className="px-3 py-2 text-right">{formatMoney(receivedTotals.interest)}</td>
+                                    <td className="px-3 py-2 text-right">{formatMoney(receivedTotals.penalty)}</td>
+                                    <td colSpan={7}></td>
+                                </tr>
+                            </tfoot>
                         </table>
                     )}
                 </HorizontalTabPanel>

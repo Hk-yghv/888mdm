@@ -13,6 +13,7 @@ import CustomerIdLink from '../../../customer/CustomerIdLink';
 import ModalEditContractSys from './ModalEditContractSys';
 import ModalEditUdidDevice from './ModalEditUdidDevice';
 import ModalConfigMail from './ModalConfigMail';
+import ReceiptLink from '../../../installment/Recipt/components/ReceiptLink';
 
 const getHttpUrl = (value) => {
     if (typeof value !== 'string' || !value.trim()) return '';
@@ -25,11 +26,15 @@ const getHttpUrl = (value) => {
     }
 };
 
+const formatMoney = (value) => `$${value.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+})}`;
+
 const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) => {
     const { contracts, totalCount, loading, error, refresh } = useContractList('activated_list', onCountChange, false, query);
     const pageContracts = query ? contracts : contracts.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
     const rowCount = query ? totalCount : contracts.length;
-    const actions = useContractActions(refresh);
     const { isSuperAdmin } = useContext(PagePermissionsContext);
     const canPerform = usePageActionPermissions('/contract/activate/activate_list');
     const canViewFacebookUid = canPerform('view_facebook_uid');
@@ -42,7 +47,12 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
     const [udidDeviceContract, setUdidDeviceContract] = useState(null);
     const [mailConfigContract, setMailConfigContract] = useState(null);
     const [mailConfigSaving, setMailConfigSaving] = useState(false);
-    const tableColumnCount = 28
+    const actions = useContractActions(refresh);
+    const totalAmount = pageContracts.reduce((total, contract) => {
+        const value = Number(contract.data?.pawnPrice);
+        return Number.isFinite(value) ? total + value : total;
+    }, 0);
+    const tableColumnCount = 27
         + Number(canViewFacebookUid)
         + Number(canViewTelegramUid)
         + Number(canViewUrlFile)
@@ -123,13 +133,12 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                         <th className='py-2 px-2 text-center'>Payment Date</th>
                         <th className='py-2 px-2 text-center'>Contract Sys</th>
                         <th className='py-2 px-2 text-center'>Phone Number</th>
-                        <th className='py-2 px-2 text-center'>Create Date</th>
                         {canViewFacebookUid && <th className='py-2 px-2 text-center'>UID/Link Facebook</th>}
                         {canViewTelegramUid && <th className='py-2 px-2 text-center'>UID/Telegram</th>}
                         {canViewUrlFile && <th className='py-2 px-2 text-center'>URL File</th>}
                         {canViewUdidDevice && <th className='py-2 px-2 text-center'>UDID Device</th>}
                         <th className='py-2 px-2 text-center'>Config</th>
-                        <th className='py-2 px-2'>Comment Status</th>
+                        <th className='py-2 px-2 text-center'>DV</th>
                         <th className='py-2 px-2'></th>
                     </tr>
                 </thead>
@@ -142,7 +151,6 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                         const nameEn = data.nameEn || '—';
                         const nameKh = data.nameKh || '—';
                         const amount = data.pawnPrice ? `${data.term || ''} / ${data.pawnPrice}`.trim() : '—';
-                        const created = item.createdAt ? new Date(item.createdAt).toLocaleString() : '—';
                         const approved = formatDateTime(item.approval?.date, item.approval?.time);
                         const scheduleRows = Array.isArray(item.paymentSchedule?.rows) ? item.paymentSchedule.rows : [];
                         const expiredDate = item.paymentSchedule?.lastDueDate || scheduleRows[scheduleRows.length - 1]?.dueDate;
@@ -195,7 +203,6 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                                         : '—'}
                                 </td>
                                 <td className='py-2 px-2 text-center'>{Array.isArray(data.phones) ? data.phones.filter(Boolean).join(', ') || '—' : data.phones || '—'}</td>
-                                <td className='py-2 px-2 text-center'>{created}</td>
                                 {canViewFacebookUid && <td className='py-2 px-2'>
                                     {facebookUid
                                         ? <a href={facebookUidUrl} target='_blank' rel='noopener noreferrer' className='text-blue-700 underline hover:text-blue-900'>{facebookUid}</a>
@@ -221,12 +228,23 @@ const TableActivate = ({ onCountChange, currentPage = 1, itemsPerPage = 10, quer
                                             : 'Configured'
                                         : '—'}
                                 </td>
-                                <td className='py-2 px-2'>{item.comments?.[item.comments.length - 1]?.text || data.commentStatus || '—'}</td>
+                                <td className='py-2 px-2 text-center'>
+                                    <ReceiptLink type='dv' contractId={item._id} receipt={item.disbursement?.dvReceipt} />
+                                </td>
                                 <td className='py-2 px-2 text-right'><ContractActionsMenu contract={item} stage='activated' onAction={handleAction} /></td>
                             </tr>
                         );
                     })}
                 </tbody>
+                {!loading && !error && (
+                    <tfoot className='border-t border-slate-200 bg-slate-50 font-semibold text-slate-800'>
+                        <tr>
+                            <td colSpan={11} className='py-2 px-2'>Total</td>
+                            <td className='py-2 px-2 text-center'>{formatMoney(totalAmount)}</td>
+                            <td colSpan={tableColumnCount - 12}></td>
+                        </tr>
+                    </tfoot>
+                )}
             </table>
             {actions.overlays}
             {isSuperAdmin && scheduleContract && (

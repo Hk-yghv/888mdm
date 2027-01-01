@@ -53,6 +53,11 @@ const formatMoney = (value) => {
     : "—";
 };
 
+const toAmount = (value) => {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount : 0;
+};
+
 const formatDayCount = (days) => `${days} ${days === 1 ? "day" : "days"}`;
 
 function InstallmentStatus({ item }) {
@@ -481,6 +486,20 @@ export default function Installment() {
     (currentPage - 1) * itemsPerPage,
     currentPage * itemsPerPage,
   );
+  const totals = useMemo(
+    () =>
+      pageRows.reduce(
+        (result, item) => ({
+          customerPaid: result.customerPaid + toAmount(item.customerPaid),
+          totalDue: result.totalDue + toAmount(item.totalDue),
+          principal: result.principal + toAmount(item.principal),
+          interest: result.interest + toAmount(item.interest),
+          penalty: result.penalty + toAmount(item.penalty),
+        }),
+        { customerPaid: 0, totalDue: 0, principal: 0, interest: 0, penalty: 0 },
+      ),
+    [pageRows],
+  );
   const firstItem = visibleRows.length
     ? (currentPage - 1) * itemsPerPage + 1
     : 0;
@@ -556,11 +575,6 @@ export default function Installment() {
             <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-700">
               <tr>
                 <th className="px-2 py-2 text-center">No</th>
-                <th className="px-2 py-2 text-center">Loan Date</th>
-                <th className="px-2 py-2">Customer Name</th>
-                <th className="px-2 py-2 text-center">Contract</th>
-                <th className="px-2 py-2 text-center">Brand</th>
-                <th className="px-2 py-2 text-center">SubBrand</th>
                 <th className="px-2 py-2 text-center">Status Device</th>
                 <th className="px-2 py-2 text-center">Installment</th>
                 <th className="px-2 py-2 text-center">Due Date</th>
@@ -579,7 +593,7 @@ export default function Installment() {
             <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
               {loading && (
                 <tr>
-                  <td colSpan={19} className="p-6 text-center text-gray-500">
+                  <td colSpan={14} className="p-6 text-center text-gray-500">
                     Loading installments…
                   </td>
                 </tr>
@@ -587,7 +601,7 @@ export default function Installment() {
               {!loading && error && (
                 <tr>
                   <td
-                    colSpan={19}
+                    colSpan={14}
                     role="alert"
                     className="p-6 text-center text-red-600"
                   >
@@ -597,7 +611,7 @@ export default function Installment() {
               )}
               {!loading && !error && pageRows.length === 0 && (
                 <tr>
-                  <td colSpan={19} className="p-6 text-center text-gray-500">
+                  <td colSpan={14} className="p-6 text-center text-gray-500">
                     No installment records found
                   </td>
                 </tr>
@@ -626,32 +640,6 @@ export default function Installment() {
                       <td className="px-2 py-2 text-center">
                         {visibleRows.length -
                           ((currentPage - 1) * itemsPerPage + index)}
-                      </td>
-                      <td className="px-2 py-2 text-center">
-                        {formatDateTime(contract.disbursement?.date)}
-                      </td>
-                      <td className="px-2 py-2">
-                        {data.nameEn || "—"} - {data.nameKh || "—"}
-                      </td>
-                      <td className="px-2 py-2 text-center">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSearch(
-                              formatContractNumber(contract.contractNumber),
-                            );
-                            setSelectedAction({ item, mode: "repayment" });
-                          }}
-                          className="cursor-pointer font-medium text-blue-600 underline hover:text-blue-800"
-                        >
-                          {formatContractNumber(contract.contractNumber)}
-                        </button>
-                      </td>
-                      <td className="px-2 py-2 text-center">
-                        {data.brand || "—"}
-                      </td>
-                      <td className="px-2 py-2 text-center">
-                        {data.subBrand || "—"}
                       </td>
                       <td className="px-2 py-2 text-center">
                         <span
@@ -734,6 +722,20 @@ export default function Installment() {
                   );
                 })}
             </tbody>
+            {!loading && !error && (
+              <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                <tr>
+                  <td colSpan={6} className="px-2 py-2">Total</td>
+                  <td className="px-2 py-2 text-right">{formatMoney(totals.customerPaid)}</td>
+                  <td className="px-2 py-2 text-right">{formatMoney(totals.totalDue)}</td>
+                  <td className="px-2 py-2 text-right">{formatMoney(totals.principal)}</td>
+                  <td className="px-2 py-2 text-right">{formatMoney(totals.interest)}</td>
+                  <td></td>
+                  <td className="px-2 py-2 text-right">{formatMoney(totals.penalty)}</td>
+                  <td colSpan={2}></td>
+                </tr>
+              </tfoot>
+            )}
           </table>
         </HorizontalTabPanel>
 

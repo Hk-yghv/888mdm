@@ -51,6 +51,11 @@ const formatMoney = (value) => {
         : '—';
 };
 
+const toAmount = (value) => {
+    const amount = Number(value);
+    return Number.isFinite(amount) ? amount : 0;
+};
+
 const toIsoDate = (value) => {
     const match = String(value || '').match(/^(\d{2})-(\d{2})-(\d{4})$/);
     return match ? `${match[3]}-${match[2]}-${match[1]}` : '';
@@ -227,6 +232,16 @@ export default function Check() {
     const pagePayments = visiblePayments.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
     const firstItem = visiblePayments.length ? (currentPage - 1) * itemsPerPage + 1 : 0;
     const lastItem = Math.min(currentPage * itemsPerPage, visiblePayments.length);
+    const paymentTotals = useMemo(() => pagePayments.reduce((totals, item) => {
+        totals.amount += toAmount(item.payment.paymentAmount);
+        if (activeTab === 'checked') {
+            const amounts = getReceiptAmounts(item);
+            totals.principal += toAmount(amounts.principal);
+            totals.interest += toAmount(amounts.interest);
+            totals.penalty += toAmount(amounts.penalty);
+        }
+        return totals;
+    }, { amount: 0, principal: 0, interest: 0, penalty: 0 }), [activeTab, pagePayments]);
 
     const openCheckForm = (item) => {
         setSelectedCheck(item);
@@ -524,6 +539,28 @@ export default function Check() {
                                 );
                             })}
                         </tbody>
+                        {!loading && !error && (
+                            <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                                <tr>
+                                    <td
+                                        colSpan={tableColumnCount - 2 - Number(showActionColumn) - (activeTab === 'checked' ? 3 : 0)}
+                                        className="px-2 py-2"
+                                    >
+                                        Total
+                                    </td>
+                                    {activeTab === 'checked' && (
+                                        <>
+                                            <td className="px-2 py-2 text-right">{formatMoney(paymentTotals.principal)}</td>
+                                            <td className="px-2 py-2 text-right">{formatMoney(paymentTotals.interest)}</td>
+                                            <td className="px-2 py-2 text-right">{formatMoney(paymentTotals.penalty)}</td>
+                                        </>
+                                    )}
+                                    <td className="px-2 py-2 text-right">{formatMoney(paymentTotals.amount)}</td>
+                                    <td></td>
+                                    {showActionColumn && <td></td>}
+                                </tr>
+                            </tfoot>
+                        )}
                     </table>
                 </HorizontalTabPanel>
 

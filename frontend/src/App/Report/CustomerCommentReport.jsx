@@ -17,6 +17,11 @@ const formatMoney = (value) => `$${Number(value || 0).toLocaleString('en-US', {
     maximumFractionDigits: 2,
 })}`;
 
+const toAmount = (value) => {
+    const amount = Number(value);
+    return Number.isFinite(amount) ? amount : 0;
+};
+
 export default function CustomerCommentReport() {
     const { contracts, loading, error } = useContractList('comments', undefined, true);
     const [initialDateRange] = useState(getCurrentMonthRange);
@@ -29,6 +34,10 @@ export default function CustomerCommentReport() {
     const filteredRows = useMemo(
         () => filterCustomerCommentRows(rows, { fromDate, toDate }),
         [rows, fromDate, toDate],
+    );
+    const remainingPrincipalTotal = useMemo(
+        () => filteredRows.reduce((total, row) => total + toAmount(row.remainingPrincipal), 0),
+        [filteredRows],
     );
     const isDateRangeValid = !fromDate || !toDate || fromDate <= toDate;
 
@@ -51,16 +60,19 @@ export default function CustomerCommentReport() {
             await exportTableModelsToExcel([{
                 name: 'Report Customer Comment',
                 columns: ['No', 'Comment Date', 'Customer Name', 'Contract', 'Due Date', 'Late Days', 'Remaining Principal', 'Comment'],
-                rows: filteredRows.map((row, index) => [
-                    index + 1,
-                    formatReportDate(row.commentDate),
-                    row.customerName,
-                    row.contractNumber,
-                    formatReportDate(row.dueDate),
-                    row.lateDays,
-                    formatMoney(row.remainingPrincipal),
-                    row.commentText,
-                ]),
+                rows: [
+                    ...filteredRows.map((row, index) => [
+                        index + 1,
+                        formatReportDate(row.commentDate),
+                        row.customerName,
+                        row.contractNumber,
+                        formatReportDate(row.dueDate),
+                        row.lateDays,
+                        formatMoney(row.remainingPrincipal),
+                        row.commentText,
+                    ]),
+                    ['Total', '', '', '', '', '', formatMoney(remainingPrincipalTotal), ''],
+                ],
             }], { pathname: window.location.pathname });
         } catch (exportFailure) {
             setExportError(exportFailure instanceof Error
@@ -160,6 +172,15 @@ export default function CustomerCommentReport() {
                         <tbody>
                             <tr><td colSpan={8} role="alert" className="p-6 text-center text-red-600">{error}</td></tr>
                         </tbody>
+                    )}
+                    {!loading && !error && isDateRangeValid && (
+                        <tfoot className="border-t-2 border-gray-800 bg-[#f7deb0] font-bold text-gray-900">
+                            <tr>
+                                <td colSpan={6} className="border border-black px-3 py-3">Total</td>
+                                <td className="border border-black px-2 py-3 text-right">{formatMoney(remainingPrincipalTotal)}</td>
+                                <td className="border border-black px-3 py-3"></td>
+                            </tr>
+                        </tfoot>
                     )}
                 </table>
             </div>

@@ -47,12 +47,8 @@ const money = (value) =>
     maximumFractionDigits: 2,
   })}`;
 
-const compactMoney = (value) => {
-  const num = Number(value || 0);
-  if (num >= 1000000) return `$${(num / 1000000).toFixed(1)}m`;
-  if (num >= 1000) return `$${(num / 1000).toFixed(1)}k`;
-  return `$${num.toFixed(0)}`;
-};
+const formatChartMoney = (value) =>
+  `$${Math.round(Number(value || 0)).toLocaleString("en-US")}`;
 
 const formatCount = (value) =>
   Math.round(Number(value || 0)).toLocaleString("en-US");
@@ -382,7 +378,7 @@ function AccessReportBarChart({
                                 <span
                                   className="access-bar-val"
                                   style={{
-                                    bottom: `calc(${heightPct}% + 4px)`,
+                                    bottom: `calc(${heightPct}% + 8px)`,
                                   }}
                                 >
                                   {formatValue(val)}
@@ -733,7 +729,7 @@ function CockpitMoneyFlow({
         <AccessReportBarChart
           points={points}
           seriesList={moneyFlowSeries}
-          formatValue={compactMoney}
+          formatValue={formatChartMoney}
           formatTooltipValue={money}
           granularity={granularity}
           animationKey={`${animationKey}-${granularity}-flowbar`}
@@ -946,7 +942,7 @@ function CockpitMoneyFlow({
                           textAnchor="end"
                           className="chart-axis-label"
                         >
-                          {compactMoney(value)}
+                          {formatChartMoney(value)}
                         </text>
                       </g>
                     );
@@ -1184,7 +1180,7 @@ function ContractBarsBlock({
   } = series;
   const isMoney = metricMode === "money";
   const summaryValues = isMoney ? amounts : counts;
-  const formatBarValue = isMoney ? compactMoney : formatCount;
+  const formatBarValue = isMoney ? formatChartMoney : formatCount;
   const getComparisonValue = (point) =>
     isMoney ? point.disbursedAmount : point.total;
 
@@ -1344,7 +1340,7 @@ function CashflowBarsBlock({ series, orientation = "vertical", animationKey }) {
           ? "linear-gradient(90deg, #5b87d6 0%, #3b67b8 100%)"
           : "linear-gradient(180deg, #5b87d6 0%, #3b67b8 100%)",
         borderColor: "#2f5597",
-        summaryText: compactMoney(cashTotals.received),
+        summaryText: formatChartMoney(cashTotals.received),
       },
       {
         id: "principal",
@@ -1355,7 +1351,7 @@ function CashflowBarsBlock({ series, orientation = "vertical", animationKey }) {
           ? "linear-gradient(90deg, #82be59 0%, #5e9738 100%)"
           : "linear-gradient(180deg, #82be59 0%, #5e9738 100%)",
         borderColor: "#4a7a2b",
-        summaryText: compactMoney(cashTotals.principal),
+        summaryText: formatChartMoney(cashTotals.principal),
       },
       {
         id: "redeem",
@@ -1366,7 +1362,7 @@ function CashflowBarsBlock({ series, orientation = "vertical", animationKey }) {
           ? "linear-gradient(90deg, #8c4ebf 0%, #632890 100%)"
           : "linear-gradient(180deg, #8c4ebf 0%, #632890 100%)",
         borderColor: "#4c1e6e",
-        summaryText: compactMoney(cashTotals.redeem),
+        summaryText: formatChartMoney(cashTotals.redeem),
       },
       {
         id: "renewal",
@@ -1377,7 +1373,7 @@ function CashflowBarsBlock({ series, orientation = "vertical", animationKey }) {
           ? "linear-gradient(90deg, #f39552 0%, #d96b1f 100%)"
           : "linear-gradient(180deg, #f39552 0%, #d96b1f 100%)",
         borderColor: "#ae5214",
-        summaryText: compactMoney(cashTotals.renewal),
+        summaryText: formatChartMoney(cashTotals.renewal),
       },
       {
         id: "nonCompliance",
@@ -1388,7 +1384,7 @@ function CashflowBarsBlock({ series, orientation = "vertical", animationKey }) {
           ? "linear-gradient(90deg, #df3f3f 0%, #b51818 100%)"
           : "linear-gradient(180deg, #df3f3f 0%, #b51818 100%)",
         borderColor: "#8d1111",
-        summaryText: compactMoney(cashTotals.nonCompliance),
+        summaryText: formatChartMoney(cashTotals.nonCompliance),
       },
     ],
     [
@@ -1414,7 +1410,7 @@ function CashflowBarsBlock({ series, orientation = "vertical", animationKey }) {
           color: category.color,
           gradient: category.gradient,
           borderColor: category.borderColor,
-          displayValue: value > 0 ? compactMoney(value) : "",
+          displayValue: value > 0 ? formatChartMoney(value) : "",
           title: `${formatBarPeriodFull(point.date, granularity)} · ${category.label}: ${money(value)}`,
         };
       }),
@@ -1423,7 +1419,7 @@ function CashflowBarsBlock({ series, orientation = "vertical", animationKey }) {
       <AccessReportHorizontalBarChart
         rows={rows}
         legendItems={seriesList}
-        formatTick={compactMoney}
+        formatTick={formatChartMoney}
         animationKey={`${animationKey}-${granularity}-cashflow-hbar`}
         ariaLabel="Cashflow amounts horizontal bar chart"
       />
@@ -1434,7 +1430,7 @@ function CashflowBarsBlock({ series, orientation = "vertical", animationKey }) {
     <AccessReportBarChart
       points={points}
       seriesList={seriesList}
-      formatValue={compactMoney}
+      formatValue={formatChartMoney}
       formatTooltipValue={money}
       granularity={granularity}
       animationKey={`${animationKey}-${granularity}-cashflow`}
@@ -1830,7 +1826,7 @@ function CockpitDeviceDuo({
                 },
               ]}
               maxValue={highestPawnPrice || 1}
-              formatTick={compactMoney}
+              formatTick={formatChartMoney}
               animationKey={`pawn-hbar-${pawnPriceGroups.length}`}
               ariaLabel="Pawn price horizontal bar chart by device model"
             />
