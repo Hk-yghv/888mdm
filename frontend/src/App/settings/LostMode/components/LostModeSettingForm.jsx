@@ -131,6 +131,10 @@ const LostModeSettingForm = ({
                             <input value={editing?.lostModeId || 'បង្កើតដោយស្វ័យប្រវត្តិ'} readOnly className="w-full rounded-[5px] border border-gray-200 bg-gray-100 px-3.5 py-2 font-mono text-sm text-gray-500" />
                         </div>
                         <div>
+                            <label className="mb-1.5 block text-xs font-semibold text-gray-700">Order num</label>
+                            <input type="number" min="1" step="1" value={form.orderNum ?? ''} onChange={onFieldChange('orderNum')} readOnly={!editing} required className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500 read-only:bg-gray-100 read-only:text-gray-500" />
+                        </div>
+                        <div>
                             <label className="mb-1.5 block text-xs font-semibold text-gray-700">Code <span className="text-red-500">*</span></label>
                             <input value={form.code} onChange={onFieldChange('code')} maxLength="50" required placeholder="LMS_..., INS_..., DFF_..., WF_..." className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500" />
                             {getCodeAlertType(form.code) === 'INS' && <p className="mt-1 text-xs text-gray-500">Use INS_BEFORE_DUE_3 for 3 days before, INS_BEFORE_DUE_1 for 1 day before, INS_DUE for the due date, and INS_AFTER_DUE for daily overdue alerts. INS_BEFORE_DUE_N supports one alert N days before (0–365). Other INS_... codes use a custom daily date range. Disable the old combined INS_BEFORE_... Bot Send to avoid duplicate alerts.</p>}
@@ -156,6 +160,10 @@ const LostModeSettingForm = ({
                         <div>
                             <label className="mb-1.5 block text-xs font-semibold text-gray-700">ID</label>
                             <input value={editing?.botSettingId || 'បង្កើតដោយស្វ័យប្រវត្តិ'} readOnly className="w-full rounded-[5px] border border-gray-200 bg-gray-100 px-3.5 py-2 font-mono text-sm text-gray-500" />
+                        </div>
+                        <div>
+                            <label className="mb-1.5 block text-xs font-semibold text-gray-700">Order num</label>
+                            <input type="number" min="1" step="1" value={form.orderNum ?? ''} onChange={onFieldChange('orderNum')} readOnly={!editing} required className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500 read-only:bg-gray-100 read-only:text-gray-500" />
                         </div>
                         <div>
                             <label className="mb-1.5 block text-xs font-semibold text-gray-700">Telegram ID <span className="text-red-500">*</span></label>
@@ -232,6 +240,10 @@ const LostModeSettingForm = ({
                         <div>
                             <label className="mb-1.5 block text-xs font-semibold text-gray-700">ID</label>
                             <input value={editing?.telegramBotId || 'បង្កើតដោយស្វ័យប្រវត្តិ'} readOnly className="w-full rounded-[5px] border border-gray-200 bg-gray-100 px-3.5 py-2 font-mono text-sm text-gray-500" />
+                        </div>
+                        <div>
+                            <label className="mb-1.5 block text-xs font-semibold text-gray-700">Order num</label>
+                            <input type="number" min="1" step="1" value={form.orderNum ?? ''} onChange={onFieldChange('orderNum')} readOnly={!editing} required className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500 read-only:bg-gray-100 read-only:text-gray-500" />
                         </div>
                         <div>
                             <label className="mb-1.5 block text-xs font-semibold text-gray-700">Brand <span className="text-red-500">*</span></label>

@@ -61,7 +61,10 @@ export async function updateMyAccountProfilePhoto(profileImage) {
 }
 
 export async function listAccounts(options = {}) {
-    const suffix = options.includeAllBrands ? '?includeAllBrands=true' : '';
+    const params = new URLSearchParams();
+    if (options.includeAllBrands) params.set('includeAllBrands', 'true');
+    if (options.order) params.set('order', options.order);
+    const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(suffix, {
         headers: { 'Cache-Control': 'no-cache' },
     });

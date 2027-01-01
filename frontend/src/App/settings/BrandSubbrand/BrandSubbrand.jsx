@@ -44,8 +44,8 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
         setError('');
         try {
             const [brandRows, subBrandRows] = await Promise.all([
-                listBrands({ includeAccountCounts: true, includeAllBrands: canReadBrands }),
-                listSubBrands('', true, { includeAccountCounts: true, includeAllBrands: canReadSubbrands }),
+                listBrands({ includeAccountCounts: true, includeAllBrands: canReadBrands, order: 'desc' }),
+                listSubBrands('', true, { includeAccountCounts: true, includeAllBrands: canReadSubbrands, order: 'desc' }),
             ]);
             setBrands(brandRows);
             setSubBrands(subBrandRows);
@@ -234,6 +234,7 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
                             <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-700">
                                 <tr>
                                     <th className="px-3 py-3">ID Brand</th>
+                                    <th className="px-3 py-3">Order num</th>
                                     <th className="px-3 py-3">Code</th>
                                     <th className="px-3 py-3">Brand</th>
                                     <th className="px-3 py-3 text-center">Subbrands</th>
@@ -244,10 +245,11 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                                {loading && <tr><td colSpan="8" className="p-6 text-center text-gray-500">Loading…</td></tr>}
+                                {loading && <tr><td colSpan="9" className="p-6 text-center text-gray-500">Loading…</td></tr>}
                                 {!loading && pageRows.map((brand) => (
                                     <tr key={brand._id} className="hover:bg-gray-100">
                                         <td className="px-3 py-2 font-mono">{brand.brandId}</td>
+                                        <td className="px-3 py-2">{brand.orderNum ?? '—'}</td>
                                         <td className="px-3 py-2">{brand.code}</td>
                                         <td className="px-3 py-2 font-semibold">{brand.name}</td>
                                         <td className="px-3 py-2 text-center">{subBrandCounts.get(String(brand._id)) || 0}</td>
@@ -262,7 +264,7 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
                                         </td>
                                     </tr>
                                 ))}
-                                {!loading && !filteredBrands.length && <tr><td colSpan="8" className="p-6 text-center text-gray-500">មិនមាន Brand ទេ</td></tr>}
+                                {!loading && !filteredBrands.length && <tr><td colSpan="9" className="p-6 text-center text-gray-500">មិនមាន Brand ទេ</td></tr>}
                             </tbody>
                         </table>
                     ) : (
@@ -270,6 +272,7 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
                             <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-700">
                                 <tr>
                                     <th className="px-3 py-3">ID Subbrand</th>
+                                    <th className="px-3 py-3">Order num</th>
                                     <th className="px-3 py-3">Code</th>
                                     <th className="px-3 py-3">Subbrand</th>
                                     <th className="px-3 py-3">ID Brand</th>
@@ -292,10 +295,11 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                                {loading && <tr><td colSpan="20" className="p-6 text-center text-gray-500">Loading…</td></tr>}
+                                {loading && <tr><td colSpan="21" className="p-6 text-center text-gray-500">Loading…</td></tr>}
                                 {!loading && pageRows.map((subBrand) => (
                                     <tr key={subBrand._id} className="hover:bg-gray-100">
                                         <td className="px-3 py-2 font-mono">{subBrand.subBrandId}</td>
+                                        <td className="px-3 py-2">{subBrand.orderNum ?? '—'}</td>
                                         <td className="px-3 py-2">{subBrand.code}</td>
                                         <td className="px-3 py-2 font-semibold">{subBrand.name}</td>
                                         <td className="px-3 py-2 font-mono">{subBrand.brandId?.brandId || '—'}</td>
@@ -322,7 +326,7 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
                                         </td>
                                     </tr>
                                 ))}
-                                {!loading && !filteredSubBrands.length && <tr><td colSpan="20" className="p-6 text-center text-gray-500">មិនមាន Subbrand ទេ</td></tr>}
+                                {!loading && !filteredSubBrands.length && <tr><td colSpan="21" className="p-6 text-center text-gray-500">មិនមាន Subbrand ទេ</td></tr>}
                             </tbody>
                         </table>
                     )}

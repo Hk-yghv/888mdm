@@ -31,6 +31,7 @@ const CustomDatePicker = ({
     disabled = false,
     className = '',
     ariaLabel = 'Choose date',
+    dataRequiredField,
     isDateDisabled = () => false,
     getDateClassName = () => '',
 }) => {
@@ -204,6 +205,7 @@ const CustomDatePicker = ({
             }`}>
                 <button
                     type="button"
+                    data-required-field={dataRequiredField}
                     aria-label={ariaLabel}
                     aria-expanded={isOpen}
                     aria-haspopup="dialog"

@@ -27,7 +27,7 @@ const Role = () => {
         setLoading(true);
         setError('');
         try {
-            setRoles(await listRoles({ includeAccountCounts: true, includeAllBrands: true }));
+            setRoles(await listRoles({ includeAccountCounts: true, includeAllBrands: true, order: 'desc' }));
         } catch (requestError) {
             setError(requestError.message || 'Could not load Roles');
         } finally {
@@ -132,6 +132,7 @@ const Role = () => {
                         <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-700">
                             <tr>
                                 <th className="px-3 py-3">ID Role</th>
+                                <th className="px-3 py-3">Order num</th>
                                 <th className="px-3 py-3">Brand</th>
                                 <th className="px-3 py-3">Code</th>
                                 <th className="px-3 py-3">Role</th>
@@ -142,10 +143,11 @@ const Role = () => {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                            {loading && <tr><td colSpan="8" className="p-6 text-center text-gray-500">Loading…</td></tr>}
+                            {loading && <tr><td colSpan="9" className="p-6 text-center text-gray-500">Loading…</td></tr>}
                             {!loading && !error && pageRows.map((role) => (
                                 <tr key={role._id} className="hover:bg-gray-100">
                                     <td className="px-3 py-2 font-mono">{role.roleId}</td>
+                                    <td className="px-3 py-2">{role.orderNum ?? '—'}</td>
                                     <td className="px-3 py-2">{role.brandId?.name || '—'}</td>
                                     <td className="px-3 py-2 font-mono">{role.code}</td>
                                     <td className="px-3 py-2 font-semibold">{role.name}</td>
@@ -185,7 +187,7 @@ const Role = () => {
                                 </tr>
                             ))}
                             {!loading && !error && !filteredRoles.length && (
-                                <tr><td colSpan="8" className="p-6 text-center text-gray-500">No Roles found</td></tr>
+                                <tr><td colSpan="9" className="p-6 text-center text-gray-500">No Roles found</td></tr>
                             )}
                         </tbody>
                     </table>

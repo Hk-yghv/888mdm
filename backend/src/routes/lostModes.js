@@ -8,6 +8,7 @@ import TelegramBot from '../models/TelegramBot.js';
 import Account from '../models/Account.js';
 import { renderAlertDescription, sendLostModeAlert } from '../services/telegramAlerts.js';
 import { nextSequenceValue } from '../utils/sequence.js';
+import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 import { encryptTelegramBotToken } from '../utils/telegramBotToken.js';
 import { isValidBotSendTime } from '../utils/botSendTime.js';
 import { isWorkflowAlertCode, WORKFLOW_ALERT_CODE_SET } from '../utils/workflowAlertCodes.js';
@@ -81,6 +82,7 @@ function buildLostModeValues(body) {
     daysAfterDue: readDays(body.daysAfterDue, 'Days after due date', 7),
     daysBeforeDayOff: readDays(body.daysBeforeDayOff, 'Days before Day Off', 1),
     sendOnDayOffStart: body.sendOnDayOffStart ?? true,
+    ...(body.orderNum === undefined ? {} : { orderNum: readSettingsOrderNumber(body.orderNum) }),
   };
 }
 
@@ -95,6 +97,7 @@ function buildTelegramBotValues(body, requireToken) {
     name: readText(body.name, 'Name', 120, true),
     username: readText(body.username, 'Username', 120, true),
     description: readText(body.description, 'Description', 1000),
+    ...(body.orderNum === undefined ? {} : { orderNum: readSettingsOrderNumber(body.orderNum) }),
   };
   if (token) values.tokenEncrypted = encryptTelegramBotToken(token);
   return values;
@@ -150,6 +153,7 @@ async function buildBotValues(body, currentBrandId) {
     telegramId,
     topicId,
     sendTime,
+    ...(body.orderNum === undefined ? {} : { orderNum: readSettingsOrderNumber(body.orderNum) }),
   };
   if (body.description !== undefined) values.description = readText(body.description, 'Description', 1000);
   return values;
@@ -260,7 +264,7 @@ router.get('/settings', async (req, res, next) => {
     const showAllBrands = includesAllBrands(req, '/settings/lost_mode/list', 'lost');
     const settings = await LostModeSetting.find(showAllBrands ? {} : { brandId: req.brandId })
       .populate('brandId', 'brandId code name')
-      .sort({ createdAt: -1 })
+      .sort(getSettingsOrderSort(req.query.order))
       .lean();
     return res.json({ settings });
   } catch (error) {
@@ -274,7 +278,12 @@ router.post('/settings', async (req, res, next) => {
     if (String(values.brandId) !== req.brandId) throw requestError('Lost Mode settings can only be created in your Brand', 403);
     if (!await Brand.exists({ _id: values.brandId })) throw requestError('Selected Brand was not found');
     const lostModeId = formatId('LM', await nextSequenceValue('lostModeId'));
-    const setting = await LostModeSetting.create({ ...values, lostModeId });
+    const orderNum = await nextSettingsOrderNumber(
+      LostModeSetting,
+      `lostMode:${values.brandId}`,
+      { brandId: values.brandId },
+    );
+    const setting = await LostModeSetting.create({ ...values, lostModeId, orderNum });
     await setting.populate('brandId', 'brandId code name');
     return res.status(201).json({ setting });
   } catch (error) {
@@ -322,7 +331,7 @@ router.get('/bots', async (req, res, next) => {
     const bots = await TelegramBot.find(showAllBrands ? {} : { brandId: req.brandId })
       .select('+tokenEncrypted')
       .populate('brandId', 'brandId code name')
-      .sort({ createdAt: -1 })
+      .sort(getSettingsOrderSort(req.query.order))
       .lean();
     return res.json({ bots: bots.map(publicTelegramBot) });
   } catch (error) {
@@ -336,7 +345,12 @@ router.post('/bots', async (req, res, next) => {
     if (String(values.brandId) !== req.brandId) throw requestError('Telegram Bots can only be created in your Brand', 403);
     if (!await Brand.exists({ _id: values.brandId })) throw requestError('Selected Brand was not found');
     const telegramBotId = formatId('TGB', await nextSequenceValue('telegramBotId'));
-    const bot = await TelegramBot.create({ ...values, telegramBotId });
+    const orderNum = await nextSettingsOrderNumber(
+      TelegramBot,
+      `telegramBot:${values.brandId}`,
+      { brandId: values.brandId },
+    );
+    const bot = await TelegramBot.create({ ...values, telegramBotId, orderNum });
     await bot.populate('brandId', 'brandId code name');
     return res.status(201).json({ bot: publicTelegramBot(bot) });
   } catch (error) {
@@ -391,7 +405,7 @@ router.get('/bot-settings', async (req, res, next) => {
       .populate('botId', 'telegramBotId name username brandId')
       .populate({ path: 'lostModeSettingId', select: 'lostModeId code brandId', populate: { path: 'brandId', select: 'brandId code name' } })
       .populate('brandId', 'brandId code name')
-      .sort({ createdAt: -1 })
+      .sort(getSettingsOrderSort(req.query.order))
       .lean();
     return res.json({ settings });
   } catch (error) {
@@ -403,9 +417,15 @@ router.post('/bot-settings', async (req, res, next) => {
   try {
     const values = await buildBotValues(req.body, req.brandId);
     const botSettingId = formatId('LMB', await nextSequenceValue('lostModeBotId'));
+    const orderNum = await nextSettingsOrderNumber(
+      LostModeBotSetting,
+      `lostModeBot:${req.brandId}`,
+      { brandId: req.brandId },
+    );
     const setting = await LostModeBotSetting.create({
       ...values,
       botSettingId,
+      orderNum,
     });
     await setting.populate([
       { path: 'botId', select: 'telegramBotId name username brandId' },

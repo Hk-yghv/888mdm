@@ -231,6 +231,7 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading, read
                                 </label>
                                 <input
                                     type="text"
+                                    data-required-field="nameEn"
                                     value={formData.nameEn}
                                     onChange={(event) => updateFormData({ nameEn: filterEnglishName(event.target.value) })}
                                     placeholder="Enter English Name (e.g. HAK YONGHOUV)"
@@ -245,6 +246,7 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading, read
                                 </label>
                                 <input
                                     type="text"
+                                    data-required-field="nameKh"
                                     value={formData.nameKh}
                                     onCompositionStart={() => {
                                         isKhmerNameComposing.current = true;
@@ -272,6 +274,7 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading, read
                                     Gender <span className="text-red-500">*</span>
                                 </label>
                                 <CustomSelect
+                                    dataRequiredField="gender"
                                     value={formData.gender}
                                     onChange={(val) => updateFormData({ gender: val })}
                                     options={GENDER_OPTIONS}
@@ -282,9 +285,10 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading, read
                             {/* Date of Birth */}
                             <div>
                                 <label className={labelClass}>
-                                    Date of Birth
+                                    Date of Birth <span className="text-red-500">*</span>
                                 </label>
                                 <CustomDatePicker
+                                    dataRequiredField="dob"
                                     value={formData.dob}
                                     onChange={(dateStr) => updateFormData({ dob: dateStr })}
                                     placeholder="DD-MM-YYYY"
@@ -298,6 +302,7 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading, read
                                     ID Type <span className="text-red-500">*</span>
                                 </label>
                                 <CustomSelect
+                                    dataRequiredField="idType"
                                     value={selectedIdTypeValue}
                                     onChange={(value) => {
                                         const selected = idTypes.find((idType) => idType._id === value);
@@ -325,6 +330,7 @@ const CustomerInformation = ({ formData, updateFormData, customerIdLoading, read
                                     </label>
                                     <input
                                         type="text"
+                                        data-required-field="idNumber"
                                         value={formData.idNumber}
                                         inputMode="text"
                                         onChange={(event) => updateFormData({ idNumber: event.target.value.replace(/[^a-zA-Z0-9 ()-]/g, '') })}

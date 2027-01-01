@@ -123,11 +123,25 @@ const ProductSettingForm = ({
                             className={`${textInputClass} bg-gray-100 text-gray-500`}
                         />
                     </div>
+                    <div>
+                        <label className={labelClass}>Order num</label>
+                        <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={formValues.orderNum ?? ''}
+                            onChange={(event) => onChange('orderNum', event.target.value)}
+                            readOnly={!editingSetting}
+                            required
+                            className={`${textInputClass} ${!editingSetting ? 'bg-gray-100 text-gray-500' : ''}`}
+                        />
+                    </div>
                     {FIELDS[activeTab].map((field) => {
                         const options = field.type === 'select' ? getFieldOptions(field) : [];
                         const disabled = field.type === 'select' && (
                             !options.length
                             || ((field.key === 'colorId' || field.key === 'modelNumberId') && !formValues.modelId)
+                            || (field.key === 'modelId' && !formValues.productTypeId)
                             || ((field.key === 'paymentMethodId' || field.key === 'frequencyId') && !formValues.productId)
                             || (field.key === 'frequencyId' && !formValues.paymentMethodId)
                         );

@@ -48,20 +48,21 @@ const LostModeSettingsTable = ({
         <table className="min-w-full whitespace-nowrap text-left text-xs">
             <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-700">
                 {activeTab === 'lost' ? (
-                    <tr><th className="px-3 py-3">ID</th><th className="px-3 py-3">Code</th><th className="px-3 py-3">Brand</th><th className="px-3 py-3">Description</th><th className="px-3 py-3">Phone Number</th><th className="px-3 py-3 text-right">Actions</th></tr>
+                    <tr><th className="px-3 py-3">ID</th><th className="px-3 py-3">Order num</th><th className="px-3 py-3">Code</th><th className="px-3 py-3">Brand</th><th className="px-3 py-3">Description</th><th className="px-3 py-3">Phone Number</th><th className="px-3 py-3 text-right">Actions</th></tr>
                 ) : activeTab === 'bot' ? (
-                    <tr><th className="px-3 py-3">ID</th><th className="px-3 py-3">Code Alert/Send Code</th><th className="px-3 py-3">Brand</th><th className="px-3 py-3">Telegram Bot</th><th className="px-3 py-3">Telegram ID</th><th className="px-3 py-3">Topic ID</th><th className="px-3 py-3">Send Time</th><th className="px-3 py-3 text-center">Status</th><th className="px-3 py-3 text-right">Actions</th></tr>
+                    <tr><th className="px-3 py-3">ID</th><th className="px-3 py-3">Order num</th><th className="px-3 py-3">Code Alert/Send Code</th><th className="px-3 py-3">Brand</th><th className="px-3 py-3">Telegram Bot</th><th className="px-3 py-3">Telegram ID</th><th className="px-3 py-3">Topic ID</th><th className="px-3 py-3">Send Time</th><th className="px-3 py-3 text-center">Status</th><th className="px-3 py-3 text-right">Actions</th></tr>
                 ) : (
-                    <tr><th className="px-3 py-3">ID</th><th className="px-3 py-3">Brand</th><th className="px-3 py-3">Name</th><th className="px-3 py-3">Username</th><th className="px-3 py-3">Token</th><th className="px-3 py-3">Description</th><th className="px-3 py-3 text-right">Actions</th></tr>
+                    <tr><th className="px-3 py-3">ID</th><th className="px-3 py-3">Order num</th><th className="px-3 py-3">Brand</th><th className="px-3 py-3">Name</th><th className="px-3 py-3">Username</th><th className="px-3 py-3">Token</th><th className="px-3 py-3">Description</th><th className="px-3 py-3 text-right">Actions</th></tr>
                 )}
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                {loading && <tr><td colSpan={activeTab === 'lost' ? 6 : activeTab === 'bot' ? 9 : 7} className="p-6 text-center text-gray-500">Loading…</td></tr>}
-                {!loading && error && <tr><td colSpan={activeTab === 'lost' ? 6 : activeTab === 'bot' ? 9 : 7} role="alert" className="p-6 text-center text-red-600">Could not load settings.</td></tr>}
-                {!loading && !error && !rows.length && <tr><td colSpan={activeTab === 'lost' ? 6 : activeTab === 'bot' ? 9 : 7} className="p-6 text-center text-gray-500">No settings found</td></tr>}
+                {loading && <tr><td colSpan={activeTab === 'lost' ? 7 : activeTab === 'bot' ? 10 : 8} className="p-6 text-center text-gray-500">Loading…</td></tr>}
+                {!loading && error && <tr><td colSpan={activeTab === 'lost' ? 7 : activeTab === 'bot' ? 10 : 8} role="alert" className="p-6 text-center text-red-600">Could not load settings.</td></tr>}
+                {!loading && !error && !rows.length && <tr><td colSpan={activeTab === 'lost' ? 7 : activeTab === 'bot' ? 10 : 8} className="p-6 text-center text-gray-500">No settings found</td></tr>}
                 {!loading && rows.map((item) => (
                     <tr key={item._id} className="hover:bg-gray-50">
                         <td className="px-3 py-2 font-mono">{activeTab === 'lost' ? item.lostModeId : activeTab === 'bot' ? item.botSettingId : item.telegramBotId}</td>
+                        <td className="px-3 py-2">{item.orderNum ?? '—'}</td>
                         {activeTab === 'lost' ? (
                             <>
                                 <td className="px-3 py-2 font-semibold">{item.code}</td>

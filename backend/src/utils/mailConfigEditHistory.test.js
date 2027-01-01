@@ -71,3 +71,15 @@ test('records secret clearing and phone slot changes', () => {
     { field: 'Pin', before: 'Configured', after: 'Cleared' },
   ]);
 });
+
+test('records Order num changes without affecting Mail Config secrets', () => {
+  const changes = getMailConfigEditChanges(
+    { orderNum: 1, phoneNumbers: [], oldPasswordEncrypted: 'encrypted-secret' },
+    {},
+    { orderNum: 4 },
+  );
+
+  assert.deepEqual(changes, [
+    { field: 'Order num', before: 1, after: 4 },
+  ]);
+});

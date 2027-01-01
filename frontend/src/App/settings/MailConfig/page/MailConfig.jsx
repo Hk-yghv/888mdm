@@ -41,7 +41,7 @@ export default function MailConfig() {
         setLoading(true);
         setError('');
         try {
-            setConfigs(await listMailConfigs(activeType));
+            setConfigs(await listMailConfigs(activeType, { order: 'desc' }));
         } catch (requestError) {
             setError(requestError.message || 'Could not load Mail Config.');
         } finally {
@@ -68,6 +68,7 @@ export default function MailConfig() {
 
     const pageCount = Math.max(1, Math.ceil(filteredConfigs.length / itemsPerPage));
     const pageRows = filteredConfigs.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+    const nextOrderNum = configs.reduce((highest, config) => Math.max(highest, Number(config.orderNum) || 0), 0) + 1;
 
     useEffect(() => {
         setCurrentPage((page) => Math.min(page, pageCount));
@@ -211,6 +212,7 @@ export default function MailConfig() {
                 <MailConfigForm
                     type={activeType}
                     config={formConfig}
+                    nextOrderNum={nextOrderNum}
                     saving={saving}
                     error={formError}
                     onClose={() => setFormOpen(false)}

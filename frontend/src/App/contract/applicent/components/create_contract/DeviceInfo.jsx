@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FaMobileAlt, FaTools, FaBarcode, FaPlus, FaTrash } from 'react-icons/fa';
+import { FaMobileAlt, FaPlus, FaTools, FaTrash } from 'react-icons/fa';
 import CustomSelect from './CustomSelect';
 import ColorImageSelect from './ColorImageSelect';
 import { listProductSettings } from '../../../../../services/productSettings';
@@ -10,6 +10,7 @@ import {
 
 const inputClass = "w-full bg-gray-50 border border-gray-200 rounded-[5px] px-3.5 py-2 text-sm text-gray-800 transition focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none font-khmer placeholder:text-gray-400";
 const labelClass = "block text-xs font-semibold text-gray-700 mb-1.5";
+const tableCellClass = 'border-b border-gray-100 px-3 py-2.5 text-sm text-gray-700';
 
 const filterVersion = (value) => value.replace(/[^0-9.]/g, '');
 const filterSerialNumber = (value) => value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
@@ -44,7 +45,27 @@ const DeviceInfo = ({ formData, updateFormData }) => {
         return () => { current = false; };
     }, []);
 
-    const models = settings.filter((setting) => setting.settingType === 'Model');
+    const productTypes = settings.filter((setting) => setting.settingType === 'Product Type');
+    const allModels = settings.filter((setting) => setting.settingType === 'Model');
+    const savedModel = allModels.find((model) => (
+        model._id === formData.modelId || model.name === formData.deviceModel
+    ));
+    const savedProductTypeId = getReferenceId(savedModel?.productTypeId);
+    const selectedProductType = productTypes.find((productType) => (
+        productType._id === formData.productTypeId
+        || productType.name === formData.productType
+        || productType._id === savedProductTypeId
+    ));
+    const productTypeId = selectedProductType?._id || formData.productTypeId || savedProductTypeId;
+    const productTypeValue = selectedProductType?._id
+        || (formData.productType ? `legacy:${formData.productType}` : '');
+    const productTypeOptions = [
+        ...(formData.productType && !selectedProductType
+            ? [{ value: `legacy:${formData.productType}`, label: formData.productType }]
+            : []),
+        ...productTypes.map((productType) => ({ value: productType._id, label: productType.name })),
+    ];
+    const models = allModels.filter((model) => getReferenceId(model.productTypeId) === productTypeId);
     const selectedModel = models.find((model) => (
         model._id === formData.modelId || model.name === formData.deviceModel
     ));
@@ -55,6 +76,15 @@ const DeviceInfo = ({ formData, updateFormData }) => {
             : []),
         ...models.map((model) => ({ value: model._id, label: model.name })),
     ];
+
+    useEffect(() => {
+        if (!formData.productTypeId && selectedProductType?._id) {
+            updateFormData({
+                productTypeId: selectedProductType._id,
+                productType: selectedProductType.name,
+            });
+        }
+    }, [formData.productTypeId, selectedProductType?._id, selectedProductType?.name, updateFormData]);
 
     const colors = settings.filter((setting) => setting.settingType === 'Color');
     const availableColors = selectedModel
@@ -214,266 +244,231 @@ const DeviceInfo = ({ formData, updateFormData }) => {
                 : [{ settingId: '', name: '', status: '', description: '', legacy: false }],
         });
     };
-
     return (
         <div className="space-y-6 animate-in fade-in duration-150">
-            <div className="flex items-center gap-2 mb-4 pb-2 border-b border-gray-100">
-                <FaMobileAlt className="text-blue-600 text-sm" />
-                <h2 className="text-sm font-bold text-gray-800 uppercase tracking-wider">
-                    Device Information
-                </h2>
-            </div>
-
             {settingsError && (
                 <p className="rounded border border-rose-200 bg-rose-50 p-2 text-xs text-rose-700" role="alert">
                     {settingsError}
                 </p>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {/* Device Model */}
-                <div>
-                    <label className={labelClass}>
-                        Device Model <span className="text-red-500">*</span>
-                    </label>
-                    <CustomSelect
-                        value={modelValue}
-                        onChange={(value) => {
-                            const selected = models.find((model) => model._id === value);
-                            const legacyModel = value.startsWith('legacy:') ? value.slice('legacy:'.length) : '';
-                            updateFormData({
-                                modelId: selected?._id || '',
-                                deviceModel: selected?.name || legacyModel,
-                                colorId: '',
-                                color: '',
-                                modelNumberId: '',
-                                modelNumber: '',
-                                capacityId: '',
-                                capacity: '',
-                            });
-                        }}
-                        options={modelOptions}
-                        placeholder="Select Model"
-                        disabled={loadingSettings || Boolean(settingsError)}
-                        clearable
-                    />
+            <section>
+                <div className="mb-4 flex items-center gap-2 border-b border-gray-100 pb-2">
+                    <FaMobileAlt className="text-blue-600 text-sm" />
+                    <h2 className="text-sm font-bold uppercase tracking-wider text-gray-800">
+                        Device Information
+                    </h2>
                 </div>
-
-                {/* Color */}
-                <div>
-                    <label className={labelClass}>
-                        Color
-                    </label>
-                    <div className="flex items-center gap-2">
-                        <div className="min-w-0 flex-1">
-                            {colorDisplayMode === 'text' ? (
-                                <CustomSelect
-                                    value={colorValue}
-                                    onChange={handleColorChange}
-                                    options={colorOptions}
-                                    placeholder="Select Color"
-                                    disabled={loadingSettings || Boolean(settingsError) || !selectedModel}
-                                    clearable
-                                />
-                            ) : (
-                                <ColorImageSelect
-                                    colors={availableColors}
-                                    selectedColor={selectedColor}
-                                    value={colorValue}
-                                    placeholder="Select Color image"
-                                    onChange={handleColorChange}
-                                    disabled={loadingSettings || Boolean(settingsError) || !selectedModel}
-                                />
-                            )}
-                        </div>
-                        <div className="inline-flex shrink-0 rounded border border-gray-200 bg-white p-0.5" role="group" aria-label="Color display mode">
-                            {['text', 'image'].map((mode) => (
-                                <button
-                                    key={mode}
-                                    type="button"
-                                    onClick={() => setColorDisplayMode(mode)}
-                                    aria-pressed={colorDisplayMode === mode}
-                                    className={`rounded px-2.5 py-1.5 text-[11px] font-semibold capitalize transition ${colorDisplayMode === mode ? 'bg-blue-700 text-white' : 'text-gray-600 hover:bg-gray-100'}`}
-                                >
-                                    {mode}
-                                </button>
-                            ))}
-                        </div>
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                    <div>
+                        <label className={labelClass}>
+                            Product Type <span className="text-red-500">*</span>
+                        </label>
+                        <CustomSelect
+                            dataRequiredField="productTypeId"
+                            value={productTypeValue}
+                            onChange={(value) => {
+                                const selected = productTypes.find((productType) => productType._id === value);
+                                const legacyProductType = value.startsWith('legacy:')
+                                    ? value.slice('legacy:'.length)
+                                    : '';
+                                updateFormData({
+                                    productTypeId: selected?._id || '',
+                                    productType: selected?.name || legacyProductType,
+                                    modelId: '',
+                                    deviceModel: '',
+                                    colorId: '',
+                                    color: '',
+                                    modelNumberId: '',
+                                    modelNumber: '',
+                                    capacityId: '',
+                                    capacity: '',
+                                });
+                            }}
+                            options={productTypeOptions}
+                            placeholder="Select Product Type"
+                            disabled={loadingSettings || Boolean(settingsError)}
+                            clearable
+                        />
                     </div>
-                </div>
 
-                {/* Version */}
-                <div>
-                    <label className={labelClass}>
-                        Version
-                    </label>
-                    <input
-                        type="text"
-                        value={formData.version}
-                        inputMode="decimal"
-                        onChange={(e) => updateFormData({ version: filterVersion(e.target.value) })}
-                        placeholder="e.g. 17.5.1"
-                        className={inputClass}
-                    />
-                </div>
+                    <div>
+                        <label className={labelClass}>
+                            Device Model <span className="text-red-500">*</span>
+                        </label>
+                        <CustomSelect
+                            dataRequiredField="deviceModel"
+                            value={modelValue}
+                            onChange={(value) => {
+                                const selected = models.find((model) => model._id === value);
+                                const legacyModel = value.startsWith('legacy:') ? value.slice('legacy:'.length) : '';
+                                updateFormData({
+                                    modelId: selected?._id || '',
+                                    deviceModel: selected?.name || legacyModel,
+                                    colorId: '',
+                                    color: '',
+                                    modelNumberId: '',
+                                    modelNumber: '',
+                                    capacityId: '',
+                                    capacity: '',
+                                });
+                            }}
+                            options={modelOptions}
+                            placeholder="Select Model"
+                            disabled={loadingSettings || Boolean(settingsError) || !productTypeId}
+                            clearable
+                        />
+                    </div>
 
-
-                {/* Model Number */}
-                <div>
-                    <label className={labelClass}>
-                        Model Number
-                    </label>
-                    <CustomSelect
-                        value={modelNumberValue}
-                        onChange={(value) => {
-                            const selected = availableModelNumbers.find((modelNumber) => modelNumber._id === value);
-                            const legacyModelNumber = value.startsWith('legacy:') ? value.slice('legacy:'.length) : '';
-                            updateFormData({
-                                modelNumberId: selected?._id || '',
-                                modelNumber: selected?.name || legacyModelNumber,
-                                capacityId: '',
-                                capacity: '',
-                            });
-                        }}
-                        options={modelNumberOptions}
-                        placeholder="Select Model Number"
-                        disabled={loadingSettings || Boolean(settingsError)}
-                        clearable
-                    />
-                </div>
-
-                {/* Serial Number */}
-                <div>
-                    <label className={labelClass}>
-                        Serial Number
-                    </label>
-                    <input
-                        type="text"
-                        value={formData.serialNumber}
-                        autoCapitalize="characters"
-                        onChange={(e) => updateFormData({ serialNumber: filterSerialNumber(e.target.value) })}
-                        placeholder="e.g. SAS12OIP09"
-                        className={inputClass}
-                    />
-                </div>
-
-                {/* Capacity */}
-                <div>
-                    <label className={labelClass}>
-                        Capacity
-                    </label>
-                    <CustomSelect
-                        value={capacityValue}
-                        onChange={(value) => {
-                            const selected = availableCapacities.find((capacity) => capacity._id === value);
-                            const legacyCapacity = value.startsWith('legacy:') ? value.slice('legacy:'.length) : '';
-                            updateFormData({ capacityId: selected?._id || '', capacity: selected?.name || legacyCapacity });
-                        }}
-                        options={capacityOptions}
-                        placeholder="Select Capacity"
-                        disabled={loadingSettings || Boolean(settingsError) || !selectedModel}
-                        clearable
-                    />
-                </div>
-
-                {/* Market Price */}
-                <div>
-                    <label htmlFor="device-market-price" className={labelClass}>
-                        Market Price (USD)
-                    </label>
-                    <input
-                        id="device-market-price"
-                        type="text"
-                        inputMode="decimal"
-                        value={formData.marketPrice || ''}
-                        onChange={(e) => updateFormData({ marketPrice: filterDecimalAmount(e.target.value) })}
-                        placeholder="0.00"
-                        className={inputClass}
-                    />
-                </div>
-
-                {/* Hot Sale */}
-                <div>
-                    <label htmlFor="device-hot-sale" className={labelClass}>
-                        Hot Sale (USD)
-                    </label>
-                    <input
-                        id="device-hot-sale"
-                        type="text"
-                        inputMode="decimal"
-                        value={formData.hotSale || ''}
-                        onChange={(e) => updateFormData({ hotSale: filterDecimalAmount(e.target.value) })}
-                        placeholder="0.00"
-                        className={inputClass}
-                    />
-                </div>
-
-            </div>
-
-            {/* History Service */}
-            <div className="mt-4">
-                <div className="flex items-center gap-2 mb-2">
-                    <FaTools className="text-gray-500 text-xs" />
-                    <label className={labelClass}>
-                        History Service
-                    </label>
-                </div>
-                <div className="space-y-3">
-                    {historyServiceEntries.map((entry, index) => {
-                        const nameOptions = getAvailableHistoryServiceNameOptions(
-                            historyServices,
-                            historyServiceEntries,
-                            index,
-                        );
-                        const statusOptions = getHistoryServiceStatusOptions(
-                            historyServices,
-                            historyServiceEntries,
-                            index,
-                            historyServiceStatuses,
-                        );
-                        return (
-                            <div
-                                key={`${entry.settingId || entry.rowId || 'empty'}-${index}`}
-                                className="grid grid-cols-1 items-end gap-3 rounded border border-gray-200 bg-white p-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
-                            >
-                                <label className={labelClass}>
-                                    History Service Name
+                    <div>
+                        <label className={labelClass}>Color <span className="text-red-500">*</span></label>
+                        <div className="flex items-center gap-2">
+                            <div className="min-w-0 flex-1">
+                                {colorDisplayMode === 'text' ? (
                                     <CustomSelect
-                                        value={String(entry.name || '').trim().toLocaleLowerCase()}
-                                        onChange={(value) => handleHistoryServiceNameChange(index, value)}
-                                        options={nameOptions}
-                                        placeholder="Select History Service Name"
-                                        disabled={loadingSettings || Boolean(settingsError) || !nameOptions.length}
+                                        dataRequiredField="color"
+                                        value={colorValue}
+                                        onChange={handleColorChange}
+                                        options={colorOptions}
+                                        placeholder="Select Color"
+                                        disabled={loadingSettings || Boolean(settingsError) || !selectedModel}
                                         clearable
-                                        ariaLabel={`History Service Name ${index + 1}`}
                                     />
-                                </label>
-                                <label className={labelClass}>
-                                    History Service Status
-                                    <CustomSelect
-                                        value={String(entry.status || '').trim().toLocaleLowerCase()}
-                                        onChange={(value) => handleHistoryServiceStatusChange(index, value)}
-                                        options={statusOptions}
-                                        placeholder="Select History Service Status"
-                                        disabled={loadingSettings || Boolean(settingsError) || !entry.name || !statusOptions.length}
-                                        clearable
-                                        ariaLabel={`History Service Status ${index + 1}`}
+                                ) : (
+                                    <ColorImageSelect
+                                        colors={availableColors}
+                                        selectedColor={selectedColor}
+                                        value={colorValue}
+                                        placeholder="Select Color image"
+                                        onChange={handleColorChange}
+                                        disabled={loadingSettings || Boolean(settingsError) || !selectedModel}
                                     />
-                                </label>
-                                <button
-                                    type="button"
-                                    onClick={() => removeHistoryServiceRow(index)}
-                                    aria-label={`Remove History Service ${index + 1}`}
-                                    className="mb-1 rounded border border-rose-200 bg-rose-50 p-2 text-rose-700 transition hover:bg-rose-100"
-                                >
-                                    <FaTrash className="text-xs" />
-                                </button>
-                                {entry.description && (
-                                    <p className="text-xs text-gray-500 md:col-span-2">{entry.description}</p>
                                 )}
                             </div>
-                        );
-                    })}
+                            <div className="inline-flex shrink-0 rounded border border-gray-200 bg-white p-0.5" role="group" aria-label="Color display mode">
+                                {['text', 'image'].map((mode) => (
+                                    <button
+                                        key={mode}
+                                        type="button"
+                                        onClick={() => setColorDisplayMode(mode)}
+                                        aria-pressed={colorDisplayMode === mode}
+                                        className={`rounded px-2.5 py-1.5 text-[11px] font-semibold capitalize transition ${colorDisplayMode === mode ? 'bg-blue-700 text-white' : 'text-gray-600 hover:bg-gray-100'}`}
+                                    >
+                                        {mode}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className={labelClass}>Version <span className="text-red-500">*</span></label>
+                        <input
+                            type="text"
+                            data-required-field="version"
+                            value={formData.version}
+                            inputMode="decimal"
+                            onChange={(event) => updateFormData({ version: filterVersion(event.target.value) })}
+                            placeholder="e.g. 17.5.1"
+                            className={inputClass}
+                        />
+                    </div>
+
+                    <div>
+                        <label className={labelClass}>Model Number <span className="text-red-500">*</span></label>
+                        <CustomSelect
+                            dataRequiredField="modelNumber"
+                            value={modelNumberValue}
+                            onChange={(value) => {
+                                const selected = availableModelNumbers.find((modelNumber) => modelNumber._id === value);
+                                const legacyModelNumber = value.startsWith('legacy:')
+                                    ? value.slice('legacy:'.length)
+                                    : '';
+                                updateFormData({
+                                    modelNumberId: selected?._id || '',
+                                    modelNumber: selected?.name || legacyModelNumber,
+                                    capacityId: '',
+                                    capacity: '',
+                                });
+                            }}
+                            options={modelNumberOptions}
+                            placeholder="Select Model Number"
+                            disabled={loadingSettings || Boolean(settingsError)}
+                            clearable
+                        />
+                    </div>
+
+                    <div>
+                        <label className={labelClass}>Serial Number <span className="text-red-500">*</span></label>
+                        <input
+                            type="text"
+                            data-required-field="serialNumber"
+                            value={formData.serialNumber}
+                            autoCapitalize="characters"
+                            onChange={(event) => updateFormData({ serialNumber: filterSerialNumber(event.target.value) })}
+                            placeholder="e.g. SAS12OIP09"
+                            className={inputClass}
+                        />
+                    </div>
+
+                    <div>
+                        <label className={labelClass}>Capacity <span className="text-red-500">*</span></label>
+                        <CustomSelect
+                            dataRequiredField="capacity"
+                            value={capacityValue}
+                            onChange={(value) => {
+                                const selected = availableCapacities.find((capacity) => capacity._id === value);
+                                const legacyCapacity = value.startsWith('legacy:')
+                                    ? value.slice('legacy:'.length)
+                                    : '';
+                                updateFormData({
+                                    capacityId: selected?._id || '',
+                                    capacity: selected?.name || legacyCapacity,
+                                });
+                            }}
+                            options={capacityOptions}
+                            placeholder="Select Capacity"
+                            disabled={loadingSettings || Boolean(settingsError) || !selectedModel}
+                            clearable
+                        />
+                    </div>
+
+                    <div>
+                        <label htmlFor="device-market-price" className={labelClass}>Market Price (USD) <span className="text-red-500">*</span></label>
+                        <input
+                            id="device-market-price"
+                            data-required-field="marketPrice"
+                            type="text"
+                            inputMode="decimal"
+                            value={formData.marketPrice || ''}
+                            onChange={(event) => updateFormData({ marketPrice: filterDecimalAmount(event.target.value) })}
+                            placeholder="0.00"
+                            className={inputClass}
+                        />
+                    </div>
+
+                    <div>
+                        <label htmlFor="device-hot-sale" className={labelClass}>Hot Sale (USD) <span className="text-red-500">*</span></label>
+                        <input
+                            id="device-hot-sale"
+                            data-required-field="hotSale"
+                            type="text"
+                            inputMode="decimal"
+                            value={formData.hotSale || ''}
+                            onChange={(event) => updateFormData({ hotSale: filterDecimalAmount(event.target.value) })}
+                            placeholder="0.00"
+                            className={inputClass}
+                        />
+                    </div>
+                </div>
+            </section>
+
+            <section>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-2">
+                    <div className="flex items-center gap-2">
+                        <FaTools className="text-gray-500 text-sm" />
+                        <h2 className="text-sm font-bold uppercase tracking-wider text-gray-800">History Service</h2>
+                    </div>
                     <button
                         type="button"
                         onClick={addHistoryServiceRow}
@@ -484,7 +479,74 @@ const DeviceInfo = ({ formData, updateFormData }) => {
                         Add
                     </button>
                 </div>
-            </div>
+                <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+                    <table className="w-full min-w-[760px] text-left">
+                        <thead className="bg-gray-50 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                            <tr>
+                                <th className="px-3 py-2.5">History Service Name</th>
+                                <th className="px-3 py-2.5">Status</th>
+                                <th className="px-3 py-2.5">Description</th>
+                                <th className="w-24 px-3 py-2.5 text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {historyServiceEntries.map((entry, index) => {
+                                const nameOptions = getAvailableHistoryServiceNameOptions(
+                                    historyServices,
+                                    historyServiceEntries,
+                                    index,
+                                );
+                                const statusOptions = getHistoryServiceStatusOptions(
+                                    historyServices,
+                                    historyServiceEntries,
+                                    index,
+                                    historyServiceStatuses,
+                                );
+                                return (
+                                    <tr key={`${entry.settingId || entry.rowId || 'empty'}-${index}`}>
+                                        <td className={`${tableCellClass} min-w-[240px]`}>
+                                            <CustomSelect
+                                                value={String(entry.name || '').trim().toLocaleLowerCase()}
+                                                onChange={(value) => handleHistoryServiceNameChange(index, value)}
+                                                options={nameOptions}
+                                                placeholder="Select History Service Name"
+                                                disabled={loadingSettings || Boolean(settingsError) || !nameOptions.length}
+                                                clearable
+                                                ariaLabel={`History Service Name ${index + 1}`}
+                                            />
+                                        </td>
+                                        <td className={`${tableCellClass} min-w-[200px]`}>
+                                            <CustomSelect
+                                                value={String(entry.status || '').trim().toLocaleLowerCase()}
+                                                onChange={(value) => handleHistoryServiceStatusChange(index, value)}
+                                                options={statusOptions}
+                                                placeholder="Select History Service Status"
+                                                disabled={loadingSettings || Boolean(settingsError) || !entry.name || !statusOptions.length}
+                                                clearable
+                                                ariaLabel={`History Service Status ${index + 1}`}
+                                            />
+                                        </td>
+                                        <td className={tableCellClass}>
+                                            {entry.description || <span className="text-gray-400">—</span>}
+                                        </td>
+                                        <td className={`${tableCellClass} text-center`}>
+                                            <button
+                                                type="button"
+                                                onClick={() => removeHistoryServiceRow(index)}
+                                                aria-label={`Remove History Service ${index + 1}`}
+                                                title="Remove"
+                                                className="rounded border border-rose-200 bg-rose-50 p-2 text-rose-700 transition hover:bg-rose-100"
+                                            >
+                                                <FaTrash aria-hidden="true" />
+                                            </button>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
         </div>
     );
 };

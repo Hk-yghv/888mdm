@@ -59,7 +59,7 @@ const ProductDevice = () => {
             const includeAllBrandsType = ['Term', 'Interest & Principal'].includes(activeTab)
                 ? activeTab
                 : '';
-            setSettings(await listProductSettings('', { includeAllBrandsType }));
+            setSettings(await listProductSettings('', { includeAllBrandsType, order: 'desc' }));
         } catch (requestError) {
             setError(requestError.message || 'Could not load Product/Device settings');
         } finally {
@@ -115,7 +115,10 @@ const ProductDevice = () => {
     const openCreateForm = () => {
         editRequestId.current += 1;
         setEditingSetting(null);
-        setFormValues(createEmptyForm(activeTab));
+        const highestOrderNum = settings
+            .filter((setting) => setting.settingType === activeTab)
+            .reduce((highest, setting) => Math.max(highest, Number(setting.orderNum) || 0), 0);
+        setFormValues({ ...createEmptyForm(activeTab), orderNum: highestOrderNum + 1 });
         setFormError('');
         setFormLoading(false);
         setFormLoadError(false);
@@ -126,6 +129,7 @@ const ProductDevice = () => {
         const requestId = editRequestId.current + 1;
         editRequestId.current = requestId;
         const values = createEmptyForm(activeTab);
+        values.orderNum = setting.orderNum || '';
         FIELDS[activeTab].forEach(({ key }) => {
             values[key] = typeof setting[key] === 'boolean'
                 ? setting[key]
@@ -166,6 +170,7 @@ const ProductDevice = () => {
 
     const updateFormField = (key, value) => {
         const dependentFields = {
+            productTypeId: ['modelId', 'colorId', 'modelNumberId'],
             modelId: ['colorId', 'modelNumberId'],
             colorId: ['modelNumberId'],
             productId: ['paymentMethodId', 'frequencyId'],
@@ -186,6 +191,9 @@ const ProductDevice = () => {
                 .map((brand) => ({ value: brand._id, label: brand.name }));
         }
         let options = settings.filter((setting) => setting.settingType === field.source);
+        if (field.key === 'modelId' && formValues.productTypeId) {
+            options = options.filter((setting) => getReferenceId(setting.productTypeId) === formValues.productTypeId);
+        }
         if (field.key === 'colorId' && formValues.modelId) {
             options = options.filter((setting) => getReferenceId(setting.modelId) === formValues.modelId);
         }
@@ -204,7 +212,9 @@ const ProductDevice = () => {
                 && getReferenceId(setting.paymentMethodId) === formValues.paymentMethodId
             ));
         }
-        return options.map((setting) => ({ value: setting._id, label: setting.name }));
+        return options
+            .sort((left, right) => Number(left.orderNum || 0) - Number(right.orderNum || 0))
+            .map((setting) => ({ value: setting._id, label: setting.name }));
     };
 
     const handleSave = async (event) => {

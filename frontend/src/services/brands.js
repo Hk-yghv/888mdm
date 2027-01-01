@@ -9,6 +9,7 @@ export async function listBrands(options = {}) {
     const params = new URLSearchParams();
     if (settings.includeAccountCounts) params.set('includeAccountCounts', 'true');
     if (settings.includeAllBrands) params.set('includeAllBrands', 'true');
+    if (settings.order) params.set('order', settings.order);
     const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(`/brands${suffix}`);
     if (!Array.isArray(payload.brands)) throw new Error('The server returned an invalid Brand list');
@@ -49,6 +50,7 @@ export async function listSubBrands(brandId = '', includeUnassigned = false, opt
     if (includeUnassigned) params.set('includeUnassigned', 'true');
     if (settings.includeAccountCounts) params.set('includeAccountCounts', 'true');
     if (settings.includeAllBrands) params.set('includeAllBrands', 'true');
+    if (settings.order) params.set('order', settings.order);
     const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(`/subbrands${suffix}`);
     if (!Array.isArray(payload.subBrands)) throw new Error('The server returned an invalid Subbrand list');

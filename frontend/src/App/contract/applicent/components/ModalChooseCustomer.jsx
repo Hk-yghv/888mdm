@@ -117,6 +117,10 @@ const ModalChooseCustomer = ({ isOpen, onClose, onCreate }) => {
 
     const handleCreate = async () => {
         const query = customerQuery.trim();
+        if (!query) {
+            setCustomerError('Enter a customer name before continuing.');
+            return;
+        }
         let chosenCustomer = selectedCustomer;
 
         if (!chosenCustomer && query) {
@@ -149,7 +153,7 @@ const ModalChooseCustomer = ({ isOpen, onClose, onCreate }) => {
         setIsDropdownOpen(false);
         onClose();
         navigate('/contract/applicant/applicant_create', {
-            state: { customer: chosenCustomer }
+            state: { customer: chosenCustomer, fromChooseCustomer: true }
         });
     };
 
@@ -183,6 +187,7 @@ const ModalChooseCustomer = ({ isOpen, onClose, onCreate }) => {
                 scannedFields: scannedDevice,
                 scanWarning: addressWarning,
                 scanSources,
+                fromChooseCustomer: true,
             },
         });
     };
@@ -305,20 +310,21 @@ const ModalChooseCustomer = ({ isOpen, onClose, onCreate }) => {
 
                 {/* Footer Buttons */}
                 <div className="flex items-center justify-between px-6 py-4 bg-gray-50/70 border-t border-gray-100">
+
                     <button
                         type="button"
+                        disabled={true}
                         onClick={() => setIsScanOpen(true)}
                         className="flex items-center gap-2 px-4 py-2 rounded-[5px] border border-gray-200 bg-white hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 text-gray-700 text-xs font-semibold shadow-xs transition duration-200 cursor-pointer active:scale-95"
                     >
                         <FaCamera className="text-base text-blue-600" />
                         <span>Scan</span>
                     </button>
-
                     <div className="flex items-center gap-2">
                         <button
                             type="button"
                             onClick={handleCreate}
-                            disabled={isResolvingCustomer}
+                            disabled={isResolvingCustomer || !customerQuery.trim()}
                             className="flex items-center gap-2 px-5 py-2 rounded-[5px] bg-blue-950 hover:bg-blue-800 text-white text-xs font-medium shadow-sm transition duration-200 cursor-pointer active:scale-95 disabled:cursor-wait disabled:opacity-70"
                         >
                             <span>{isResolvingCustomer ? 'Searching...' : 'Create'}</span>

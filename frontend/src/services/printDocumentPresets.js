@@ -1,7 +1,9 @@
 import { apiRequest } from './apiClient';
 
-export async function listPrintDocumentPresets() {
-    const payload = await apiRequest('/print-document-presets');
+export async function listPrintDocumentPresets(options = {}) {
+    const params = new URLSearchParams();
+    if (options.order) params.set('order', options.order);
+    const payload = await apiRequest(`/print-document-presets${params.toString() ? `?${params}` : ''}`);
     if (!Array.isArray(payload.presets)) {
         throw new Error('The server returned an invalid print preset list');
     }

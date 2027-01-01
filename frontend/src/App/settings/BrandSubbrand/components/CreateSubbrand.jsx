@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FaArrowLeft, FaBuilding, FaFileContract, FaSave, FaAddressCard } from 'react-icons/fa';
 import Route from '../../../../routes/Routes.json';
-import { createSubBrand, getSubBrand, listBrands, updateSubBrand } from '../../../../services/brands';
+import { createSubBrand, getSubBrand, listBrands, listSubBrands, updateSubBrand } from '../../../../services/brands';
 import CustomSelect from '../../../contract/applicent/components/create_contract/CustomSelect';
 import { usePageActionPermissions } from '../../../../utils/pageTabPermissions';
 import { filterCurrentBrandRecords, getCurrentBrandId } from '../../../../utils/currentBrand';
@@ -11,6 +11,7 @@ const EMPTY_FORM = {
     code: '',
     name: '',
     brandId: '',
+    orderNum: '',
     phoneNumber: '',
     telegramNumber: '',
     telegramUsername: '',
@@ -44,6 +45,7 @@ const CreateSubbrand = () => {
     const currentBrandId = getCurrentBrandId();
     const [form, setForm] = useState(EMPTY_FORM);
     const [brands, setBrands] = useState([]);
+    const [subBrands, setSubBrands] = useState([]);
     const [existingId, setExistingId] = useState('');
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -55,17 +57,20 @@ const CreateSubbrand = () => {
         let current = true;
         Promise.all([
             listBrands(),
+            listSubBrands('', true, { order: 'desc' }),
             subBrandId ? getSubBrand(subBrandId) : Promise.resolve(null),
         ])
-            .then(([brandRows, subBrand]) => {
+            .then(([brandRows, subBrandRows, subBrand]) => {
                 if (!current) return;
                 setBrands(brandRows);
+                setSubBrands(subBrandRows);
                 if (subBrand) {
                     setExistingId(subBrand.subBrandId || '');
                     setForm({
                         code: subBrand.code || '',
                         name: subBrand.name || '',
                         brandId: subBrand.brandId?._id || subBrand.brandId || '',
+                        orderNum: subBrand.orderNum || '',
                         phoneNumber: subBrand.phoneNumber || '',
                         telegramNumber: subBrand.telegramNumber || '',
                         telegramUsername: subBrand.telegramUsername || '',
@@ -96,7 +101,15 @@ const CreateSubbrand = () => {
     };
 
     const updateValue = (field, value) => {
-        setForm((current) => ({ ...current, [field]: value }));
+        setForm((current) => ({
+            ...current,
+            [field]: value,
+            ...(field === 'brandId' && !isEditing ? {
+                orderNum: subBrands
+                    .filter((subBrand) => String(subBrand.brandId?._id || subBrand.brandId || '') === String(value))
+                    .reduce((highest, subBrand) => Math.max(highest, Number(subBrand.orderNum) || 0), 0) + 1,
+            } : {}),
+        }));
         setError('');
     };
 
@@ -195,6 +208,10 @@ const CreateSubbrand = () => {
                                         </p>
                                     )}
                                     {!loading && !brands.length && <span className="mt-1 block text-xs text-amber-700">សូមបង្កើត Brand មុន។</span>}
+                                </div>
+                                <div>
+                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Order num</label>
+                                    <input type="number" min="1" step="1" value={form.orderNum} onChange={updateField('orderNum')} readOnly={!isEditing} required className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm text-gray-800 outline-none focus:border-blue-500 read-only:bg-gray-100 read-only:text-gray-500" />
                                 </div>
                                 <div>
                                     <label className="mb-1.5 block text-xs font-semibold text-gray-700">Code <span className="text-red-500">*</span></label>

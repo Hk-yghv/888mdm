@@ -8,6 +8,7 @@ import SubBrand from '../models/SubBrand.js';
 import TelegramBot from '../models/TelegramBot.js';
 import Account from '../models/Account.js';
 import { nextSequenceValue } from '../utils/sequence.js';
+import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
 import { canManageBrand } from '../utils/brandAccess.js';
 
@@ -44,6 +45,7 @@ function buildBrand(body) {
     name,
     description,
     dailyPenaltyAmount: Math.round((dailyPenaltyAmount + Number.EPSILON) * 100) / 100,
+    ...(body.orderNum === undefined ? {} : { orderNum: readSettingsOrderNumber(body.orderNum) }),
   };
 }
 
@@ -57,7 +59,7 @@ router.get('/', async (req, res, next) => {
   try {
     const showAllBrands = includesAllBrands(req, '/settings/brand_subbrand/list', 'brands');
     const filter = showAllBrands || req.isSuperAdmin ? {} : { _id: req.brandId };
-    const brands = await Brand.find(filter).sort({ createdAt: -1 }).lean();
+    const brands = await Brand.find(filter).sort(getSettingsOrderSort(req.query.order)).lean();
     if (req.query.includeAccountCounts !== 'true' || !brands.length) return res.json({ brands });
 
     const accountCounts = await Account.aggregate([
@@ -92,7 +94,9 @@ router.post('/', async (req, res, next) => {
   try {
     if (!req.isSuperAdmin) return res.status(403).json({ message: 'Only the protected Administrator can create Brands' });
     const brandId = `BR-${String(await nextSequenceValue('brandId')).padStart(8, '0')}`;
-    const brand = await Brand.create({ ...buildBrand(req.body), brandId });
+    const values = buildBrand(req.body);
+    const orderNum = await nextSettingsOrderNumber(Brand, 'brand');
+    const brand = await Brand.create({ ...values, brandId, orderNum });
     return res.status(201).json({ brand });
   } catch (error) {
     if (handleDuplicateCode(error, res)) return undefined;

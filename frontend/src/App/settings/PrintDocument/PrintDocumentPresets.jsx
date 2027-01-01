@@ -10,7 +10,7 @@ import {
 import { MAX_PRINT_COPIES, PRINT_DOCUMENTS } from '../../print/components/printDocuments';
 import { usePageActionPermissions } from '../../../utils/pageTabPermissions';
 
-const EMPTY_FORM = { title: '', documents: {} };
+const EMPTY_FORM = { title: '', documents: {}, orderNum: '' };
 const PAGE_SIZE = 10;
 
 const PrintDocumentPresets = () => {
@@ -34,7 +34,7 @@ const PrintDocumentPresets = () => {
         setLoading(true);
         setPageError('');
         try {
-            setPresets(await listPrintDocumentPresets());
+            setPresets(await listPrintDocumentPresets({ order: 'desc' }));
         } catch (requestError) {
             setPageError(requestError.message || 'Could not load print presets');
         } finally {
@@ -71,7 +71,8 @@ const PrintDocumentPresets = () => {
 
     const openCreate = () => {
         setEditing(null);
-        setForm(EMPTY_FORM);
+        const nextOrderNum = presets.reduce((highest, preset) => Math.max(highest, Number(preset.orderNum) || 0), 0) + 1;
+        setForm({ ...EMPTY_FORM, orderNum: nextOrderNum });
         setPdfSearch('');
         setFormError('');
         setFormOpen(true);
@@ -82,7 +83,7 @@ const PrintDocumentPresets = () => {
             preset.documents.map((document) => [document.fileName, document.copies]),
         );
         setEditing(preset);
-        setForm({ title: preset.title, documents });
+        setForm({ title: preset.title, documents, orderNum: preset.orderNum || '' });
         setPdfSearch('');
         setFormError('');
         setFormOpen(true);
@@ -120,13 +121,14 @@ const PrintDocumentPresets = () => {
         setSaving(true);
         setFormError('');
         try {
-            const values = { title: form.title, documents };
+            const values = { title: form.title, documents, orderNum: form.orderNum };
             const saved = editing
                 ? await updatePrintDocumentPreset(editing._id, values)
                 : await createPrintDocumentPreset(values);
             setPresets((current) => editing
                 ? current.map((preset) => preset._id === editing._id ? saved : preset)
-                : [saved, ...current]);
+                    .sort((left, right) => Number(right.orderNum || 0) - Number(left.orderNum || 0))
+                : [saved, ...current].sort((left, right) => Number(right.orderNum || 0) - Number(left.orderNum || 0)));
             setMessage(`បាន${editing ? 'កែប្រែ' : 'បង្កើត'} "${saved.title}" ដោយជោគជ័យ។`);
             setFormOpen(false);
         } catch (requestError) {
@@ -184,6 +186,7 @@ const PrintDocumentPresets = () => {
                         <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-700">
                             <tr>
                                 <th className="px-3 py-3">ID</th>
+                                <th className="px-3 py-3">Order num</th>
                                 <th className="px-3 py-3">Name</th>
                                 <th className="px-3 py-3 text-center">PDF Files</th>
                                 <th className="px-3 py-3 text-center">Total Copies</th>
@@ -191,10 +194,11 @@ const PrintDocumentPresets = () => {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                            {loading && <tr><td colSpan="5" className="p-6 text-center text-gray-500">Loading…</td></tr>}
+                            {loading && <tr><td colSpan="6" className="p-6 text-center text-gray-500">Loading…</td></tr>}
                             {!loading && pageRows.map((preset) => (
                                 <tr key={preset._id} className="hover:bg-gray-50">
                                     <td className="px-3 py-2 font-mono">{preset.presetId}</td>
+                                    <td className="px-3 py-2">{preset.orderNum ?? '—'}</td>
                                     <td className="px-3 py-2 font-semibold">{preset.title}</td>
                                     <td className="px-3 py-2 text-center">{preset.documents.length}</td>
                                     <td className="px-3 py-2 text-center">{preset.documents.reduce((total, document) => total + document.copies, 0)}</td>
@@ -206,7 +210,7 @@ const PrintDocumentPresets = () => {
                                     </td>
                                 </tr>
                             ))}
-                            {!loading && !pageRows.length && <tr><td colSpan="5" className="p-6 text-center text-gray-500">មិនទាន់មាន Print Set ទេ</td></tr>}
+                            {!loading && !pageRows.length && <tr><td colSpan="6" className="p-6 text-center text-gray-500">មិនទាន់មាន Print Set ទេ</td></tr>}
                         </tbody>
                     </table>
                 </section>
@@ -235,6 +239,10 @@ const PrintDocumentPresets = () => {
                             <label className="mb-4 block max-w-xl">
                                 <span className="mb-1.5 block text-xs font-semibold text-gray-700">Title <span className="text-red-500">*</span></span>
                                 <input value={form.title} onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))} maxLength="120" required placeholder="ឧ. Contract Pack" className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500" />
+                            </label>
+                            <label className="mb-4 block max-w-xl">
+                                <span className="mb-1.5 block text-xs font-semibold text-gray-700">Order num</span>
+                                <input type="number" min="1" step="1" required value={form.orderNum} onChange={(event) => setForm((current) => ({ ...current, orderNum: event.target.value }))} readOnly={!editing} className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500 read-only:bg-gray-100 read-only:text-gray-500" />
                             </label>
                             <label className="mb-3 flex max-w-md items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2">
                                 <FaSearch className="shrink-0 text-gray-400" />

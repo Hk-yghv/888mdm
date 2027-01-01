@@ -1,5 +1,6 @@
 export const SETTING_TYPES = [
     'Model',
+    'Product Type',
     'Color',
     'Model Number',
     'Capacity',
@@ -25,7 +26,12 @@ const FREQUENCY_CODE_OPTIONS = ['Day', 'Week', 'Month', 'Year'].map((code) => ({
 
 export const FIELDS = {
     Model: [
+        { key: 'productTypeId', label: 'Product Type', type: 'select', source: 'Product Type' },
         { key: 'name', label: 'Model', type: 'text' },
+        { key: 'description', label: 'Description', type: 'textarea', required: false },
+    ],
+    'Product Type': [
+        { key: 'name', label: 'Product Type', type: 'text' },
         { key: 'description', label: 'Description', type: 'textarea', required: false },
     ],
     Color: [
@@ -101,20 +107,21 @@ export const FIELDS = {
 };
 
 export const COLUMNS = {
-    Model: [['settingId', 'ID Model'], ['name', 'Model'], ['description', 'Description']],
-    Color: [['settingId', 'ID Color'], ['modelId.name', 'Model'], ['name', 'Color'], ['thumbnailData', 'Image'], ['description', 'Description']],
-    'Model Number': [['settingId', 'ID Model Number'], ['name', 'Model Number'], ['description', 'Description']],
-    Capacity: [['settingId', 'ID Capacity'], ['modelId.name', 'Model'], ['name', 'Capacity'], ['description', 'Description']],
-    'ID Type': [['settingId', 'ID Type ID'], ['name', 'ID Type'], ['description', 'Description']],
-    Product: [['settingId', 'ID Product'], ['name', 'Product'], ['description', 'Description']],
-    'Payment Method 1': [['settingId', 'ID Payment Method 1'], ['productId.name', 'Product'], ['name', 'Payment Method 1'], ['description', 'Description']],
-    'Payment Method 2': [['settingId', 'ID Payment Method 2'], ['name', 'Payment Method 2'], ['description', 'Description'], ['showAccounts', 'Account Fields']],
-    Frequency: [['settingId', 'ID Frequency'], ['productId.name', 'Product'], ['paymentMethodId.name', 'Payment Method 1'], ['code', 'Code'], ['name', 'Frequency'], ['description', 'Description']],
-    Term: [['settingId', 'ID Term'], ['productId.name', 'Product'], ['brandId.name', 'Brand'], ['paymentMethodId.name', 'Payment Method 1'], ['frequencyId.name', 'Frequency'], ['from', 'From'], ['to', 'To']],
-    'Interest & Principal': [['settingId', 'ID Interest & Principal'], ['productId.name', 'Product'], ['brandId.name', 'Brand'], ['paymentMethodId.name', 'Payment Method 1'], ['frequencyId.name', 'Frequency'], ['interestRate', 'Interest Rate (%)'], ['interestDescription', 'Description Interest'], ['principalInstallment', 'Principal Installment (%)'], ['principalDescription', 'Description Principal']],
-    'History Service': [['settingId', 'ID History Service Name'], ['name', 'Name'], ['description', 'Description']],
-    'History Service Status': [['settingId', 'ID History Service Status'], ['name', 'Status'], ['description', 'Description']],
-    Contact: [['settingId', 'ID Contact'], ['name', 'Contact var name'], ['description', 'Description']],
+    Model: [['settingId', 'ID Model'], ['orderNum', 'Order num'], ['productTypeId.name', 'Product Type'], ['name', 'Model'], ['description', 'Description']],
+    'Product Type': [['settingId', 'ID Product Type'], ['orderNum', 'Order num'], ['name', 'Product Type'], ['description', 'Description']],
+    Color: [['settingId', 'ID Color'], ['orderNum', 'Order num'], ['modelId.name', 'Model'], ['name', 'Color'], ['thumbnailData', 'Image'], ['description', 'Description']],
+    'Model Number': [['settingId', 'ID Model Number'], ['orderNum', 'Order num'], ['name', 'Model Number'], ['description', 'Description']],
+    Capacity: [['settingId', 'ID Capacity'], ['orderNum', 'Order num'], ['modelId.name', 'Model'], ['name', 'Capacity'], ['description', 'Description']],
+    'ID Type': [['settingId', 'ID Type ID'], ['orderNum', 'Order num'], ['name', 'ID Type'], ['description', 'Description']],
+    Product: [['settingId', 'ID Product'], ['orderNum', 'Order num'], ['name', 'Product'], ['description', 'Description']],
+    'Payment Method 1': [['settingId', 'ID Payment Method 1'], ['orderNum', 'Order num'], ['productId.name', 'Product'], ['name', 'Payment Method 1'], ['description', 'Description']],
+    'Payment Method 2': [['settingId', 'ID Payment Method 2'], ['orderNum', 'Order num'], ['name', 'Payment Method 2'], ['description', 'Description'], ['showAccounts', 'Account Fields']],
+    Frequency: [['settingId', 'ID Frequency'], ['orderNum', 'Order num'], ['productId.name', 'Product'], ['paymentMethodId.name', 'Payment Method 1'], ['code', 'Code'], ['name', 'Frequency'], ['description', 'Description']],
+    Term: [['settingId', 'ID Term'], ['orderNum', 'Order num'], ['productId.name', 'Product'], ['brandId.name', 'Brand'], ['paymentMethodId.name', 'Payment Method 1'], ['frequencyId.name', 'Frequency'], ['from', 'From'], ['to', 'To']],
+    'Interest & Principal': [['settingId', 'ID Interest & Principal'], ['orderNum', 'Order num'], ['productId.name', 'Product'], ['brandId.name', 'Brand'], ['paymentMethodId.name', 'Payment Method 1'], ['frequencyId.name', 'Frequency'], ['interestRate', 'Interest Rate (%)'], ['interestDescription', 'Description Interest'], ['principalInstallment', 'Principal Installment (%)'], ['principalDescription', 'Description Principal']],
+    'History Service': [['settingId', 'ID History Service Name'], ['orderNum', 'Order num'], ['name', 'Name'], ['description', 'Description']],
+    'History Service Status': [['settingId', 'ID History Service Status'], ['orderNum', 'Order num'], ['name', 'Status'], ['description', 'Description']],
+    Contact: [['settingId', 'ID Contact'], ['orderNum', 'Order num'], ['name', 'Contact var name'], ['description', 'Description']],
 };
 
 export const textInputClass = 'w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100';

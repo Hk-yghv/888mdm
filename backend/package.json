@@ -8,6 +8,7 @@
     "dev": "node --watch src/server.js",
     "test": "node --test",
     "db:indexes": "node scripts/createIndexes.js",
+    "settings-order:backfill": "node scripts/backfillSettingsOrder.js",
     "migrate:split": "node scripts/migrateMongoDatabases.js"
   },
   "dependencies": {

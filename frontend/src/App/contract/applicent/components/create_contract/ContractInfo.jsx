@@ -272,6 +272,7 @@ const ContractInfo = ({ formData, updateFormData }) => {
                         Product <span className="text-red-500">*</span>
                     </label>
                     <CustomSelect
+                        dataRequiredField="product"
                         value={productValue}
                         onChange={handleProductChange}
                         options={productOptions}
@@ -286,6 +287,7 @@ const ContractInfo = ({ formData, updateFormData }) => {
                             Payment Method 1 <span className="text-red-500">*</span>
                         </label>
                         <CustomSelect
+                            dataRequiredField="paymentMethod1"
                             value={paymentMethodValue}
                             onChange={handlePaymentMethodChange}
                             options={paymentMethodOptions}
@@ -301,6 +303,7 @@ const ContractInfo = ({ formData, updateFormData }) => {
                             Frequency <span className="text-red-500">*</span>
                         </label>
                         <CustomSelect
+                            dataRequiredField="frequency"
                             value={frequencyValue}
                             onChange={handleFrequencyChange}
                             options={frequencyOptions}
@@ -316,6 +319,7 @@ const ContractInfo = ({ formData, updateFormData }) => {
                             Term <span className="text-red-500">*</span>
                         </label>
                         <CustomSelect
+                            dataRequiredField="term"
                             value={termValue}
                             onChange={handleTermChange}
                             options={termOptions}
@@ -334,6 +338,7 @@ const ContractInfo = ({ formData, updateFormData }) => {
                             <span className="absolute left-3 text-gray-400 font-bold">$</span>
                             <input
                                 type="text"
+                                data-required-field="pawnPrice"
                                 inputMode="decimal"
                                 value={formData.pawnPrice}
                                 onChange={handlePawnPriceChange}
@@ -352,6 +357,7 @@ const ContractInfo = ({ formData, updateFormData }) => {
                         <div className="relative flex items-center">
                             <input
                                 type="number"
+                                data-required-field="interestRate"
                                 min="0"
                                 step="0.01"
                                 value={formData.interestRate || (rateSetting ? String(rateSetting.interestRate) : '')}
@@ -373,6 +379,7 @@ const ContractInfo = ({ formData, updateFormData }) => {
                         <div className="relative flex items-center">
                             <input
                                 type="number"
+                                data-required-field="principal"
                                 min="0"
                                 step="0.01"
                                 value={formData.principal || (rateSetting ? String(rateSetting.principalInstallment) : '')}

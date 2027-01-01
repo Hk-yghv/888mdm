@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FaArrowLeft, FaBuilding, FaSave } from 'react-icons/fa';
 import Route from '../../../../routes/Routes.json';
-import { createBrand, getBrand, updateBrand } from '../../../../services/brands';
+import { createBrand, getBrand, listBrands, updateBrand } from '../../../../services/brands';
 import { usePageActionPermissions } from '../../../../utils/pageTabPermissions';
 
-const EMPTY_FORM = { code: '', name: '', description: '', dailyPenaltyAmount: '1' };
+const EMPTY_FORM = { code: '', name: '', description: '', dailyPenaltyAmount: '1', orderNum: '' };
 
 const CreateBrand = () => {
     const navigate = useNavigate();
@@ -20,7 +20,20 @@ const CreateBrand = () => {
     const [error, setError] = useState('');
 
     useEffect(() => {
-        if (!brandId) return undefined;
+        if (!brandId) {
+            let current = true;
+            listBrands({ order: 'desc' })
+                .then((rows) => {
+                    if (current) {
+                        const nextOrderNum = rows.reduce((highest, brand) => Math.max(highest, Number(brand.orderNum) || 0), 0) + 1;
+                        setForm((value) => ({ ...value, orderNum: nextOrderNum }));
+                    }
+                })
+                .catch((requestError) => {
+                    if (current) setError(requestError.message || 'Could not load the next Order num');
+                });
+            return () => { current = false; };
+        }
         let current = true;
         getBrand(brandId)
             .then((brand) => {
@@ -30,6 +43,7 @@ const CreateBrand = () => {
                     name: brand.name || '',
                     description: brand.description || '',
                     dailyPenaltyAmount: String(brand.dailyPenaltyAmount ?? 1),
+                    orderNum: brand.orderNum || '',
                 });
                 setExistingId(brand.brandId || '');
             })
@@ -125,6 +139,10 @@ const CreateBrand = () => {
                                         placeholder="ឧ. MDM"
                                         className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm uppercase text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100"
                                     />
+                                </div>
+                                <div>
+                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Order num</label>
+                                    <input type="number" min="1" step="1" value={form.orderNum} onChange={updateField('orderNum')} readOnly={!isEditing} required className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm text-gray-800 outline-none focus:border-blue-500 read-only:bg-gray-100 read-only:text-gray-500" />
                                 </div>
                                 <div>
                                     <label className="mb-1.5 block text-xs font-semibold text-gray-700">Brand <span className="text-red-500">*</span></label>

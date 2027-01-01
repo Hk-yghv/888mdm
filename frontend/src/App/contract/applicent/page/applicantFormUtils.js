@@ -115,40 +115,86 @@ export function hasValidCardDateRange(startDate, expiredDate) {
 }
 
 const hasText = (value) => String(value ?? '').trim().length > 0;
+const hasNumericValue = (value) => /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(String(value ?? '').trim());
+
+export function getCreateContractRequirements(formData = {}, isCustomerDeviceOnlyEdit = false) {
+    const requirements = [
+        { key: 'nameEn', label: 'Name En', mainTab: 'customer', customerSubTab: 'information', complete: hasText(formData.nameEn) },
+        { key: 'nameKh', label: 'Name Kh', mainTab: 'customer', customerSubTab: 'information', complete: hasText(formData.nameKh) },
+        { key: 'gender', label: 'Gender', mainTab: 'customer', customerSubTab: 'information', complete: hasText(formData.gender) },
+        { key: 'dob', label: 'Date of Birth', mainTab: 'customer', customerSubTab: 'information', complete: hasText(formData.dob) },
+        { key: 'idType', label: 'ID Type', mainTab: 'customer', customerSubTab: 'information', complete: hasText(formData.idType) },
+        { key: 'idNumber', label: 'ID Number', mainTab: 'customer', customerSubTab: 'information', complete: hasText(formData.idNumber) },
+        {
+            key: 'phones',
+            label: 'Phone Number',
+            mainTab: 'customer',
+            customerSubTab: 'contact',
+            focusField: 'phones',
+            complete: Array.isArray(formData.phones) && formData.phones.some(hasText),
+        },
+        {
+            key: 'relativePhones',
+            label: 'Relative Phone',
+            mainTab: 'customer',
+            customerSubTab: 'contact',
+            focusField: 'relativePhones',
+            complete: Array.isArray(formData.relativePhones) && formData.relativePhones.some((relative) => (
+                hasText(relative?.name) && hasText(relative?.phone) && hasText(relative?.relationship)
+            )),
+        },
+        { key: 'permanentProvince', label: 'Permanent Address - Province', mainTab: 'customer', customerSubTab: 'address', focusField: 'permanentAddress', complete: hasText(formData.permanentProvince) },
+        { key: 'permanentDistrict', label: 'Permanent Address - District', mainTab: 'customer', customerSubTab: 'address', focusField: 'permanentAddress', complete: hasText(formData.permanentDistrict) },
+        { key: 'permanentCommune', label: 'Permanent Address - Commune', mainTab: 'customer', customerSubTab: 'address', focusField: 'permanentAddress', complete: hasText(formData.permanentCommune) },
+        { key: 'productTypeId', label: 'Product Type', mainTab: 'device', complete: hasText(formData.productTypeId) },
+        { key: 'deviceModel', label: 'Device Model', mainTab: 'device', complete: hasText(formData.deviceModel) },
+        { key: 'color', label: 'Color', mainTab: 'device', complete: hasText(formData.color) },
+        { key: 'version', label: 'Version', mainTab: 'device', complete: hasText(formData.version) },
+        { key: 'modelNumber', label: 'Model Number', mainTab: 'device', complete: hasText(formData.modelNumber) },
+        { key: 'serialNumber', label: 'Serial Number', mainTab: 'device', complete: hasText(formData.serialNumber) },
+        { key: 'capacity', label: 'Capacity', mainTab: 'device', complete: hasText(formData.capacity) },
+        { key: 'marketPrice', label: 'Market Price', mainTab: 'device', complete: hasNumericValue(formData.marketPrice) },
+        { key: 'hotSale', label: 'Hot Sale', mainTab: 'device', complete: hasNumericValue(formData.hotSale) },
+    ];
+
+    if (!isCustomerDeviceOnlyEdit) {
+        requirements.push(
+            { key: 'product', label: 'Product', mainTab: 'contract', complete: hasText(formData.product) },
+            { key: 'paymentMethod1', label: 'Payment Method 1', mainTab: 'contract', complete: hasText(formData.paymentMethod1 || formData.paymentMethod) },
+            { key: 'frequency', label: 'Frequency', mainTab: 'contract', complete: hasText(formData.frequency) },
+            { key: 'term', label: 'Term', mainTab: 'contract', complete: hasText(formData.term) },
+            { key: 'pawnPrice', label: 'Pawn Price', mainTab: 'contract', complete: hasNumericValue(formData.pawnPrice) },
+            { key: 'interestRate', label: 'Interest Rate', mainTab: 'contract', complete: hasNumericValue(formData.interestRate) },
+            { key: 'principal', label: 'Principal Installment', mainTab: 'contract', complete: hasNumericValue(formData.principal) },
+        );
+    }
+
+    return requirements;
+}
+
+export function getFirstIncompleteCreateContractRequirement(formData = {}, isCustomerDeviceOnlyEdit = false) {
+    return getCreateContractRequirements(formData, isCustomerDeviceOnlyEdit)
+        .find((requirement) => !requirement.complete) || null;
+}
 
 export function computeCreateContractProgress(formData = {}, isCustomerDeviceOnlyEdit = false) {
-    const hasPhone = Array.isArray(formData.phones) && formData.phones.some(hasText);
-    const infoChecks = [
-        hasText(formData.nameEn) || hasText(formData.nameKh),
-        hasText(formData.idType) || hasText(formData.idNumber),
-    ];
-    const contactChecks = [hasPhone];
-    const addressChecks = [
-        hasText(formData.currentProvince),
-    ];
-    const contractChecks = isCustomerDeviceOnlyEdit
-        ? []
-        : [
-            hasText(formData.product),
-            hasText(formData.pawnPrice),
-            hasText(formData.term) || hasText(formData.termPeriods),
-            hasText(formData.paymentMethod1) || hasText(formData.paymentMethod),
-        ];
-    const deviceChecks = [
-        hasText(formData.deviceModel),
-        hasText(formData.serialNumber) || hasText(formData.imei),
-    ];
-
-    const allChecks = [...infoChecks, ...contactChecks, ...addressChecks, ...contractChecks, ...deviceChecks];
-    const completed = allChecks.filter(Boolean).length;
-    const percent = allChecks.length ? Math.round((completed / allChecks.length) * 100) : 0;
+    const allChecks = getCreateContractRequirements(formData, isCustomerDeviceOnlyEdit);
+    const completedCount = allChecks.filter((requirement) => requirement.complete).length;
+    const percent = allChecks.length ? Math.round((completedCount / allChecks.length) * 100) : 0;
+    const sectionComplete = (mainTab, customerSubTab) => {
+        const sectionChecks = allChecks.filter((requirement) => (
+            requirement.mainTab === mainTab
+            && (customerSubTab === undefined || requirement.customerSubTab === customerSubTab)
+        ));
+        return sectionChecks.length > 0 && sectionChecks.every((requirement) => requirement.complete);
+    };
 
     return {
         percent,
-        customerInfoComplete: infoChecks.every(Boolean),
-        customerContactComplete: contactChecks.every(Boolean),
-        customerAddressComplete: addressChecks.every(Boolean),
-        contractComplete: !isCustomerDeviceOnlyEdit && contractChecks.every(Boolean),
-        deviceComplete: deviceChecks.every(Boolean),
+        customerInfoComplete: sectionComplete('customer', 'information'),
+        customerContactComplete: sectionComplete('customer', 'contact'),
+        customerAddressComplete: sectionComplete('customer', 'address'),
+        contractComplete: sectionComplete('contract'),
+        deviceComplete: sectionComplete('device'),
     };
 }

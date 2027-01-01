@@ -3,12 +3,14 @@ import mongoose from 'mongoose';
 import Brand from '../models/Brand.js';
 import ProductSetting from '../models/ProductSetting.js';
 import { nextSequenceValue } from '../utils/sequence.js';
+import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 import { requireSettingsRead } from '../utils/settingsReadAccess.js';
 
 const router = Router();
 
 const SETTING_PREFIXES = {
   Model: 'MOD',
+  'Product Type': 'PTY',
   Color: 'COL',
   'Model Number': 'MNO',
   Capacity: 'CAP',
@@ -24,7 +26,7 @@ const SETTING_PREFIXES = {
   Contact: 'CNT',
 };
 const FREQUENCY_CODES = new Set(['Day', 'Week', 'Month', 'Year']);
-const REFERENCE_FIELDS = ['modelId', 'colorId', 'modelNumberId', 'productId', 'paymentMethodId', 'frequencyId'];
+const REFERENCE_FIELDS = ['modelId', 'productTypeId', 'colorId', 'modelNumberId', 'productId', 'paymentMethodId', 'frequencyId'];
 const MAX_TERM = 600;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_DATA_URI_PATTERN = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/;
@@ -115,9 +117,13 @@ async function buildValues(body, excludedId = '', currentBrandId = '') {
   }
 
   const values = { settingType };
-  const nameRequired = ['Model', 'Color', 'Model Number', 'Capacity', 'ID Type', 'Product', 'Payment Method 1', 'Payment Method 2', 'Frequency', 'History Service', 'History Service Status', 'Contact'].includes(settingType);
+  const nameRequired = ['Model', 'Product Type', 'Color', 'Model Number', 'Capacity', 'ID Type', 'Product', 'Payment Method 1', 'Payment Method 2', 'Frequency', 'History Service', 'History Service Status', 'Contact'].includes(settingType);
   if (nameRequired) values.name = readText(body.name, 'Name', 120, true);
   values.description = readText(body.description, 'Description', 1000);
+  if (settingType === 'Model') {
+    const productType = await requireReference(body.productTypeId, 'Product Type', 'Product Type');
+    values.productTypeId = productType._id;
+  }
   if (settingType === 'History Service' && body.status !== undefined) {
     values.status = readText(body.status, 'Status', 120);
   }
@@ -203,9 +209,10 @@ async function buildValues(body, excludedId = '', currentBrandId = '') {
     }
   }
 
-  if (['Model', 'Color', 'Model Number', 'Capacity', 'ID Type', 'Product', 'Payment Method 1', 'Payment Method 2', 'History Service', 'History Service Status', 'Contact'].includes(settingType)) {
+  if (['Model', 'Product Type', 'Color', 'Model Number', 'Capacity', 'ID Type', 'Product', 'Payment Method 1', 'Payment Method 2', 'History Service', 'History Service Status', 'Contact'].includes(settingType)) {
     values.name = readText(body.name, settingType, 120, true);
   }
+  if (body.orderNum !== undefined) values.orderNum = readSettingsOrderNumber(body.orderNum);
   return values;
 }
 
@@ -257,7 +264,7 @@ router.get('/', async (req, res, next) => {
       }
       filter.modelId = req.query.modelId;
     }
-    const settings = await populateReferences(ProductSetting.find(filter).select('-imageData').sort({ createdAt: -1 })).lean();
+    const settings = await populateReferences(ProductSetting.find(filter).select('-imageData').sort(getSettingsOrderSort(req.query.order))).lean();
     return res.json({ settings });
   } catch (error) {
     return next(error);
@@ -286,7 +293,12 @@ router.post('/', async (req, res, next) => {
     const values = await buildValues(req.body, '', req.brandId);
     const sequence = await nextSequenceValue(`productSetting:${values.settingType}`);
     const settingId = `${SETTING_PREFIXES[values.settingType]}-${String(sequence).padStart(8, '0')}`;
-    const setting = await ProductSetting.create({ ...values, settingId });
+    const orderNum = await nextSettingsOrderNumber(
+      ProductSetting,
+      `product:${values.settingType}`,
+      { settingType: values.settingType },
+    );
+    const setting = await ProductSetting.create({ ...values, settingId, orderNum });
     await setting.populate([
       ...REFERENCE_FIELDS.map((field) => ({ path: field, select: 'settingId settingType name code' })),
       { path: 'brandId', select: 'brandId name code' },

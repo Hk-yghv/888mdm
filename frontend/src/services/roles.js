@@ -9,6 +9,7 @@ export async function listRoles(options = {}) {
     const params = new URLSearchParams();
     if (settings.includeAccountCounts) params.set('includeAccountCounts', 'true');
     if (settings.includeAllBrands) params.set('includeAllBrands', 'true');
+    if (settings.order) params.set('order', settings.order);
     const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(`/roles${suffix}`);
     if (!Array.isArray(payload.roles)) throw new Error('The server returned an invalid Role list');

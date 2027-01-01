@@ -5,7 +5,10 @@ async function request(path, options = {}) {
 }
 
 export async function listNames(options = {}) {
-    const suffix = options.includeAllBrands ? '?includeAllBrands=true' : '';
+    const params = new URLSearchParams();
+    if (options.includeAllBrands) params.set('includeAllBrands', 'true');
+    if (options.order) params.set('order', options.order);
+    const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(`/names${suffix}`);
     if (!Array.isArray(payload.names)) throw new Error('The server returned an invalid Name list');
     return payload.names;

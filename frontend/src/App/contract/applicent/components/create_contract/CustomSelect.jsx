@@ -20,6 +20,7 @@ import { MdClose } from 'react-icons/md';
  */
 const CustomSelect = ({
     id,
+    dataRequiredField,
     value,
     onChange,
     options = [],
@@ -192,6 +193,7 @@ const CustomSelect = ({
             {/* Trigger button */}
             <button
                 id={id}
+                data-required-field={dataRequiredField}
                 type="button"
                 onClick={toggle}
                 disabled={disabled}

@@ -25,6 +25,7 @@ import { filterCurrentBrandRecords, getCurrentBrandId, isCurrentBrandRecord } fr
 
 const EMPTY_LOST_MODE = {
     code: '',
+    orderNum: '',
     brandId: '',
     description: '',
     phoneNumber: '',
@@ -33,8 +34,8 @@ const EMPTY_LOST_MODE = {
     daysBeforeDayOff: 1,
     sendOnDayOffStart: true,
 };
-const EMPTY_BOT_SEND = { lostModeSettingId: '', telegramId: '', topicId: '', sendTime: '08:00' };
-const EMPTY_TELEGRAM_BOT = { brandId: '', name: '', username: '', token: '', description: '' };
+const EMPTY_BOT_SEND = { orderNum: '', lostModeSettingId: '', telegramId: '', topicId: '', sendTime: '08:00' };
+const EMPTY_TELEGRAM_BOT = { orderNum: '', brandId: '', name: '', username: '', token: '', description: '' };
 const DEFAULT_PAGE_SIZE = 10;
 
 const getCodeAlertType = (code = '') => {
@@ -81,9 +82,9 @@ const LostMode = () => {
         setBotStatusError('');
         try {
             const [lostModeRows, botRows, telegramBotRows, brandRows] = await Promise.all([
-                listLostModeSettings(canReadLostTab),
-                listLostModeBotSettings(canReadBotTab),
-                listTelegramBots(canReadTelegramTab),
+                listLostModeSettings(canReadLostTab, { order: 'desc' }),
+                listLostModeBotSettings(canReadBotTab, { order: 'desc' }),
+                listTelegramBots(canReadTelegramTab, { order: 'desc' }),
                 listBrands(),
             ]);
             setLostModes(lostModeRows);
@@ -131,6 +132,12 @@ const LostMode = () => {
     const currentBrandModes = filterCurrentBrandRecords(lostModes, currentBrandId);
     const currentBrandBots = filterCurrentBrandRecords(telegramBots, currentBrandId);
     const currentBrands = filterCurrentBrandRecords(brands, currentBrandId);
+    const getNextOrderNum = (tab, brandId) => {
+        const sourceRows = tab === 'lost' ? lostModes : tab === 'bot' ? botSettings : telegramBots;
+        return sourceRows
+            .filter((item) => String(item.brandId?._id || item.brandId || item.lostModeSettingId?.brandId?._id || '') === String(brandId || ''))
+            .reduce((highest, item) => Math.max(highest, Number(item.orderNum) || 0), 0) + 1;
+    };
 
     useEffect(() => {
         setCurrentPage((page) => Math.min(page, pageCount));
@@ -138,9 +145,13 @@ const LostMode = () => {
 
     const openCreate = () => {
         setEditing(null);
-        setForm(activeTab === 'lost'
-            ? EMPTY_LOST_MODE
-            : activeTab === 'bot' ? EMPTY_BOT_SEND : EMPTY_TELEGRAM_BOT);
+        const newForm = activeTab === 'lost'
+            ? { ...EMPTY_LOST_MODE, brandId: currentBrandId }
+            : activeTab === 'bot'
+                ? EMPTY_BOT_SEND
+                : { ...EMPTY_TELEGRAM_BOT, brandId: currentBrandId };
+        newForm.orderNum = getNextOrderNum(activeTab, currentBrandId);
+        setForm(newForm);
         setFormError('');
         setError('');
         setFormOpen(true);
@@ -151,6 +162,7 @@ const LostMode = () => {
         setForm(activeTab === 'lost'
             ? {
                 code: item.code || '',
+                orderNum: item.orderNum || '',
                 brandId: item.brandId?._id || item.brandId || '',
                 description: item.description || '',
                 phoneNumber: item.phoneNumber || '',
@@ -160,6 +172,7 @@ const LostMode = () => {
                 sendOnDayOffStart: item.sendOnDayOffStart !== false,
             }
             : activeTab === 'bot' ? {
+                orderNum: item.orderNum || '',
                 lostModeSettingId: item.lostModeSettingId?._id || '',
                 botId: item.botId?._id || '',
                 telegramId: item.telegramId || '',
@@ -168,6 +181,7 @@ const LostMode = () => {
                     ? 'Now'
                     : item.sendTime || '08:00',
             } : {
+                orderNum: item.orderNum || '',
                 brandId: item.brandId?._id || '',
                 name: item.name || '',
                 username: item.username || '',
@@ -186,7 +200,13 @@ const LostMode = () => {
     };
 
     const updateFormValue = (field, value) => {
-        setForm((current) => ({ ...current, [field]: value }));
+        setForm((current) => ({
+            ...current,
+            [field]: value,
+            ...(field === 'brandId' && !editing && activeTab !== 'bot'
+                ? { orderNum: getNextOrderNum(activeTab, value) }
+                : {}),
+        }));
         setFormError('');
     };
 

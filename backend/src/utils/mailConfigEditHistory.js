@@ -1,5 +1,6 @@
 const EDITABLE_FIELDS = [
   ['name', 'Name'],
+  ['orderNum', 'Order num'],
   ['account', 'Account'],
   ['phoneNumberLimit', 'Phone number slots'],
   ['phoneNumbers', 'Phone numbers'],
@@ -20,6 +21,7 @@ function comparable(value) {
 export function getMailConfigEditChanges(existing, body, values) {
   const changes = [];
   for (const [key, label] of EDITABLE_FIELDS) {
+    if (values[key] === undefined) continue;
     const before = key === 'phoneNumbers'
       ? Array.from(existing[key] || [])
       : existing[key] ?? (key === 'phoneNumberLimit' ? 1 : '');

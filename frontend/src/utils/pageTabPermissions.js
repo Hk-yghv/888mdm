@@ -72,6 +72,7 @@ export const PAGE_SUBPAGE_PERMISSIONS = {
     ],
     '/settings/product_device/list': [
         { id: 'model', value: 'Model', label: 'Model', actions: ['create', 'edit', 'delete'] },
+        { id: 'product_type', value: 'Product Type', label: 'Product Type', actions: ['create', 'edit', 'delete'] },
         { id: 'color', value: 'Color', label: 'Color', actions: ['create', 'edit', 'delete'] },
         { id: 'model_number', value: 'Model Number', label: 'Model Number', actions: ['create', 'edit', 'delete'] },
         { id: 'capacity', value: 'Capacity', label: 'Capacity', actions: ['create', 'edit', 'delete'] },

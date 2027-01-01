@@ -9,6 +9,7 @@ import { filterCurrentBrandRecords, getCurrentBrandId } from '../../../../utils/
 
 const EMPTY_FORM = {
     brandIds: [],
+    orderNum: '',
     name: '',
     secureName: '',
     position: '',
@@ -67,7 +68,7 @@ const Name = () => {
         setError('');
         try {
             const [nameRows, brandRows] = await Promise.all([
-                listNames({ includeAllBrands: true }),
+                listNames({ includeAllBrands: true, order: 'desc' }),
                 listBrands({ includeAllBrands: isSuperAdmin }),
             ]);
             setNames(nameRows);
@@ -117,7 +118,8 @@ const Name = () => {
             ? currentBrandId
             : getId(selectableBrands[0]);
         setEditing(null);
-        setForm({ ...EMPTY_FORM, brandIds: defaultBrandId ? [defaultBrandId] : [] });
+        const highestOrderNum = names.reduce((highest, item) => Math.max(highest, Number(item.orderNum) || 0), 0);
+        setForm({ ...EMPTY_FORM, orderNum: highestOrderNum + 1, brandIds: defaultBrandId ? [defaultBrandId] : [] });
         setError('');
         setFormOpen(true);
     };
@@ -126,6 +128,7 @@ const Name = () => {
         setEditing(item);
         setForm({
             brandIds: getNameBrandIds(item),
+            orderNum: item.orderNum || '',
             name: item.name || '',
             secureName: item.secureName || '',
             position: item.position || '',
@@ -155,7 +158,8 @@ const Name = () => {
                 : await createName(form);
             setNames((current) => editing
                 ? current.map((item) => item._id === editing._id ? saved : item)
-                : [saved, ...current]);
+                    .sort((left, right) => Number(right.orderNum || 0) - Number(left.orderNum || 0))
+                : [saved, ...current].sort((left, right) => Number(right.orderNum || 0) - Number(left.orderNum || 0)));
             setMessage(`${editing ? 'បានកែប្រែ' : 'បានបង្កើត'} Name ${saved.nameId} ដោយជោគជ័យ។`);
             setFormOpen(false);
         } catch (requestError) {
@@ -207,16 +211,17 @@ const Name = () => {
                     <table className="min-w-full whitespace-nowrap text-left text-xs">
                         <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-700">
                             <tr>
-                                <th className="px-3 py-3">ID</th><th className="px-3 py-3">Brand</th><th className="px-3 py-3">Name</th>
+                                <th className="px-3 py-3">ID</th><th className="px-3 py-3">Order num</th><th className="px-3 py-3">Brand</th><th className="px-3 py-3">Name</th>
                                 <th className="px-3 py-3">Scurate Name</th><th className="px-3 py-3">Position</th><th className="px-3 py-3">Description</th>
                                 <th className="px-3 py-3 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                            {loading && <tr><td colSpan="7" className="p-6 text-center text-gray-500">Loading…</td></tr>}
+                            {loading && <tr><td colSpan="8" className="p-6 text-center text-gray-500">Loading…</td></tr>}
                             {!loading && pageRows.map((item) => (
                                 <tr key={item._id} className="hover:bg-gray-100">
                                     <td className="px-3 py-2 font-mono">{item.nameId}</td>
+                                    <td className="px-3 py-2">{item.orderNum ?? '—'}</td>
                                     <td className="px-3 py-2">{getNameBrandLabel(item, brands) || '—'}</td>
                                     <td className="px-3 py-2 font-semibold">{item.name}</td>
                                     <td className="px-3 py-2">{item.secureName || '—'}</td>
@@ -230,7 +235,7 @@ const Name = () => {
                                     </td>
                                 </tr>
                             ))}
-                            {!loading && !pageRows.length && <tr><td colSpan="7" className="p-6 text-center text-gray-500">No Names found</td></tr>}
+                            {!loading && !pageRows.length && <tr><td colSpan="8" className="p-6 text-center text-gray-500">No Names found</td></tr>}
                         </tbody>
                     </table>
                 </section>
@@ -260,6 +265,10 @@ const Name = () => {
                                 <div>
                                     <label className="mb-1.5 block text-xs font-semibold text-gray-700">ID Name</label>
                                     <input value={editing?.nameId || 'បង្កើតដោយស្វ័យប្រវត្តិ'} readOnly className="w-full rounded-[5px] border border-gray-200 bg-gray-100 px-3.5 py-2 font-mono text-sm text-gray-500" />
+                                </div>
+                                <div>
+                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Order num</label>
+                                    <input type="number" min="1" step="1" required value={form.orderNum} onChange={updateField('orderNum')} readOnly={!editing} className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm outline-none focus:border-blue-500 read-only:bg-gray-100 read-only:text-gray-500" />
                                 </div>
                                 <div>
                                     <label className="mb-1.5 block text-xs font-semibold text-gray-700">Brand <span className="text-red-500">*</span></label>

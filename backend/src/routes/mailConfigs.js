@@ -4,6 +4,7 @@ import Contract from '../models/Contract.js';
 import MailConfig from '../models/MailConfig.js';
 import MailConfigEditHistory from '../models/MailConfigEditHistory.js';
 import { nextSequenceValue } from '../utils/sequence.js';
+import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 import { decryptMailConfigSecret, encryptMailConfigSecret } from '../utils/mailConfigEncryption.js';
 import { getMailConfigEditChanges } from '../utils/mailConfigEditHistory.js';
 import { getMailConfigDeviceHistory, getMailConfigDeviceSummary } from '../utils/mailConfigDevices.js';
@@ -111,6 +112,7 @@ function buildValues(body, existing = null) {
     phoneNumbers,
     phoneNumberLimit,
     description: readText(body.description ?? existing?.description ?? '', 'Description', 1000),
+    ...(body.orderNum === undefined ? {} : { orderNum: readSettingsOrderNumber(body.orderNum) }),
     ...readSecretValues(body, existing),
   };
 }
@@ -120,6 +122,7 @@ function toPublicConfig(config, deviceSummary = {}) {
   return {
     _id: String(value._id),
     configId: value.configId,
+    orderNum: value.orderNum ?? null,
     type: value.type,
     name: value.name,
     account: value.account,
@@ -169,7 +172,7 @@ router.get('/', async (req, res, next) => {
     const configs = await MailConfig.find({
       ...getConfigFilter(req),
       ...(type ? { type } : {}),
-    }).sort({ createdAt: -1, _id: -1 }).lean();
+    }).sort(getSettingsOrderSort(req.query.order)).lean();
     const contracts = await getRelatedContracts(configs.map(({ _id }) => String(_id)));
     return res.json({
       configs: configs.map((config) => toPublicConfig(
@@ -286,9 +289,12 @@ router.post('/', async (req, res, next) => {
     const values = buildValues(req.body);
     const sequence = await nextSequenceValue('mailConfig');
     const configId = `MCF-${String(sequence).padStart(8, '0')}`;
+    const valuesForOrder = { brandId: req.brandId, subBrandId: req.subBrandId, type: values.type };
+    const orderNum = await nextSettingsOrderNumber(MailConfig, `mailConfig:${req.brandId}:${req.subBrandId}:${values.type}`, valuesForOrder);
     const config = await MailConfig.create({
       ...values,
       configId,
+      orderNum,
       brandId: req.brandId,
       subBrandId: req.subBrandId,
       createBy: req.account.name || req.account.username || req.account.accountId || String(req.account._id),

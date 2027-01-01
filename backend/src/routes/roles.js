@@ -4,6 +4,7 @@ import Brand from '../models/Brand.js';
 import Role from '../models/Role.js';
 import Account from '../models/Account.js';
 import { nextSequenceValue } from '../utils/sequence.js';
+import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
 import { validatePermissions } from '../utils/permissions.js';
 
@@ -34,7 +35,14 @@ function buildRole(body) {
   if (!Number.isSafeInteger(userLimit) || userLimit < 0) throw invalidRequest('User limit must be a non-negative whole number');
   if (description.length > 1000) throw invalidRequest('Description must be 1000 characters or fewer');
 
-  return { brandId: body.brandId, code, name, userLimit, description };
+  return {
+    brandId: body.brandId,
+    code,
+    name,
+    userLimit,
+    description,
+    ...(body.orderNum === undefined ? {} : { orderNum: readSettingsOrderNumber(body.orderNum) }),
+  };
 }
 
 function handleDuplicateRole(error, res) {
@@ -49,7 +57,7 @@ router.get('/', async (req, res, next) => {
     const roleFilter = showAllBrands ? {} : { brandId: req.brandId };
     const roles = await Role.find(roleFilter)
       .populate('brandId', 'brandId code name')
-      .sort({ createdAt: -1 })
+      .sort(getSettingsOrderSort(req.query.order))
       .lean();
     if (req.query.includeAccountCounts !== 'true') return res.json({ roles });
 
@@ -97,7 +105,8 @@ router.post('/', async (req, res, next) => {
       return res.status(400).json({ message: 'Selected Brand was not found' });
     }
     const roleId = `RL-${String(await nextSequenceValue('roleId')).padStart(8, '0')}`;
-    const role = await Role.create({ ...values, roleId });
+    const orderNum = await nextSettingsOrderNumber(Role, `role:${values.brandId}`, { brandId: values.brandId });
+    const role = await Role.create({ ...values, roleId, orderNum });
     await role.populate('brandId', 'brandId code name');
     return res.status(201).json({ role });
   } catch (error) {

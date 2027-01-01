@@ -38,6 +38,7 @@ const ACCOUNT_TABS = [
 const AUTO_REFRESH_INTERVAL_MS = 3 * 60 * 1000;
 
 const EMPTY_FORM = {
+    orderNum: '',
     name: '',
     username: '',
     password: '',
@@ -132,7 +133,7 @@ const Accounts = () => {
         }
         try {
             const [accountRows, brandRows, subBrandRows, roleRows, botRows] = await Promise.all([
-                listAccounts({ includeAllBrands: canReadAccountsTab }),
+                listAccounts({ includeAllBrands: canReadAccountsTab, order: 'desc' }),
                 listBrands({ includeAllBrands: isSuperAdmin }),
                 listSubBrands('', true, { includeAllBrands: isSuperAdmin }),
                 listRoles({ includeAccountCounts: true, includeAllBrands: isSuperAdmin }),
@@ -289,6 +290,9 @@ const Accounts = () => {
         setFormAccount({});
         setForm({
             ...EMPTY_FORM,
+            orderNum: accounts
+                .filter((account) => getId(account.brandId) === defaultBrandId)
+                .reduce((highest, account) => Math.max(highest, Number(account.orderNum) || 0), 0) + 1,
             brandId: defaultBrandId,
         });
         setError('');
@@ -298,6 +302,7 @@ const Accounts = () => {
         const existingTelegramIds = getAccountTelegramIds(account);
         setFormAccount(account);
         setForm({
+            orderNum: account.orderNum || '',
             name: account.name || '',
             username: account.usernameDisplay || account.username || '',
             password: '',
@@ -369,6 +374,7 @@ const Accounts = () => {
         }
         setSaving(true);
         const values = {
+            orderNum: form.orderNum,
             name: form.name,
             username: form.username,
             password: form.password,
@@ -399,10 +405,13 @@ const Accounts = () => {
                 }));
             }
             if (formAccount?._id) {
-                setAccounts((rows) => rows.map((row) => row._id === account._id ? account : row));
+                setAccounts((rows) => rows
+                    .map((row) => row._id === account._id ? account : row)
+                    .sort((left, right) => Number(right.orderNum || 0) - Number(left.orderNum || 0)));
                 setMessage(`Account ${account.accountId} updated.`);
             } else {
-                setAccounts((rows) => [account, ...rows]);
+                setAccounts((rows) => [account, ...rows]
+                    .sort((left, right) => Number(right.orderNum || 0) - Number(left.orderNum || 0)));
                 setMessage(`Account ${account.accountId} created and left Disabled.`);
             }
             setFormAccount(null);
@@ -673,6 +682,7 @@ const Accounts = () => {
                                     <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-700">
                                         <tr>
                                             <th className="px-3 py-3">ID Account</th>
+                                            <th className="px-3 py-3">Order num</th>
                                             <th className="px-3 py-3">Name</th>
                                             <th className="px-3 py-3">Username</th>
                                             <th className="px-3 py-3">Status Account</th>
@@ -688,7 +698,7 @@ const Accounts = () => {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
-                                        {loading && <tr><td colSpan="13" className="p-6 text-center text-gray-500">Loading…</td></tr>}
+                                        {loading && <tr><td colSpan="14" className="p-6 text-center text-gray-500">Loading…</td></tr>}
                                         {!loading && pageRows.map((account) => {
                                             const maxDevices = Number(account.maxDeviceSessions) || 1;
                                             const onlineCount = Number(account.onlineDeviceCount) || 0;
@@ -701,6 +711,7 @@ const Accounts = () => {
                                             return (
                                                 <tr key={account._id} className="hover:bg-gray-50">
                                                     <td className="px-3 py-2 font-mono">{account.accountId}</td>
+                                                    <td className="px-3 py-2">{account.orderNum ?? '—'}</td>
                                                     <td className="px-3 py-2 font-semibold">{account.name}</td>
                                                     <td className="px-3 py-2">{account.usernameDisplay || account.username}</td>
                                                     <td className="px-3 py-2">
@@ -810,7 +821,7 @@ const Accounts = () => {
                                                 </tr>
                                             );
                                         })}
-                                        {!loading && !error && !filteredAccounts.length && <tr><td colSpan="13" className="p-6 text-center text-gray-500">No Accounts found</td></tr>}
+                                        {!loading && !error && !filteredAccounts.length && <tr><td colSpan="14" className="p-6 text-center text-gray-500">No Accounts found</td></tr>}
                                     </tbody>
                                 </table>
                             </section>
@@ -904,6 +915,10 @@ const Accounts = () => {
                                     <input value={formAccount?._id ? formAccount.accountId : 'Generated automatically'} readOnly className="mt-1.5 w-full rounded-[5px] border border-gray-200 bg-gray-100 px-3 py-2 font-mono text-sm font-normal text-gray-500" />
                                 </label>
                                 <label className="text-xs font-semibold text-gray-700">
+                                    Order num
+                                    <input type="number" min="1" step="1" value={form.orderNum} onChange={(event) => setForm((value) => ({ ...value, orderNum: event.target.value }))} readOnly={!formAccount?._id} required className="mt-1.5 w-full rounded-[5px] border border-gray-200 px-3 py-2 text-sm font-normal outline-none focus:border-blue-500 read-only:bg-gray-100 read-only:text-gray-500" />
+                                </label>
+                                <label className="text-xs font-semibold text-gray-700">
                                     Name *
                                     {isSelectedRoleStaff ? (
                                         <NameSelect
@@ -948,6 +963,11 @@ const Accounts = () => {
                                         onChange={(brandId) => setForm((value) => ({
                                             ...value,
                                             brandId,
+                                            ...(!formAccount?._id ? {
+                                                orderNum: accounts
+                                                    .filter((account) => getId(account.brandId) === brandId)
+                                                    .reduce((highest, account) => Math.max(highest, Number(account.orderNum) || 0), 0) + 1,
+                                            } : {}),
                                             roleId: '',
                                             subBrandIds: [],
                                             telegramBotId: '',

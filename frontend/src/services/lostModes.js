@@ -6,8 +6,11 @@ async function request(path, options = {}) {
     return apiRequest(`/lost-modes${path}`, options);
 }
 
-export async function listLostModeSettings(includeAllBrands = false) {
-    const suffix = includeAllBrands ? '?includeAllBrands=true' : '';
+export async function listLostModeSettings(includeAllBrands = false, options = {}) {
+    const params = new URLSearchParams();
+    if (includeAllBrands) params.set('includeAllBrands', 'true');
+    if (options.order) params.set('order', options.order);
+    const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(`/settings${suffix}`);
     if (!Array.isArray(payload.settings)) throw new Error('The server returned an invalid Lost Mode settings list');
     return payload.settings;
@@ -30,8 +33,11 @@ export async function deleteLostModeSetting(id) {
     return request(`/settings/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export async function listTelegramBots(includeAllBrands = false) {
-      const suffix = includeAllBrands ? '?includeAllBrands=true' : '';
+export async function listTelegramBots(includeAllBrands = false, options = {}) {
+      const params = new URLSearchParams();
+      if (includeAllBrands) params.set('includeAllBrands', 'true');
+      if (options.order) params.set('order', options.order);
+      const suffix = params.toString() ? `?${params}` : '';
       const payload = await request(`/bots${suffix}`);
       if (!Array.isArray(payload.bots)) throw new Error('The server returned an invalid Telegram Bot list');
       return payload.bots;
@@ -54,8 +60,11 @@ export async function deleteTelegramBot(id) {
       return request(`/bots/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export async function listLostModeBotSettings(includeAllBrands = false) {
-    const suffix = includeAllBrands ? '?includeAllBrands=true' : '';
+export async function listLostModeBotSettings(includeAllBrands = false, options = {}) {
+    const params = new URLSearchParams();
+    if (includeAllBrands) params.set('includeAllBrands', 'true');
+    if (options.order) params.set('order', options.order);
+    const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(`/bot-settings${suffix}`);
     if (!Array.isArray(payload.settings)) throw new Error('The server returned an invalid Bot Send settings list');
     return payload.settings;

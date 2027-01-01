@@ -3,6 +3,7 @@ import { settingsConnection } from '../db/connections.js';
 
 const accountSchema = new mongoose.Schema({
   accountId: { type: String, required: true, unique: true, trim: true },
+  orderNum: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
   name: { type: String, required: true, trim: true },
   profileImage: { type: String, default: '' },
   username: { type: String, required: true, unique: true, trim: true, lowercase: true },
@@ -58,5 +59,6 @@ const accountSchema = new mongoose.Schema({
 }, { timestamps: true, minimize: false });
 
 accountSchema.index({ brandId: 1, createdAt: -1, _id: -1 });
+accountSchema.index({ brandId: 1, orderNum: 1, createdAt: 1, _id: 1 });
 
 export default settingsConnection.model('Account', accountSchema);

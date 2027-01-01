@@ -6,6 +6,7 @@ function createForm(type, config) {
     const phoneNumberLimit = config?.phoneNumberLimit ?? 1;
     return {
         type,
+        orderNum: config?.orderNum ?? '',
         name: config?.name || '',
         account: config?.account || '',
         oldPassword: config?.oldPassword || '',
@@ -32,6 +33,7 @@ const SECRET_FIELDS = [
 export default function MailConfigForm({
     type,
     config,
+    nextOrderNum,
     saving,
     error,
     onClose,
@@ -40,6 +42,10 @@ export default function MailConfigForm({
     const [form, setForm] = useState(() => createForm(type, config));
     const [formError, setFormError] = useState('');
     const [showSecrets, setShowSecrets] = useState(false);
+
+    useEffect(() => {
+        if (!config) setForm((current) => ({ ...current, orderNum: nextOrderNum }));
+    }, [config, nextOrderNum]);
 
     useEffect(() => {
         setForm(createForm(type, config));
@@ -112,6 +118,19 @@ export default function MailConfigForm({
                             maxLength={200}
                             required
                             className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                        />
+                    </label>
+                    <label className="block text-sm font-medium text-gray-700">
+                        Order num
+                        <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={form.orderNum}
+                            onChange={(event) => updateField('orderNum', event.target.value)}
+                            readOnly={!config}
+                            required
+                            className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 read-only:bg-gray-100 read-only:text-gray-500"
                         />
                     </label>
                     {SECRET_FIELDS.map(([field, label]) => {

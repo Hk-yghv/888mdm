@@ -3,11 +3,13 @@ import { settingsConnection } from '../db/connections.js';
 
 const productSettingSchema = new mongoose.Schema({
   settingId: { type: String, required: true, unique: true, trim: true },
+  orderNum: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
   settingType: {
     type: String,
     required: true,
     enum: [
       'Model',
+      'Product Type',
       'Color',
       'Model Number',
       'Capacity',
@@ -33,6 +35,7 @@ const productSettingSchema = new mongoose.Schema({
   hasImage: { type: Boolean, default: false },
   showAccounts: { type: Boolean, default: true },
   modelId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductSetting' },
+  productTypeId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductSetting' },
   colorId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductSetting' },
   modelNumberId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductSetting' },
   productId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProductSetting' },
@@ -49,5 +52,7 @@ const productSettingSchema = new mongoose.Schema({
 
 productSettingSchema.index({ settingType: 1, brandId: 1, createdAt: -1, _id: -1 });
 productSettingSchema.index({ settingType: 1, createdAt: -1, _id: -1 });
+productSettingSchema.index({ settingType: 1, brandId: 1, orderNum: 1, createdAt: 1, _id: 1 });
+productSettingSchema.index({ settingType: 1, orderNum: 1, createdAt: 1, _id: 1 });
 
 export default settingsConnection.model('ProductSetting', productSettingSchema);

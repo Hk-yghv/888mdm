@@ -11,6 +11,7 @@ import TelegramBot from '../models/TelegramBot.js';
 import { appConnection } from '../db/connections.js';
 import { registerAccountSession, setSessionCookie } from '../middleware/accountAuth.js';
 import { nextSequenceValue } from '../utils/sequence.js';
+import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
 import { canManageBrand } from '../utils/brandAccess.js';
 import { validatePermissions } from '../utils/permissions.js';
@@ -197,6 +198,7 @@ async function buildValues(body, { creating = false } = {}) {
     telegramChatIds,
     twoFactorEnabled,
     ...(maxDeviceSessions === undefined ? {} : { maxDeviceSessions }),
+    ...(body.orderNum === undefined ? {} : { orderNum: readSettingsOrderNumber(body.orderNum) }),
   };
   if (password) values.passwordHash = await hashPassword(password);
   return values;
@@ -330,7 +332,7 @@ router.get('/', async (req, res, next) => {
     const accounts = await Account.find(accountFilter)
       .select('-profileImage +activeSessions +authVersion +twoFactorCodeEncrypted +twoFactorExpiresAt +twoFactorAttempts')
       .populate(populateFields)
-      .sort({ createdAt: -1 })
+      .sort(getSettingsOrderSort(req.query.order))
       .lean();
     const now = Date.now();
 
@@ -600,7 +602,12 @@ router.post('/', async (req, res, next) => {
     await ensureRoleCapacity(values.roleId, values.brandId);
     await ensureStaffNameAvailable(values.name, values.roleId, values.brandId);
     const accountId = `AC-${String(await nextSequenceValue('accountId')).padStart(8, '0')}`;
-    const account = await Account.create({ ...values, accountId, isActive: false });
+    const orderNum = await nextSettingsOrderNumber(
+      Account,
+      `account:${values.brandId}`,
+      { brandId: values.brandId },
+    );
+    const account = await Account.create({ ...values, accountId, orderNum, isActive: false });
     await addHistory(account, 'created', 'Account created as Disabled');
     await account.populate(populateFields);
     return res.status(201).json({ account: presentAccountRow(account) });

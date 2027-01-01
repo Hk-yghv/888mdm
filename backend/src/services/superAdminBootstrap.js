@@ -1,6 +1,7 @@
 import Account from '../models/Account.js';
 import TelegramBot from '../models/TelegramBot.js';
 import { nextSequenceValue } from '../utils/sequence.js';
+import { nextSettingsOrderNumber } from '../utils/settingsOrder.js';
 
 function requiredConfig(name) {
   const value = process.env[name]?.trim();
@@ -53,8 +54,10 @@ export async function ensureProtectedAdministrator() {
 
   if (!account) {
     const accountId = `AC-${String(await nextSequenceValue('accountId')).padStart(8, '0')}`;
+    const orderNum = await nextSettingsOrderNumber(Account, 'account:', { brandId: null });
     account = await Account.create({
       accountId,
+      orderNum,
       name: config.name,
       username: config.username,
       usernameDisplay: config.username,

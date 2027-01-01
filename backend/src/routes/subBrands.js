@@ -6,6 +6,7 @@ import CalculateSchedule from '../models/CalculateSchedule.js';
 import SubBrand from '../models/SubBrand.js';
 import Account from '../models/Account.js';
 import { nextSequenceValue } from '../utils/sequence.js';
+import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
 
 const router = Router();
@@ -56,6 +57,7 @@ function buildSubBrand(body) {
     code,
     name,
     brandId: body.brandId,
+    ...(body.orderNum === undefined ? {} : { orderNum: readSettingsOrderNumber(body.orderNum) }),
     phoneNumber: parseOptionalText(body.phoneNumber, 'Phone number', 30),
     telegramNumber: parseOptionalText(body.telegramNumber, 'Telegram number', 30),
     telegramUsername: parseOptionalText(body.telegramUsername, 'Telegram username', 100),
@@ -90,7 +92,7 @@ router.get('/', async (req, res, next) => {
     }
     const subBrands = await SubBrand.find(filter)
       .populate('brandId', 'brandId code name dailyPenaltyAmount')
-      .sort({ createdAt: -1 })
+      .sort(getSettingsOrderSort(req.query.order))
       .lean();
     if (req.query.includeAccountCounts !== 'true' || !subBrands.length) return res.json({ subBrands });
 
@@ -140,7 +142,8 @@ router.post('/', async (req, res, next) => {
     if (String(values.brandId) !== req.brandId) return res.status(403).json({ message: 'Subbrands can only be created in your Brand' });
     if (!await Brand.exists({ _id: values.brandId })) return res.status(400).json({ message: 'Selected Brand was not found' });
     const subBrandId = `SB-${String(await nextSequenceValue('subBrandId')).padStart(8, '0')}`;
-    const subBrand = await SubBrand.create({ ...values, subBrandId });
+    const orderNum = await nextSettingsOrderNumber(SubBrand, `subBrand:${values.brandId}`, { brandId: values.brandId });
+    const subBrand = await SubBrand.create({ ...values, subBrandId, orderNum });
     return res.status(201).json({ subBrand });
   } catch (error) {
     if (handleDuplicateCode(error, res)) return undefined;

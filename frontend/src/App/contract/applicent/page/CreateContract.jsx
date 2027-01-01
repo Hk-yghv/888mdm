@@ -33,6 +33,7 @@ import { usePageActionPermissions } from '../../../../utils/pageTabPermissions';
 import { createEmptyRelativePhone, normalizeRelativePhones } from '../../../../utils/relativePhones';
 import {
     computeCreateContractProgress,
+    getFirstIncompleteCreateContractRequirement,
     getHistoryServiceEntriesForSave,
     hasIncompleteHistoryServiceEntries,
     hasValidCardDateRange,
@@ -45,6 +46,7 @@ const CreateContract = () => {
     const location = useLocation();
     const canPerform = usePageActionPermissions('/contract/applicant/applicant_create');
     const isEditMode = Boolean(location.state?.editMode && location.state?.contractId);
+    const isCreateEntryAllowed = isEditMode || location.state?.fromChooseCustomer === true;
     const isCustomerDeviceOnlyEdit = isEditMode && Boolean(location.state?.customerDeviceOnly);
     const contractId = location.state?.contractId;
     const [savedContractId, setSavedContractId] = useState(contractId || '');
@@ -84,6 +86,9 @@ const CreateContract = () => {
     const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
     const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
     const [isAutoSaving, setIsAutoSaving] = useState(false);
+    const [submitAttempted, setSubmitAttempted] = useState(false);
+    const [submitFocusKey, setSubmitFocusKey] = useState('');
+    const [submitFocusRequest, setSubmitFocusRequest] = useState(0);
 
     // Toast message state
     const [toastState, setToastState] = useState(null);
@@ -98,7 +103,7 @@ const CreateContract = () => {
         customerId: initialData.customerId || '',
         nameEn: initialData.nameEn || customerName,
         nameKh: initialData.nameKh || '',
-        gender: initialData.gender || 'Male',
+        gender: initialData.gender || '',
         dob: initialData.dob || '',
         phones: Array.isArray(initialData.phones) && initialData.phones.length
             ? initialData.phones
@@ -156,6 +161,8 @@ const CreateContract = () => {
         paymentMethodId: initialData.paymentMethodId || '',
 
         // Device Info
+        productType: initialData.productType || '',
+        productTypeId: initialData.productTypeId || '',
         deviceModel: scannedFields.deviceModel || initialData.deviceModel || '',
         modelId: initialData.modelId || '',
         color: initialData.color || '',
@@ -176,12 +183,18 @@ const CreateContract = () => {
         setFormData((prev) => ({ ...prev, ...fields }));
     };
 
+    useEffect(() => {
+        if (!isCreateEntryAllowed) {
+            navigate('/contract/applicant/applicant_list', { replace: true });
+        }
+    }, [isCreateEntryAllowed, navigate]);
+
     const scrollStageTop = () => {
         contentScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     const changeMainTab = (nextTab) => {
-        const order = isCustomerDeviceOnlyEdit ? ['customer', 'device'] : ['customer', 'contract', 'device'];
+        const order = isCustomerDeviceOnlyEdit ? ['customer', 'device'] : ['customer', 'device', 'contract'];
         setTabDirection(order.indexOf(nextTab) >= order.indexOf(mainTab) ? 'right' : 'left');
         setMainTab(nextTab);
         scrollStageTop();
@@ -328,6 +341,23 @@ const CreateContract = () => {
 
     // Open Submit Contract Modal
     const handleSubmit = () => {
+        const missingRequirement = getFirstIncompleteCreateContractRequirement(
+            formData,
+            isCustomerDeviceOnlyEdit,
+        );
+        if (missingRequirement) {
+            setSubmitAttempted(true);
+            setSubmitFocusKey(missingRequirement.key);
+            setSubmitFocusRequest((request) => request + 1);
+            const targetIndex = stepFlow.findIndex((step) => (
+                step.mainTab === missingRequirement.mainTab
+                && (missingRequirement.customerSubTab === undefined
+                    || step.customerSubTab === missingRequirement.customerSubTab)
+            ));
+            if (targetIndex >= 0) goToFlowStep(targetIndex);
+            showToast(`Please complete the required field: ${missingRequirement.label}.`, 'error');
+            return;
+        }
         setIsSubmitModalOpen(true);
     };
 
@@ -408,11 +438,25 @@ const CreateContract = () => {
         { mainTab: 'customer', customerSubTab: 'information', label: 'Information' },
         { mainTab: 'customer', customerSubTab: 'contact', label: 'Contact' },
         { mainTab: 'customer', customerSubTab: 'address', label: 'Address' },
+        { mainTab: 'device', customerSubTab: null, label: 'Device Info' },
         ...(!isCustomerDeviceOnlyEdit
             ? [{ mainTab: 'contract', customerSubTab: null, label: 'Contract Info' }]
             : []),
-        { mainTab: 'device', customerSubTab: null, label: 'Device Info' },
     ]), [isCustomerDeviceOnlyEdit]);
+    const missingSubmitRequirement = submitAttempted
+        ? getFirstIncompleteCreateContractRequirement(formData, isCustomerDeviceOnlyEdit)
+        : null;
+
+    useEffect(() => {
+        if (!submitFocusKey || !submitFocusRequest) return undefined;
+        const frame = window.requestAnimationFrame(() => {
+            const target = document.querySelector(`[data-required-field="${submitFocusKey}"]`);
+            if (!target) return;
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        });
+        return () => window.cancelAnimationFrame(frame);
+    }, [submitFocusKey, submitFocusRequest, mainTab, customerSubTab]);
 
     const currentFlowIndex = stepFlow.findIndex((step) => (
         step.mainTab === mainTab && (step.mainTab !== 'customer' || step.customerSubTab === customerSubTab)
@@ -492,26 +536,28 @@ const CreateContract = () => {
             icon: FaUser,
             complete: progress.customerInfoComplete && progress.customerContactComplete && progress.customerAddressComplete,
         },
-        ...(!isCustomerDeviceOnlyEdit ? [{
-            id: 'contract',
-            stepNumber: 2,
-            title: 'Contract Info',
-            subtitle: formData.pawnPrice ? `${formData.product || 'Loan'} · $${formData.pawnPrice}` : 'Terms & Pricing',
-            icon: FaFileContract,
-            complete: progress.contractComplete,
-        }] : []),
         {
             id: 'device',
-            stepNumber: isCustomerDeviceOnlyEdit ? 2 : 3,
+            stepNumber: 2,
             title: 'Device Info',
             subtitle: formData.deviceModel || 'Model, IMEI & History',
             icon: FaMobileAlt,
             complete: progress.deviceComplete,
         },
+        ...(!isCustomerDeviceOnlyEdit ? [{
+            id: 'contract',
+            stepNumber: 3,
+            title: 'Contract Info',
+            subtitle: formData.pawnPrice ? `${formData.product || 'Loan'} · $${formData.pawnPrice}` : 'Terms & Pricing',
+            icon: FaFileContract,
+            complete: progress.contractComplete,
+        }] : []),
     ]), [isCustomerDeviceOnlyEdit, progress, formData.pawnPrice, formData.product, formData.deviceModel]);
 
     const currentCustomerName = formData.nameEn || formData.nameKh || customerName;
     const headerCustomerName = formData.nameEn || formData.nameKh || initialData.nameEn || initialData.nameKh || customerName;
+
+    if (!isCreateEntryAllowed) return null;
 
     return (
         <div className="contract-create-shell flex h-[calc(100vh-52px)] min-w-0 flex-1 flex-col overflow-hidden p-4 md:p-5">
@@ -658,6 +704,11 @@ const CreateContract = () => {
 
                 {/* ============ Form Content Area ============ */}
                 <div ref={contentScrollRef} className="contract-form-scroll contract-form-stage min-h-0 flex-1 overflow-y-auto px-5 py-4 pb-24">
+                    {missingSubmitRequirement && (
+                        <p className="mb-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="alert">
+                            Required field: {missingSubmitRequirement.label}
+                        </p>
+                    )}
                     <div
                         key={`${mainTab}-${customerSubTab}`}
                         className={`subpage-transition subpage-enter-from-${tabDirection}`}
@@ -668,23 +719,40 @@ const CreateContract = () => {
                                 updateFormData={updateFormData}
                                 customerIdLoading={isCustomerIdLoading}
                                 readOnlyBrand={isCustomerDeviceOnlyEdit}
+                                focusField={missingSubmitRequirement?.key}
                             />
                         )}
 
                         {mainTab === 'customer' && customerSubTab === 'contact' && (
-                            <CustomerContact formData={formData} updateFormData={updateFormData} />
+                            <CustomerContact
+                                formData={formData}
+                                updateFormData={updateFormData}
+                                focusField={missingSubmitRequirement?.key}
+                            />
                         )}
 
                         {mainTab === 'customer' && customerSubTab === 'address' && (
-                            <CustomerAddress formData={formData} updateFormData={updateFormData} />
+                            <CustomerAddress
+                                formData={formData}
+                                updateFormData={updateFormData}
+                                focusField={missingSubmitRequirement?.focusField}
+                            />
                         )}
 
                         {mainTab === 'contract' && (
-                            <ContractInfo formData={formData} updateFormData={updateFormData} />
+                            <ContractInfo
+                                formData={formData}
+                                updateFormData={updateFormData}
+                                focusField={missingSubmitRequirement?.key}
+                            />
                         )}
 
                         {mainTab === 'device' && (
-                            <DeviceInfo formData={formData} updateFormData={updateFormData} />
+                            <DeviceInfo
+                                formData={formData}
+                                updateFormData={updateFormData}
+                                focusField={missingSubmitRequirement?.key}
+                            />
                         )}
                     </div>
                 </div>
@@ -726,7 +794,7 @@ const CreateContract = () => {
                             </button>
                         )}
 
-                        {mainTab === 'device' && canPerform('submit') && (
+                        {(mainTab === 'contract' || (isCustomerDeviceOnlyEdit && mainTab === 'device')) && canPerform('submit') && (
                             <button
                                 type="button"
                                 onClick={handleSubmit}

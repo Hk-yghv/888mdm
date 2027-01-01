@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { FaArrowLeft, FaBuilding, FaSave } from 'react-icons/fa';
 import Route from '../../../../routes/Routes.json';
-import { createRole, getRole, updateRole } from '../../../../services/roles';
+import { createRole, getRole, listRoles, updateRole } from '../../../../services/roles';
 import { listBrands } from '../../../../services/brands';
 import CustomSelect from '../../../contract/applicent/components/create_contract/CustomSelect';
 import { usePageActionPermissions } from '../../../../utils/pageTabPermissions';
@@ -10,6 +10,7 @@ import { filterCurrentBrandRecords, getCurrentBrandId } from '../../../../utils/
 
 const EMPTY_FORM = {
     brandId: '',
+    orderNum: '',
     code: '',
     name: '',
     userLimit: '',
@@ -24,6 +25,7 @@ const CreateRole = () => {
     const currentBrandId = getCurrentBrandId();
     const [form, setForm] = useState(EMPTY_FORM);
     const [brands, setBrands] = useState([]);
+    const [roles, setRoles] = useState([]);
     const [existingId, setExistingId] = useState('');
     const [loadingBrands, setLoadingBrands] = useState(true);
     const [loadingRole, setLoadingRole] = useState(isEditing);
@@ -37,7 +39,12 @@ const CreateRole = () => {
         setLoadingBrands(true);
         setBrandError('');
         try {
-            setBrands(await listBrands());
+            const [brandRows, roleRows] = await Promise.all([
+                listBrands(),
+                listRoles({ order: 'desc' }),
+            ]);
+            setBrands(brandRows);
+            setRoles(roleRows);
         } catch (requestError) {
             setBrandError(requestError.message || 'Could not load Brands');
         } finally {
@@ -60,6 +67,7 @@ const CreateRole = () => {
                 setExistingId(role.roleId || '');
                 setForm({
                     brandId: role.brandId?._id || role.brandId || '',
+                    orderNum: role.orderNum || '',
                     code: role.code || '',
                     name: role.name || '',
                     userLimit: String(role.userLimit ?? ''),
@@ -83,7 +91,15 @@ const CreateRole = () => {
     };
 
     const updateValue = (field, value) => {
-        setForm((current) => ({ ...current, [field]: value }));
+        setForm((current) => ({
+            ...current,
+            [field]: value,
+            ...(field === 'brandId' && !isEditing ? {
+                orderNum: roles
+                    .filter((role) => String(role.brandId?._id || role.brandId || '') === String(value))
+                    .reduce((highest, role) => Math.max(highest, Number(role.orderNum) || 0), 0) + 1,
+            } : {}),
+        }));
         setError('');
     };
 
@@ -177,6 +193,10 @@ const CreateRole = () => {
                                     {!loadingBrands && !brandError && !brands.length && (
                                         <span className="mt-1 block text-xs text-amber-700">សូមបង្កើត Brand មុន។</span>
                                     )}
+                                </div>
+                                <div>
+                                    <label className="mb-1.5 block text-xs font-semibold text-gray-700">Order num</label>
+                                    <input type="number" min="1" step="1" value={form.orderNum} onChange={updateField('orderNum')} readOnly={!isEditing} required className="w-full rounded-[5px] border border-gray-200 bg-gray-50 px-3.5 py-2 text-sm text-gray-800 outline-none focus:border-blue-500 read-only:bg-gray-100 read-only:text-gray-500" />
                                 </div>
                                 <div>
                                     <label className="mb-1.5 block text-xs font-semibold text-gray-700">Code <span className="text-red-500">*</span></label>

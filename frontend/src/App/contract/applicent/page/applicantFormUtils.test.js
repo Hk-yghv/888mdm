@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     computeCreateContractProgress,
+    getFirstIncompleteCreateContractRequirement,
     getAvailableHistoryServiceNameOptions,
     getHistoryServiceStatusOptions,
     getHistoryServiceEntriesForSave,
@@ -118,32 +119,120 @@ test('computes live contract form progress and section completion flags', () => 
     assert.equal(empty.customerInfoComplete, false);
     assert.equal(empty.customerContactComplete, false);
 
-    const partial = computeCreateContractProgress({
+    const completeData = {
         nameEn: 'SOKHA',
+        nameKh: 'សុខា',
+        gender: 'Female',
+        dob: '01-01-2000',
         phones: ['012 345 678'],
         idType: 'National ID',
-        currentProvince: 'Phnom Penh',
-        product: 'iPhone',
-        pawnPrice: '500',
-        term: '3 Months',
-        paymentMethod1: 'Wing',
+        idNumber: '12345678',
+        relativePhones: [{ name: 'Relative', phone: '012345678', relationship: 'Sibling' }],
+        permanentProvince: 'Phnom Penh',
+        permanentDistrict: 'Chamkar Mon',
+        permanentCommune: 'Tonle Bassac',
+        productTypeId: 'type-1',
         deviceModel: 'iPhone 15',
-        imei: '123456789012345',
-    });
-    assert.equal(partial.percent, 100);
-    assert.equal(partial.customerInfoComplete, true);
-    assert.equal(partial.customerContactComplete, true);
-    assert.equal(partial.customerAddressComplete, true);
-    assert.equal(partial.contractComplete, true);
-    assert.equal(partial.deviceComplete, true);
+        color: 'Black',
+        version: '17.5.1',
+        modelNumber: 'A3090',
+        serialNumber: 'ABC123',
+        capacity: '128GB',
+        marketPrice: '0',
+        hotSale: '0',
+        product: 'iPhone',
+        paymentMethod1: 'Wing',
+        frequency: 'Month',
+        term: '3 Months',
+        pawnPrice: '500',
+        interestRate: '5',
+        principal: '10',
+    };
+    const progress = computeCreateContractProgress(completeData);
+    assert.equal(progress.percent, 100);
+    assert.equal(progress.customerInfoComplete, true);
+    assert.equal(progress.customerContactComplete, true);
+    assert.equal(progress.customerAddressComplete, true);
+    assert.equal(progress.contractComplete, true);
+    assert.equal(progress.deviceComplete, true);
+    assert.equal(getFirstIncompleteCreateContractRequirement(completeData), null);
 });
 
 test('tracks Contact completion separately from Information', () => {
     const progress = computeCreateContractProgress({
         nameEn: 'SOKHA',
+        nameKh: 'សុខា',
+        gender: 'Female',
+        dob: '01-01-2000',
         idType: 'National ID',
+        idNumber: '12345678',
     });
 
     assert.equal(progress.customerInfoComplete, true);
     assert.equal(progress.customerContactComplete, false);
+});
+
+test('returns the earliest missing required field in form order', () => {
+    assert.equal(getFirstIncompleteCreateContractRequirement({}).key, 'nameEn');
+    const requirement = getFirstIncompleteCreateContractRequirement({
+        nameEn: 'SOKHA',
+        nameKh: 'សុខា',
+        gender: 'Female',
+        dob: '01-01-2000',
+        idType: 'National ID',
+        idNumber: '12345678',
+        phones: ['012345678'],
+        relativePhones: [{ name: 'Relative', phone: '012345678', relationship: '' }],
+    });
+    assert.equal(requirement.key, 'relativePhones');
+    assert.equal(requirement.mainTab, 'customer');
+    assert.equal(requirement.customerSubTab, 'contact');
+});
+
+test('requires a complete relative contact and valid numeric device/contract amounts', () => {
+    const base = {
+        nameEn: 'SOKHA',
+        nameKh: 'សុខា',
+        gender: 'Female',
+        dob: '01-01-2000',
+        idType: 'National ID',
+        idNumber: '12345678',
+        phones: ['012345678'],
+        relativePhones: [
+            { name: 'Relative', phone: '', relationship: 'Sibling' },
+            { name: '', phone: '012345678', relationship: 'Sibling' },
+        ],
+    };
+    assert.equal(getFirstIncompleteCreateContractRequirement(base).key, 'relativePhones');
+
+    const invalidAmount = getFirstIncompleteCreateContractRequirement({
+        nameEn: 'SOKHA',
+        nameKh: 'សុខា',
+        gender: 'Female',
+        dob: '01-01-2000',
+        idType: 'National ID',
+        idNumber: '12345678',
+        phones: ['012345678'],
+        relativePhones: [{ name: 'Relative', phone: '012345678', relationship: 'Sibling' }],
+        permanentProvince: 'Phnom Penh',
+        permanentDistrict: 'Chamkar Mon',
+        permanentCommune: 'Tonle Bassac',
+        productTypeId: 'type-1',
+        deviceModel: 'iPhone 15',
+        color: 'Black',
+        version: '17.5.1',
+        modelNumber: 'A3090',
+        serialNumber: 'ABC123',
+        capacity: '128GB',
+        marketPrice: 'not-a-price',
+        hotSale: '0',
+        product: 'iPhone',
+        paymentMethod1: 'Wing',
+        frequency: 'Month',
+        term: '3 Months',
+        pawnPrice: '500',
+        interestRate: '5',
+        principal: '10',
+    });
+    assert.equal(invalidAmount.key, 'marketPrice');
 });

@@ -2,9 +2,10 @@ import { apiRequest } from './apiClient';
 
 const request = (path, options = {}) => apiRequest(path, options);
 
-export async function listMailConfigs(type = '') {
+export async function listMailConfigs(type = '', options = {}) {
     const params = new URLSearchParams();
     if (type) params.set('type', type);
+    if (options.order) params.set('order', options.order);
     const query = params.toString();
     const payload = await request(`/mail-configs${query ? `?${query}` : ''}`);
     if (!Array.isArray(payload.configs)) {

@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Brand from '../models/Brand.js';
 import NameSetting from '../models/NameSetting.js';
 import { nextSequenceValue } from '../utils/sequence.js';
+import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
 
 const router = Router();
@@ -67,7 +68,16 @@ function buildNameSetting(body) {
   const position = optionalText(body.position, 120);
   const description = optionalText(body.description, 1000);
   const displayMode = body.displayMode === 'secure' ? 'secure' : 'normal';
-  return { brandId: brandIds[0], brandIds, name, secureName, position, description, displayMode };
+  return {
+    brandId: brandIds[0],
+    brandIds,
+    name,
+    secureName,
+    position,
+    description,
+    displayMode,
+    ...(body.orderNum === undefined ? {} : { orderNum: readSettingsOrderNumber(body.orderNum) }),
+  };
 }
 
 function withDisplayName(setting) {
@@ -91,7 +101,7 @@ router.get('/', async (req, res, next) => {
     const settings = await NameSetting.find(showAllBrands ? {} : getNameBrandFilter(req.brandId))
       .populate('brandId', 'brandId code name')
       .populate('brandIds', 'brandId code name')
-      .sort({ createdAt: -1 })
+      .sort(getSettingsOrderSort(req.query.order))
       .lean();
     return res.json({ names: settings.map(withDisplayName) });
   } catch (error) {
@@ -121,7 +131,8 @@ router.post('/', async (req, res, next) => {
     }
     await ensureBrandsExist(values.brandIds);
     const nameId = `NM-${String(await nextSequenceValue('nameId')).padStart(8, '0')}`;
-    const setting = await NameSetting.create({ ...values, nameId });
+    const orderNum = await nextSettingsOrderNumber(NameSetting, 'name');
+    const setting = await NameSetting.create({ ...values, nameId, orderNum });
     await setting.populate('brandId', 'brandId code name');
     await setting.populate('brandIds', 'brandId code name');
     return res.status(201).json({ name: withDisplayName(setting) });
