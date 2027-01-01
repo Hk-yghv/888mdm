@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     createProductSetting,
     deleteProductSetting,
@@ -14,7 +14,6 @@ import ProductDeviceTable from '../components/ProductDeviceTable';
 import ProductSettingForm from '../components/ProductSettingForm';
 import { SubpageAccessDenied, useSubpageTabs } from '../../../../utils/pageTabPermissions';
 import {
-    COLUMNS,
     createEmptyForm,
     FIELDS,
     getReferenceId,
@@ -31,6 +30,10 @@ const ProductDevice = () => {
     );
     const currentBrandId = getCurrentBrandId();
     const [settings, setSettings] = useState([]);
+    const [referenceSettings, setReferenceSettings] = useState([]);
+    const [countsByType, setCountsByType] = useState({});
+    const [totalCount, setTotalCount] = useState(0);
+    const [maxOrderNum, setMaxOrderNum] = useState(0);
     const [brands, setBrands] = useState([]);
     const [brandLoading, setBrandLoading] = useState(true);
     const [brandError, setBrandError] = useState('');
@@ -59,13 +62,23 @@ const ProductDevice = () => {
             const includeAllBrandsType = ['Term', 'Interest & Principal'].includes(activeTab)
                 ? activeTab
                 : '';
-            setSettings(await listProductSettings('', { includeAllBrandsType, order: 'desc' }));
+            const result = await listProductSettings(activeTab, {
+                includeAllBrandsType,
+                order: 'desc',
+                page: currentPage,
+                limit: itemsPerPage,
+                search,
+            });
+            setSettings(result.settings);
+            setTotalCount(result.totalCount);
+            setCountsByType(result.countsByType);
+            setMaxOrderNum(result.maxOrderNum);
         } catch (requestError) {
             setError(requestError.message || 'Could not load Product/Device settings');
         } finally {
             setLoading(false);
         }
-    }, [activeTab]);
+    }, [activeTab, currentPage, itemsPerPage, search]);
 
     useEffect(() => {
         refresh();
@@ -90,39 +103,44 @@ const ProductDevice = () => {
 
     useEffect(() => setCurrentPage(1), [activeTab, itemsPerPage, search]);
 
-    const filteredRows = useMemo(() => {
-        const query = search.trim().toLocaleLowerCase();
-        return settings
-            .filter((setting) => setting.settingType === activeTab)
-            .filter((row) => !query || COLUMNS[activeTab]?.some(([key]) => (
-                key !== 'thumbnailData'
-                &&
-                String(key.split('.').reduce((value, part) => value?.[part], row) ?? '')
-                    .toLocaleLowerCase()
-                    .includes(query)
-            )));
-    }, [activeTab, search, settings]);
-
-    const pageCount = Math.max(1, Math.ceil(filteredRows.length / itemsPerPage));
-    const pageRows = filteredRows.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-    const firstItem = filteredRows.length ? (currentPage - 1) * itemsPerPage + 1 : 0;
-    const lastItem = Math.min(currentPage * itemsPerPage, filteredRows.length);
+    const filteredRows = settings;
+    const pageCount = Math.max(1, Math.ceil(totalCount / itemsPerPage));
+    const pageRows = settings;
+    const firstItem = totalCount ? (currentPage - 1) * itemsPerPage + 1 : 0;
+    const lastItem = Math.min(currentPage * itemsPerPage, totalCount);
 
     useEffect(() => {
         setCurrentPage((page) => Math.min(page, pageCount));
     }, [pageCount]);
 
-    const openCreateForm = () => {
-        editRequestId.current += 1;
+    const loadReferenceSettings = async (type) => {
+        const sourceTypes = [...new Set(FIELDS[type]
+            .map(({ source }) => source)
+            .filter((source) => SETTING_TYPES.includes(source)))];
+        const rows = await Promise.all(sourceTypes.map((source) => listProductSettings(source, { order: 'asc' })));
+        return rows.flat();
+    };
+
+    const openCreateForm = async () => {
+        const requestId = editRequestId.current + 1;
+        editRequestId.current = requestId;
         setEditingSetting(null);
-        const highestOrderNum = settings
-            .filter((setting) => setting.settingType === activeTab)
-            .reduce((highest, setting) => Math.max(highest, Number(setting.orderNum) || 0), 0);
-        setFormValues({ ...createEmptyForm(activeTab), orderNum: highestOrderNum + 1 });
+        setReferenceSettings([]);
+        setFormValues({ ...createEmptyForm(activeTab), orderNum: maxOrderNum + 1 });
         setFormError('');
-        setFormLoading(false);
+        setFormLoading(true);
         setFormLoadError(false);
         setFormOpen(true);
+        try {
+            const rows = await loadReferenceSettings(activeTab);
+            if (requestId === editRequestId.current) setReferenceSettings(rows);
+        } catch (requestError) {
+            if (requestId === editRequestId.current) {
+                setFormError(requestError.message || 'Could not load Product/Device options');
+            }
+        } finally {
+            if (requestId === editRequestId.current) setFormLoading(false);
+        }
     };
 
     const openEditForm = async (setting) => {
@@ -136,30 +154,41 @@ const ProductDevice = () => {
                 : getReferenceId(setting[key]) || setting[key] || '';
         });
         setEditingSetting(setting);
+        setReferenceSettings([]);
         setFormValues(values);
         setFormError('');
         setFormLoadError(false);
-        setFormLoading(activeTab === 'Color');
+        setFormLoading(true);
         setFormOpen(true);
-        if (activeTab !== 'Color') return;
 
         try {
-            const fullSetting = await getProductSetting(setting._id);
+            const rows = await loadReferenceSettings(activeTab);
             if (requestId === editRequestId.current) {
-                setFormValues((current) => ({
-                    ...current,
-                    imageData: fullSetting.imageData || '',
-                    thumbnailData: fullSetting.thumbnailData || '',
-                }));
+                setReferenceSettings(rows);
             }
         } catch (requestError) {
             if (requestId === editRequestId.current) {
-                setFormError(requestError.message || 'Could not load the saved Color image');
-                setFormLoadError(true);
+                setFormError(requestError.message || 'Could not load Product/Device options');
             }
-        } finally {
-            if (requestId === editRequestId.current) setFormLoading(false);
         }
+        if (activeTab === 'Color') {
+            try {
+                const fullSetting = await getProductSetting(setting._id);
+                if (requestId === editRequestId.current) {
+                    setFormValues((current) => ({
+                        ...current,
+                        imageData: fullSetting.imageData || '',
+                        thumbnailData: fullSetting.thumbnailData || '',
+                    }));
+                }
+            } catch (requestError) {
+                if (requestId === editRequestId.current) {
+                    setFormError(requestError.message || 'Could not load the saved Color image');
+                    setFormLoadError(true);
+                }
+            }
+        }
+        if (requestId === editRequestId.current) setFormLoading(false);
     };
 
     const closeForm = () => {
@@ -190,7 +219,7 @@ const ProductDevice = () => {
             return filterCurrentBrandRecords(brands, currentBrandId)
                 .map((brand) => ({ value: brand._id, label: brand.name }));
         }
-        let options = settings.filter((setting) => setting.settingType === field.source);
+        let options = referenceSettings.filter((setting) => setting.settingType === field.source);
         if (field.key === 'modelId' && formValues.productTypeId) {
             options = options.filter((setting) => getReferenceId(setting.productTypeId) === formValues.productTypeId);
         }
@@ -291,6 +320,8 @@ const ProductDevice = () => {
                     activeTab={activeTab}
                     settingTypes={visibleTabs}
                     settings={settings}
+                    countsByType={countsByType}
+                    totalCount={totalCount}
                     loading={loading}
                     error={error}
                     deleting={Boolean(deletingId)}

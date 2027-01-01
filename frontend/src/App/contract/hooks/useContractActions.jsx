@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import { MdCheckCircle } from 'react-icons/md';
 import { applyContractAction, updateContractLinks } from '../../../services/contracts';
+import { usePageActionPermissions } from '../../../utils/pageTabPermissions';
 import ModalCEOApprovalAction from '../approve/components/ModalCEOApprovalAction';
 import ModalConfirmApprovalAction from '../approve/components/ModalConfirmApprovalAction';
 import ModalCancelContract from '../applicent/components/create_contract/ModalCancelContract';
 import ModalSubmitContract from '../applicent/components/create_contract/ModalSubmitContract';
+import { getFirstIncompleteCreateContractRequirement } from '../applicent/page/applicantFormUtils';
 import ModalContractLinks from '../components/ModalContractLinks';
 import ModalTerminationRequest from '../terminate/components/ModalTerminationRequest';
 import ModalConfirmUnenrole from '../terminate/components/ModalConfirmUnenrole';
@@ -17,6 +20,8 @@ const getAmount = (contract) => contract.data?.pawnPrice
   : '';
 
 export default function useContractActions(refresh) {
+  const navigate = useNavigate();
+  const canEditApplicant = usePageActionPermissions('/contract/applicant/applicant_create');
   const [selectedItem, setSelectedItem] = useState(null);
   const [actionType, setActionType] = useState('approve');
   const [approvalOpen, setApprovalOpen] = useState(false);
@@ -37,6 +42,27 @@ export default function useContractActions(refresh) {
   };
 
   const openAction = (contract, action) => {
+    if (action === 'submit') {
+      const missingRequirement = getFirstIncompleteCreateContractRequirement(contract.data || {});
+      if (missingRequirement) {
+        if (!canEditApplicant('edit')) {
+          showToast('You do not have permission to edit this Applicant. Ask an administrator to complete the required fields.');
+          return;
+        }
+        navigate('/contract/applicant/applicant_create', {
+          state: {
+            editMode: true,
+            contractId: contract._id,
+            contractData: contract.data || {},
+            createBy: contract.createBy,
+            contractStatus: contract.status,
+            returnPath: '/contract/applicant/applicant_list',
+            submitMissingRequirement: missingRequirement,
+          },
+        });
+        return;
+      }
+    }
     setSelectedItem({
       ...contract,
       customerName: getName(contract),

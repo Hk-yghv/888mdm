@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { listBrands } from '../../../../services/brands';
 import {
     createTelegramBot,
@@ -59,6 +59,10 @@ const LostMode = () => {
     const [lostModes, setLostModes] = useState([]);
     const [botSettings, setBotSettings] = useState([]);
     const [telegramBots, setTelegramBots] = useState([]);
+    const [formLostModes, setFormLostModes] = useState([]);
+    const [formTelegramBots, setFormTelegramBots] = useState([]);
+    const [counts, setCounts] = useState({ lost: 0, bot: 0, telegram: 0 });
+    const [maxOrderNums, setMaxOrderNums] = useState({ lost: 0, bot: 0, telegram: 0 });
     const [brands, setBrands] = useState([]);
     const [search, setSearch] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
@@ -82,62 +86,39 @@ const LostMode = () => {
         setBotStatusError('');
         try {
             const [lostModeRows, botRows, telegramBotRows, brandRows] = await Promise.all([
-                listLostModeSettings(canReadLostTab, { order: 'desc' }),
-                listLostModeBotSettings(canReadBotTab, { order: 'desc' }),
-                listTelegramBots(canReadTelegramTab, { order: 'desc' }),
+                listLostModeSettings(canReadLostTab, { order: 'desc', page: currentPage, limit: itemsPerPage, search }),
+                listLostModeBotSettings(canReadBotTab, { order: 'desc', page: currentPage, limit: itemsPerPage, search }),
+                listTelegramBots(canReadTelegramTab, { order: 'desc', page: currentPage, limit: itemsPerPage, search }),
                 listBrands(),
             ]);
-            setLostModes(lostModeRows);
-            setBotSettings(botRows);
-            setTelegramBots(telegramBotRows);
+            setLostModes(lostModeRows.items);
+            setBotSettings(botRows.items);
+            setTelegramBots(telegramBotRows.items);
+            setCounts({ lost: lostModeRows.totalCount, bot: botRows.totalCount, telegram: telegramBotRows.totalCount });
+            setMaxOrderNums({
+                lost: lostModeRows.maxOrderNum,
+                bot: botRows.maxOrderNum,
+                telegram: telegramBotRows.maxOrderNum,
+            });
             setBrands(brandRows);
         } catch (requestError) {
             setError(requestError.message || 'Could not load Code Alert/Send settings');
         } finally {
             setLoading(false);
         }
-    }, [canReadLostTab, canReadBotTab, canReadTelegramTab]);
+    }, [canReadLostTab, canReadBotTab, canReadTelegramTab, currentPage, itemsPerPage, search]);
 
     useEffect(() => { refresh(); }, [refresh]);
     useEffect(() => setCurrentPage(1), [activeTab, itemsPerPage, search]);
 
     const rows = activeTab === 'lost' ? lostModes : activeTab === 'bot' ? botSettings : telegramBots;
-    const filteredRows = useMemo(() => {
-        const query = search.trim().toLocaleLowerCase();
-        return rows.filter((item) => {
-            const values = activeTab === 'lost'
-                ? [item.lostModeId, item.code, item.brandId?.name, item.description, item.phoneNumber]
-                : activeTab === 'bot' ? [
-                    item.botSettingId,
-                    item.lostModeSettingId?.code,
-                    item.botId?.name,
-                    item.botId?.username,
-                    item.brandId?.name || item.lostModeSettingId?.brandId?.name,
-                    item.telegramId,
-                    item.topicId,
-                    item.sendTime,
-                ] : [
-                    item.telegramBotId,
-                    item.name,
-                    item.username,
-                    item.brandId?.name,
-                    item.description,
-                ];
-            return !query || values.some((value) => String(value ?? '').toLocaleLowerCase().includes(query));
-        });
-    }, [activeTab, rows, search]);
-
-    const pageCount = Math.max(1, Math.ceil(filteredRows.length / itemsPerPage));
-    const pageRows = filteredRows.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-    const currentBrandModes = filterCurrentBrandRecords(lostModes, currentBrandId);
-    const currentBrandBots = filterCurrentBrandRecords(telegramBots, currentBrandId);
+    const activeCount = counts[activeTab] || 0;
+    const pageCount = Math.max(1, Math.ceil(activeCount / itemsPerPage));
+    const pageRows = rows;
+    const currentBrandModes = filterCurrentBrandRecords(formLostModes, currentBrandId);
+    const currentBrandBots = filterCurrentBrandRecords(formTelegramBots, currentBrandId);
     const currentBrands = filterCurrentBrandRecords(brands, currentBrandId);
-    const getNextOrderNum = (tab, brandId) => {
-        const sourceRows = tab === 'lost' ? lostModes : tab === 'bot' ? botSettings : telegramBots;
-        return sourceRows
-            .filter((item) => String(item.brandId?._id || item.brandId || item.lostModeSettingId?.brandId?._id || '') === String(brandId || ''))
-            .reduce((highest, item) => Math.max(highest, Number(item.orderNum) || 0), 0) + 1;
-    };
+    const getNextOrderNum = (tab) => maxOrderNums[tab] + 1;
 
     useEffect(() => {
         setCurrentPage((page) => Math.min(page, pageCount));
@@ -150,11 +131,25 @@ const LostMode = () => {
             : activeTab === 'bot'
                 ? EMPTY_BOT_SEND
                 : { ...EMPTY_TELEGRAM_BOT, brandId: currentBrandId };
-        newForm.orderNum = getNextOrderNum(activeTab, currentBrandId);
+        newForm.orderNum = getNextOrderNum(activeTab);
         setForm(newForm);
         setFormError('');
         setError('');
         setFormOpen(true);
+        if (activeTab === 'bot') loadBotOptions();
+    };
+
+    const loadBotOptions = async () => {
+        try {
+            const [modeRows, botRows] = await Promise.all([
+                listLostModeSettings(canReadLostTab),
+                listTelegramBots(canReadTelegramTab),
+            ]);
+            setFormLostModes(modeRows);
+            setFormTelegramBots(botRows);
+        } catch (requestError) {
+            setFormError(requestError.message || 'Could not load Bot Send options');
+        }
     };
 
     const openEdit = (item) => {
@@ -192,6 +187,7 @@ const LostMode = () => {
         setFormError('');
         setError('');
         setFormOpen(true);
+        if (activeTab === 'bot') loadBotOptions();
     };
 
     const updateField = (field) => (event) => {
@@ -204,7 +200,7 @@ const LostMode = () => {
             ...current,
             [field]: value,
             ...(field === 'brandId' && !editing && activeTab !== 'bot'
-                ? { orderNum: getNextOrderNum(activeTab, value) }
+                ? { orderNum: getNextOrderNum(activeTab) }
                 : {}),
         }));
         setFormError('');
@@ -301,9 +297,9 @@ const LostMode = () => {
                 <LostModeSettingsHeader
                     activeTab={activeTab}
                     visibleTabs={visibleTabs}
-                    lostModeCount={lostModes.length}
-                    botSettingCount={botSettings.length}
-                    telegramBotCount={telegramBots.length}
+                    lostModeCount={counts.lost}
+                    botSettingCount={counts.bot}
+                    telegramBotCount={counts.telegram}
                     search={search}
                     message={message}
                     error={formOpen ? '' : error}
@@ -341,7 +337,7 @@ const LostMode = () => {
                     label="Total:"
                     onItemsPerPageChange={setItemsPerPage}
                     onPageChange={setCurrentPage}
-                    totalCount={filteredRows.length}
+                    totalCount={activeCount}
                 />
             </div>
 

@@ -5,6 +5,13 @@ import NameSetting from '../models/NameSetting.js';
 import { nextSequenceValue } from '../utils/sequence.js';
 import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
+import {
+  buildListSearch,
+  executeListQuery,
+  formatListResponse,
+  getMaxListOrderNumber,
+  parseListPagination,
+} from '../utils/listPagination.js';
 
 const router = Router();
 
@@ -98,12 +105,34 @@ function withDisplayName(setting) {
 router.get('/', async (req, res, next) => {
   try {
     const showAllBrands = includesAllBrands(req, '/settings/name/list');
-    const settings = await NameSetting.find(showAllBrands ? {} : getNameBrandFilter(req.brandId))
+    const filter = showAllBrands ? {} : getNameBrandFilter(req.brandId);
+    const searchFilter = buildListSearch(req.query.search, [
+      'nameId',
+      'name',
+      'secureName',
+      'position',
+      'description',
+    ]);
+    if (searchFilter) {
+      const searchText = req.query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const matchingBrands = await Brand.find(buildListSearch(searchText, ['name', 'brandId', 'code']))
+        .select('_id').lean();
+      filter.$and = [{ $or: [
+        ...searchFilter.$or,
+        { brandId: { $in: matchingBrands.map(({ _id }) => _id) } },
+        { brandIds: { $in: matchingBrands.map(({ _id }) => _id) } },
+      ] }];
+    }
+    const pagination = parseListPagination(req.query);
+    const result = await executeListQuery(NameSetting.find(filter)
       .populate('brandId', 'brandId code name')
       .populate('brandIds', 'brandId code name')
-      .sort(getSettingsOrderSort(req.query.order))
-      .lean();
-    return res.json({ names: settings.map(withDisplayName) });
+      .sort(getSettingsOrderSort(req.query.order)), NameSetting, filter, pagination);
+    const response = { ...result, items: result.items.map(withDisplayName) };
+    if (pagination) {
+      response.maxOrderNum = await getMaxListOrderNumber(NameSetting);
+    }
+    return res.json(formatListResponse('names', response));
   } catch (error) {
     return next(error);
   }

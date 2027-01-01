@@ -5,6 +5,14 @@ import ProductSetting from '../models/ProductSetting.js';
 import { nextSequenceValue } from '../utils/sequence.js';
 import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 import { requireSettingsRead } from '../utils/settingsReadAccess.js';
+import {
+  buildListSearch,
+  executeListQuery,
+  formatListResponse,
+  getMaxListOrderNumber,
+  parseListPagination,
+  readListSearch,
+} from '../utils/listPagination.js';
 
 const router = Router();
 
@@ -242,6 +250,8 @@ router.get('/', async (req, res, next) => {
         { brandId: req.brandId },
       ],
     };
+    const summaryFilter = { ...filter, $or: filter.$or.slice() };
+    if (includeAllBrandsType) summaryFilter.$or.push({ settingType: includeAllBrandsType });
     if (req.query.type) {
       if (!Object.prototype.hasOwnProperty.call(SETTING_PREFIXES, req.query.type)) {
         return res.status(400).json({ message: 'Invalid product setting type' });
@@ -264,8 +274,48 @@ router.get('/', async (req, res, next) => {
       }
       filter.modelId = req.query.modelId;
     }
-    const settings = await populateReferences(ProductSetting.find(filter).select('-imageData').sort(getSettingsOrderSort(req.query.order))).lean();
-    return res.json({ settings });
+    const search = readListSearch(req.query.search);
+    if (search) {
+      const directSearch = buildListSearch(search, [
+        'settingId',
+        'name',
+        'status',
+        'code',
+        'description',
+        'interestDescription',
+        'principalDescription',
+      ], ['orderNum', 'from', 'to', 'interestRate', 'principalInstallment']);
+      const [matchingSettings, matchingBrands] = await Promise.all([
+        ProductSetting.find(buildListSearch(search, ['settingId', 'name', 'code']))
+          .select('_id').lean(),
+        Brand.find(buildListSearch(search, ['brandId', 'code', 'name'])).select('_id').lean(),
+      ]);
+      const searchConditions = [
+        ...directSearch.$or,
+        ...['modelId', 'productTypeId', 'colorId', 'modelNumberId', 'productId', 'paymentMethodId', 'frequencyId']
+          .map((field) => ({ [field]: { $in: matchingSettings.map(({ _id }) => _id) } })),
+        { brandId: { $in: matchingBrands.map(({ _id }) => _id) } },
+      ];
+      filter.$and = [...(filter.$and || []), { $or: searchConditions }];
+    }
+    const pagination = parseListPagination(req.query);
+    const result = await executeListQuery(
+      populateReferences(ProductSetting.find(filter).select('-imageData').sort(getSettingsOrderSort(req.query.order))),
+      ProductSetting,
+      filter,
+      pagination,
+    );
+    if (!pagination) return res.json({ settings: result.items });
+
+    const counts = await ProductSetting.aggregate([
+      { $match: summaryFilter },
+      { $group: { _id: '$settingType', count: { $sum: 1 }, maxOrderNum: { $max: '$orderNum' } } },
+    ]);
+    return res.json({
+      ...formatListResponse('settings', result),
+      countsByType: Object.fromEntries(counts.map(({ _id, count }) => [_id, count])),
+      maxOrderNum: await getMaxListOrderNumber(ProductSetting, { settingType: req.query.type }),
+    });
   } catch (error) {
     return next(error);
   }

@@ -123,6 +123,7 @@ const Accounts = () => {
     const [deviceActionBusy, setDeviceActionBusy] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
+    const [accountTotalCount, setAccountTotalCount] = useState(0);
 
     const refresh = useCallback(async ({ silent = false } = {}) => {
         if (silent) {
@@ -133,13 +134,20 @@ const Accounts = () => {
         }
         try {
             const [accountRows, brandRows, subBrandRows, roleRows, botRows] = await Promise.all([
-                listAccounts({ includeAllBrands: canReadAccountsTab, order: 'desc' }),
+                listAccounts({
+                    includeAllBrands: canReadAccountsTab,
+                    order: 'desc',
+                    page: currentPage,
+                    limit: 10,
+                    search,
+                }),
                 listBrands({ includeAllBrands: isSuperAdmin }),
                 listSubBrands('', true, { includeAllBrands: isSuperAdmin }),
                 listRoles({ includeAccountCounts: true, includeAllBrands: isSuperAdmin }),
                 listTelegramBots(isSuperAdmin),
             ]);
-            setAccounts(accountRows);
+            setAccounts(accountRows.accounts);
+            setAccountTotalCount(accountRows.totalCount);
             setBrands(brandRows);
             setSubBrands(subBrandRows);
             setRoles(roleRows);
@@ -158,7 +166,7 @@ const Accounts = () => {
                 setLoading(false);
             }
         }
-    }, [canReadAccountsTab, isSuperAdmin]);
+    }, [canReadAccountsTab, currentPage, isSuperAdmin, search]);
 
     useEffect(() => {
         refresh();
@@ -220,32 +228,15 @@ const Accounts = () => {
         };
     }, [deviceActionTarget]);
 
-    const filteredAccounts = useMemo(() => {
-        const query = search.trim().toLocaleLowerCase();
-        return accounts.filter((account) => !query || [
-            account.accountId,
-            account.name,
-            account.username,
-            account.usernameDisplay,
-            account.roleId?.name,
-            account.brandId?.name,
-            ...getAccountSubBrands(account).map((subBrand) => subBrand?.name),
-            account.telegramBotId?.name,
-            ...getAccountTelegramIds(account),
-            account.isOnline ? 'online' : 'offline',
-            account.isActive ? 'active' : 'disabled',
-        ].some((value) => String(value ?? '').toLocaleLowerCase().includes(query)));
-    }, [accounts, search]);
-
     const availableDefaultPageOptions = useMemo(() => DEFAULT_PAGE_OPTIONS.filter(({ path }) => (
         !hasConfiguredPermissions(permissions) || canReadRoute(path, permissions)
     )), [permissions]);
 
     const pageSize = 10;
-    const pageCount = Math.max(1, Math.ceil(filteredAccounts.length / pageSize));
-    const pageRows = filteredAccounts.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-    const firstItem = filteredAccounts.length ? (currentPage - 1) * pageSize + 1 : 0;
-    const lastItem = Math.min(currentPage * pageSize, filteredAccounts.length);
+    const pageCount = Math.max(1, Math.ceil(accountTotalCount / pageSize));
+    const pageRows = accounts;
+    const firstItem = accountTotalCount ? (currentPage - 1) * pageSize + 1 : 0;
+    const lastItem = Math.min(currentPage * pageSize, accountTotalCount);
 
     useEffect(() => setCurrentPage(1), [search]);
     useEffect(() => setCurrentPage((page) => Math.min(page, pageCount)), [pageCount]);
@@ -821,14 +812,14 @@ const Accounts = () => {
                                                 </tr>
                                             );
                                         })}
-                                        {!loading && !error && !filteredAccounts.length && <tr><td colSpan="14" className="p-6 text-center text-gray-500">No Accounts found</td></tr>}
+                                        {!loading && !error && !accounts.length && <tr><td colSpan="14" className="p-6 text-center text-gray-500">No Accounts found</td></tr>}
                                     </tbody>
                                 </table>
                             </section>
                             <footer className="mt-4 flex shrink-0 items-center justify-between border-t border-gray-200 pt-4 text-sm text-gray-500 select-none">
-                                <p>Total Accounts: <span className="ml-2">{filteredAccounts.length}</span></p>
+                                <p>Total Accounts: <span className="ml-2">{accountTotalCount}</span></p>
                                 <div className="flex items-center gap-3">
-                                    <p>{firstItem} - {lastItem} of {filteredAccounts.length}</p>
+                                    <p>{firstItem} - {lastItem} of {accountTotalCount}</p>
                                     <div className="flex items-center gap-1">
                                         <button type="button" disabled={currentPage <= 1} onClick={() => setCurrentPage((page) => page - 1)} className="rounded-full p-1 text-2xl hover:bg-gray-200 disabled:opacity-40" aria-label="Previous page"><MdKeyboardArrowLeft /></button>
                                         <button type="button" disabled={currentPage >= pageCount} onClick={() => setCurrentPage((page) => page + 1)} className="rounded-full p-1 text-2xl hover:bg-gray-200 disabled:opacity-40" aria-label="Next page"><MdKeyboardArrowRight /></button>

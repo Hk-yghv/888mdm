@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { FaPlus, FaSearch } from 'react-icons/fa';
 import PaginationFooter from '../../../components/PaginationFooter';
 import {
@@ -22,6 +22,8 @@ export default function MailConfig() {
     const canPerform = usePageActionPermissions(Route.settings.mailConfig);
     const [activeType, setActiveType] = useState(CONFIG_TYPES[0]);
     const [configs, setConfigs] = useState([]);
+    const [totalCount, setTotalCount] = useState(0);
+    const [maxOrderNum, setMaxOrderNum] = useState(0);
     const [search, setSearch] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -41,34 +43,28 @@ export default function MailConfig() {
         setLoading(true);
         setError('');
         try {
-            setConfigs(await listMailConfigs(activeType, { order: 'desc' }));
+            const result = await listMailConfigs(activeType, {
+                order: 'desc',
+                page: currentPage,
+                limit: itemsPerPage,
+                search,
+            });
+            setConfigs(result.configs);
+            setTotalCount(result.totalCount);
+            setMaxOrderNum(result.maxOrderNum);
         } catch (requestError) {
             setError(requestError.message || 'Could not load Mail Config.');
         } finally {
             setLoading(false);
         }
-    }, [activeType]);
+    }, [activeType, currentPage, itemsPerPage, search]);
 
     useEffect(() => { refresh(); }, [refresh]);
     useEffect(() => setCurrentPage(1), [activeType, itemsPerPage, search]);
 
-    const filteredConfigs = useMemo(() => {
-        const query = search.trim().toLocaleLowerCase();
-        if (!query) return configs;
-        return configs.filter((config) => [
-            config.configId,
-            config.name,
-            config.account,
-            config.phoneNumbers?.join(' '),
-            config.description,
-            config.createBy,
-            config.status,
-        ].some((value) => String(value ?? '').toLocaleLowerCase().includes(query)));
-    }, [configs, search]);
-
-    const pageCount = Math.max(1, Math.ceil(filteredConfigs.length / itemsPerPage));
-    const pageRows = filteredConfigs.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-    const nextOrderNum = configs.reduce((highest, config) => Math.max(highest, Number(config.orderNum) || 0), 0) + 1;
+    const pageCount = Math.max(1, Math.ceil(totalCount / itemsPerPage));
+    const pageRows = configs;
+    const nextOrderNum = maxOrderNum + 1;
 
     useEffect(() => {
         setCurrentPage((page) => Math.min(page, pageCount));
@@ -132,8 +128,8 @@ export default function MailConfig() {
 
     if (!canPerform('read')) return <SubpageAccessDenied />;
 
-    const firstItem = filteredConfigs.length ? (currentPage - 1) * itemsPerPage + 1 : 0;
-    const lastItem = Math.min(currentPage * itemsPerPage, filteredConfigs.length);
+    const firstItem = totalCount ? (currentPage - 1) * itemsPerPage + 1 : 0;
+    const lastItem = Math.min(currentPage * itemsPerPage, totalCount);
 
     return (
         <main className="flex h-[calc(100vh-52px)] min-w-0 flex-1 flex-col overflow-hidden bg-gray-50 p-6">
@@ -204,7 +200,7 @@ export default function MailConfig() {
                 label="Total:"
                 onItemsPerPageChange={setItemsPerPage}
                 onPageChange={setCurrentPage}
-                totalCount={filteredConfigs.length}
+                totalCount={totalCount}
                 className="mt-3 flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-3 text-sm text-gray-500 select-none"
             />
 

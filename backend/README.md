@@ -45,7 +45,9 @@ Bot Alert archiving runs once when the server starts and every 10 hours through 
 
 The API also uses a bounded in-process response cache: paginated contract/Lost Mode requests use a short TTL, while reference lists use a longer TTL. Successful API writes invalidate the local cache; responses include `X-Response-Cache: HIT` or `MISS` for diagnosis. This cache is local to each Node process, so deployments with multiple API replicas may briefly serve different cached snapshots (up to the TTL). Redis is not configured in this deployment.
 
-Server-side pagination and indexed search are active on the contract workflow lists and Lost Mode Action list. Report, installment/payment-history, receipt, and other remaining full-list consumers still need query-specific server aggregation/pagination before they can safely avoid loading complete datasets; their totals and cross-page sorting must remain correct.
+List endpoints support opt-in server-side pagination with `paginate=true&page=<number>&limit=<size>`. Paginated responses keep their existing collection key and include `page`, `limit`, and `totalCount`; page sizes are limited to 500. Requests without `paginate=true` retain the existing full-list response for callers that need reference/options data.
+
+Server-side pagination and search are active on the account, brand, subbrand, name, role, product settings, Mail Config, Lost Mode settings/Bot Send/Telegram Bot, team member, and Day Off tables, as well as the contract workflow lists and Lost Mode Action list. Report Activated, Report Customer, installment/payment-history, receipt, and other derived tables still need query-specific server aggregation/pagination before they can avoid loading complete datasets; their totals and cross-page sorting must remain correct.
 
 ReCalculate Schedule history is stored in the application MongoDB database through `GET`, `POST`, `PUT`, and `DELETE /api/calculate-schedules`.
 

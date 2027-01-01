@@ -86,9 +86,10 @@ const CreateContract = () => {
     const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
     const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
     const [isAutoSaving, setIsAutoSaving] = useState(false);
-    const [submitAttempted, setSubmitAttempted] = useState(false);
-    const [submitFocusKey, setSubmitFocusKey] = useState('');
-    const [submitFocusRequest, setSubmitFocusRequest] = useState(0);
+    const [submitAttempted, setSubmitAttempted] = useState(Boolean(location.state?.submitMissingRequirement));
+    const [submitFocusKey, setSubmitFocusKey] = useState(location.state?.submitMissingRequirement?.key || '');
+    const [submitFocusRequest, setSubmitFocusRequest] = useState(location.state?.submitMissingRequirement?.key ? 1 : 0);
+    const submitNavigationHandledRef = useRef(false);
 
     // Toast message state
     const [toastState, setToastState] = useState(null);
@@ -470,6 +471,14 @@ const CreateContract = () => {
         if (target.customerSubTab) setCustomerSubTab(target.customerSubTab);
         scrollStageTop();
     };
+
+    useEffect(() => {
+        const requirement = location.state?.submitMissingRequirement;
+        if (submitNavigationHandledRef.current || !isEditMode || !requirement?.key) return;
+        submitNavigationHandledRef.current = true;
+        setMainTab(requirement.mainTab);
+        if (requirement.customerSubTab) setCustomerSubTab(requirement.customerSubTab);
+    }, [isEditMode, location.state]);
 
     const handleNextFlowStep = async () => {
         const nextIndex = currentFlowIndex + 1;

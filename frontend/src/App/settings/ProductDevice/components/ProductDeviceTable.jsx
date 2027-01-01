@@ -13,6 +13,8 @@ const ProductDeviceTable = ({
     deleting,
     rows,
     filteredRows,
+    totalCount,
+    countsByType,
     currentPage,
     itemsPerPage,
     pageCount,
@@ -65,7 +67,7 @@ const ProductDeviceTable = ({
             <div className="mt-4 flex shrink-0 items-center gap-2 overflow-x-auto border-b border-gray-200 select-none" role="tablist" aria-label="Product and device settings">
                 {settingTypes.map((type) => {
                     const isActive = activeTab === type;
-                    const count = settings.filter((setting) => setting.settingType === type).length;
+                    const count = countsByType[type] ?? settings.filter((setting) => setting.settingType === type).length;
                     return (
                         <button
                             key={type}
@@ -161,7 +163,7 @@ const ProductDeviceTable = ({
             </HorizontalTabPanel>
 
             <footer className="mt-4 flex shrink-0 items-center justify-between border-t border-gray-200 pt-4 text-sm text-gray-500 select-none">
-                <p>Total {getSettingLabel(activeTab)}: <span className="ml-2">{filteredRows.length}</span></p>
+                <p>Total {getSettingLabel(activeTab)}: <span className="ml-2">{totalCount}</span></p>
                 <div className="flex items-center gap-4">
                     <div className="flex items-center gap-2">
                         <p>Items per page:</p>
@@ -197,7 +199,7 @@ const ProductDeviceTable = ({
                             )}
                         </div>
                     </div>
-                    <p>{firstItem} - {lastItem} of {filteredRows.length}</p>
+                    <p>{firstItem} - {lastItem} of {totalCount}</p>
                     <div className="flex items-center gap-1">
                         <button
                             type="button"

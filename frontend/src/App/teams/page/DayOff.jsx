@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
     createTeamDayOff,
     deleteTeamDayOff,
@@ -25,6 +25,7 @@ const DEFAULT_PAGE_SIZE = 10;
 const DayOff = () => {
     const canPerform = usePageActionPermissions('/team/dayoff/list');
     const [dayOffs, setDayOffs] = useState([]);
+    const [totalCount, setTotalCount] = useState(0);
     const [members, setMembers] = useState([]);
     const [today, setToday] = useState(() => getLocalIsoDate());
     const [search, setSearch] = useState('');
@@ -45,15 +46,19 @@ const DayOff = () => {
         setLoading(true);
         setError('');
         try {
-            const [dayOffRows, memberRows] = await Promise.all([listTeamDayOffs(), listTeamMembers()]);
-            setDayOffs(dayOffRows);
+            const [dayOffResult, memberRows] = await Promise.all([
+                listTeamDayOffs({ page: currentPage, limit: itemsPerPage, search }),
+                listTeamMembers(),
+            ]);
+            setDayOffs(dayOffResult.dayOffs);
+            setTotalCount(dayOffResult.totalCount);
             setMembers(memberRows);
         } catch (requestError) {
             setError(requestError.message || 'Could not load Day Off records');
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [currentPage, itemsPerPage, search]);
 
     useEffect(() => { refresh(); }, [refresh]);
     useEffect(() => setCurrentPage(1), [itemsPerPage, search]);
@@ -62,24 +67,8 @@ const DayOff = () => {
         return () => window.clearInterval(timer);
     }, []);
 
-    const filteredDayOffs = useMemo(() => {
-        const query = search.trim().toLocaleLowerCase();
-        return dayOffs.filter((dayOff) => (
-            !query || [
-                dayOff.dayOffId,
-                dayOff.createdAt,
-                dayOff.memberName,
-                dayOff.teamMemberId?.name,
-                dayOff.days,
-                dayOff.fromDate,
-                dayOff.toDate,
-                dayOff.reason,
-            ].some((value) => String(value ?? '').toLocaleLowerCase().includes(query))
-        ));
-    }, [dayOffs, search]);
-
-    const pageCount = Math.max(1, Math.ceil(filteredDayOffs.length / itemsPerPage));
-    const pageRows = filteredDayOffs.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+    const pageCount = Math.max(1, Math.ceil(totalCount / itemsPerPage));
+    const pageRows = dayOffs;
 
     useEffect(() => {
         setCurrentPage((page) => Math.min(page, pageCount));
@@ -195,7 +184,7 @@ const DayOff = () => {
                     label="Total Day Off:"
                     onItemsPerPageChange={setItemsPerPage}
                     onPageChange={setCurrentPage}
-                    totalCount={filteredDayOffs.length}
+                    totalCount={totalCount}
                 />
             </div>
             {formOpen && (

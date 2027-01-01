@@ -8,6 +8,13 @@ import Account from '../models/Account.js';
 import { nextSequenceValue } from '../utils/sequence.js';
 import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
+import {
+  buildListSearch,
+  executeListQuery,
+  formatListResponse,
+  parseListPagination,
+  readListSearch,
+} from '../utils/listPagination.js';
 
 const router = Router();
 
@@ -90,11 +97,36 @@ router.get('/', async (req, res, next) => {
     if (!showAllBrands && !req.isSuperAdmin && req.query.includeUnassigned !== 'true') {
       filter._id = req.subBrandId || { $in: [] };
     }
-    const subBrands = await SubBrand.find(filter)
+    const search = readListSearch(req.query.search);
+    const searchFilter = buildListSearch(search, [
+      'subBrandId',
+      'code',
+      'name',
+      'contractPrefix',
+      'orReceiptPrefix',
+      'dvReceiptPrefix',
+      'phoneNumber',
+      'telegramNumber',
+      'telegramUsername',
+      'email',
+      'address',
+      'description',
+    ], ['orderNum', 'contractDigits', 'orReceiptDigits', 'dvReceiptDigits']);
+    if (search) {
+      const expression = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      const matchingBrands = await Brand.find({ name: expression }).select('_id').lean();
+      const relatedBrandFilter = { 'brandId': { $in: matchingBrands.map(({ _id }) => _id) } };
+      filter.$and = [...(filter.$and || []), { $or: [searchFilter, relatedBrandFilter] }];
+    } else if (searchFilter) {
+      filter.$and = [searchFilter];
+    }
+    const result = await executeListQuery(SubBrand.find(filter)
       .populate('brandId', 'brandId code name dailyPenaltyAmount')
-      .sort(getSettingsOrderSort(req.query.order))
-      .lean();
-    if (req.query.includeAccountCounts !== 'true' || !subBrands.length) return res.json({ subBrands });
+      .sort(getSettingsOrderSort(req.query.order)), SubBrand, filter, parseListPagination(req.query));
+    const subBrands = result.items;
+    if (req.query.includeAccountCounts !== 'true' || !subBrands.length) {
+      return res.json(formatListResponse('subBrands', result));
+    }
 
     const accountCounts = await Account.aggregate([
       {
@@ -112,12 +144,13 @@ router.get('/', async (req, res, next) => {
       { $group: { _id: '$assignedSubBrandIds', count: { $sum: 1 } } },
     ]);
     const countsBySubBrand = new Map(accountCounts.map(({ _id, count }) => [String(_id), count]));
-    return res.json({
-      subBrands: subBrands.map((subBrand) => ({
+    return res.json(formatListResponse('subBrands', {
+      ...result,
+      items: subBrands.map((subBrand) => ({
         ...subBrand,
         accountCount: countsBySubBrand.get(String(subBrand._id)) || 0,
       })),
-    });
+    }));
   } catch (error) {
     return next(error);
   }

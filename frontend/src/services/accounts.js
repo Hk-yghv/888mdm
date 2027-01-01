@@ -64,11 +64,23 @@ export async function listAccounts(options = {}) {
     const params = new URLSearchParams();
     if (options.includeAllBrands) params.set('includeAllBrands', 'true');
     if (options.order) params.set('order', options.order);
+    if (options.page !== undefined && options.limit !== undefined) {
+        params.set('paginate', 'true');
+        params.set('page', String(options.page));
+        params.set('limit', String(options.limit));
+        if (options.search) params.set('search', options.search);
+    }
     const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(suffix, {
         headers: { 'Cache-Control': 'no-cache' },
     });
     if (!Array.isArray(payload.accounts)) throw new Error('The server returned an invalid Account list');
+    if (options.page !== undefined && options.limit !== undefined) {
+        if (!Number.isSafeInteger(payload.totalCount) || payload.totalCount < 0) {
+            throw new Error('The server returned an invalid paginated Account list');
+        }
+        return { accounts: payload.accounts, totalCount: payload.totalCount };
+    }
     return payload.accounts; // each account includes contractStats, isOnline, onlineDeviceCount, activeOtp
 }
 

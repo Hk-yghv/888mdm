@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FaEdit, FaPlus, FaSearch, FaTag, FaTags, FaTrash } from 'react-icons/fa';
 import { MdKeyboardArrowDown, MdKeyboardArrowLeft, MdKeyboardArrowRight } from 'react-icons/md';
@@ -26,6 +26,8 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
     const currentBrandId = getCurrentBrandId();
     const [brands, setBrands] = useState([]);
     const [subBrands, setSubBrands] = useState([]);
+    const [brandTotalCount, setBrandTotalCount] = useState(0);
+    const [subBrandTotalCount, setSubBrandTotalCount] = useState(0);
     const [search, setSearch] = useState('');
     const [itemsPerPage, setItemsPerPage] = useState(10);
     const [currentPage, setCurrentPage] = useState(1);
@@ -44,17 +46,34 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
         setError('');
         try {
             const [brandRows, subBrandRows] = await Promise.all([
-                listBrands({ includeAccountCounts: true, includeAllBrands: canReadBrands, order: 'desc' }),
-                listSubBrands('', true, { includeAccountCounts: true, includeAllBrands: canReadSubbrands, order: 'desc' }),
+                listBrands({
+                    includeAccountCounts: true,
+                    includeSubBrandCounts: true,
+                    includeAllBrands: canReadBrands,
+                    order: 'desc',
+                    page: currentPage,
+                    limit: itemsPerPage,
+                    search,
+                }),
+                listSubBrands('', true, {
+                    includeAccountCounts: true,
+                    includeAllBrands: canReadSubbrands,
+                    order: 'desc',
+                    page: currentPage,
+                    limit: itemsPerPage,
+                    search,
+                }),
             ]);
-            setBrands(brandRows);
-            setSubBrands(subBrandRows);
+            setBrands(brandRows.brands);
+            setSubBrands(subBrandRows.subBrands);
+            setBrandTotalCount(brandRows.totalCount);
+            setSubBrandTotalCount(subBrandRows.totalCount);
         } catch (requestError) {
             setError(requestError.message || 'Could not load Brand and Subbrand records');
         } finally {
             setLoading(false);
         }
-    }, [canReadBrands, canReadSubbrands]);
+    }, [canReadBrands, canReadSubbrands, currentPage, itemsPerPage, search]);
 
     useEffect(() => {
         refresh();
@@ -89,35 +108,6 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [isItemsDropdownOpen]);
 
-    const filteredBrands = useMemo(() => {
-        const query = search.trim().toLocaleLowerCase();
-        return brands.filter((brand) => !query || [brand.brandId, brand.code, brand.name, brand.description, brand.dailyPenaltyAmount]
-            .some((value) => String(value || '').toLocaleLowerCase().includes(query)));
-    }, [brands, search]);
-
-    const filteredSubBrands = useMemo(() => {
-        const query = search.trim().toLocaleLowerCase();
-        return subBrands.filter((subBrand) => !query || [
-            subBrand.subBrandId,
-            subBrand.code,
-            subBrand.name,
-            subBrand.brandId?.name,
-            subBrand.brandId?.dailyPenaltyAmount,
-            subBrand.contractPrefix,
-            subBrand.orReceiptPrefix,
-            subBrand.dvReceiptPrefix,
-        ].some((value) => String(value || '').toLocaleLowerCase().includes(query)));
-    }, [search, subBrands]);
-
-    const subBrandCounts = useMemo(() => {
-        const counts = new Map();
-        subBrands.forEach((subBrand) => {
-            const brandId = String(subBrand.brandId?._id || subBrand.brandId || '');
-            if (brandId) counts.set(brandId, (counts.get(brandId) || 0) + 1);
-        });
-        return counts;
-    }, [subBrands]);
-
     const handleDelete = async () => {
         if (!deleteTarget) return;
         const { item, isBrand } = deleteTarget;
@@ -145,14 +135,15 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
     const editBrand = (id) => navigate(Route.settings.editBrand.replace(':brandId', encodeURIComponent(id)));
     const editSubBrand = (id) => navigate(Route.settings.editSubBrand.replace(':subBrandId', encodeURIComponent(id)));
 
-    const activeRows = activeTab === 'brands' ? filteredBrands : filteredSubBrands;
+    const activeRows = activeTab === 'brands' ? brands : subBrands;
+    const activeTotalCount = activeTab === 'brands' ? brandTotalCount : subBrandTotalCount;
     const activeLabel = activeTab === 'brands' ? 'Brands' : 'Subbrands';
 
     if (!activeTab) return <SubpageAccessDenied />;
-    const pageCount = Math.max(1, Math.ceil(activeRows.length / itemsPerPage));
-    const pageRows = activeRows.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-    const firstItem = activeRows.length ? (currentPage - 1) * itemsPerPage + 1 : 0;
-    const lastItem = Math.min(currentPage * itemsPerPage, activeRows.length);
+    const pageCount = Math.max(1, Math.ceil(activeTotalCount / itemsPerPage));
+    const pageRows = activeRows;
+    const firstItem = activeTotalCount ? (currentPage - 1) * itemsPerPage + 1 : 0;
+    const lastItem = Math.min(currentPage * itemsPerPage, activeTotalCount);
 
     useEffect(() => {
         setCurrentPage((page) => Math.min(page, pageCount));
@@ -201,7 +192,7 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
                 <div className="mt-4 flex shrink-0 items-center gap-2 border-b border-gray-200 select-none" role="tablist" aria-label="Brand configuration">
                     {visibleTabs.map((tab) => {
                         const Icon = tab.icon;
-                        const count = tab.id === 'brands' ? brands.length : subBrands.length;
+                        const count = tab.id === 'brands' ? brandTotalCount : subBrandTotalCount;
                         const isActive = activeTab === tab.id;
                         return (
                             <button
@@ -252,7 +243,7 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
                                         <td className="px-3 py-2">{brand.orderNum ?? '—'}</td>
                                         <td className="px-3 py-2">{brand.code}</td>
                                         <td className="px-3 py-2 font-semibold">{brand.name}</td>
-                                        <td className="px-3 py-2 text-center">{subBrandCounts.get(String(brand._id)) || 0}</td>
+                                        <td className="px-3 py-2 text-center">{brand.subBrandCount ?? 0}</td>
                                         <td className="px-3 py-2 text-center">{brand.accountCount ?? '—'}</td>
                                         <td className="px-3 py-2 text-center">${Number(brand.dailyPenaltyAmount ?? 1).toFixed(2)}</td>
                                         <td className="max-w-sm truncate px-3 py-2" title={brand.description}>{brand.description || '—'}</td>
@@ -264,7 +255,7 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
                                         </td>
                                     </tr>
                                 ))}
-                                {!loading && !filteredBrands.length && <tr><td colSpan="9" className="p-6 text-center text-gray-500">មិនមាន Brand ទេ</td></tr>}
+                                {!loading && !brands.length && <tr><td colSpan="9" className="p-6 text-center text-gray-500">មិនមាន Brand ទេ</td></tr>}
                             </tbody>
                         </table>
                     ) : (
@@ -326,14 +317,14 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
                                         </td>
                                     </tr>
                                 ))}
-                                {!loading && !filteredSubBrands.length && <tr><td colSpan="21" className="p-6 text-center text-gray-500">មិនមាន Subbrand ទេ</td></tr>}
+                                {!loading && !subBrands.length && <tr><td colSpan="21" className="p-6 text-center text-gray-500">មិនមាន Subbrand ទេ</td></tr>}
                             </tbody>
                         </table>
                     )}
                 </HorizontalTabPanel>
 
                 <footer className="mt-4 flex shrink-0 items-center justify-between border-t border-gray-200 pt-4 text-sm text-gray-500 select-none">
-                    <p>Total {activeLabel}: <span className="ml-2">{activeRows.length}</span></p>
+                    <p>Total {activeLabel}: <span className="ml-2">{activeTotalCount}</span></p>
                     <div className="flex items-center gap-4">
                         <div className="flex items-center gap-2">
                             <p>Items per page:</p>
@@ -369,7 +360,7 @@ const BrandSubbrand = ({ isSuperAdmin = false }) => {
                                 )}
                             </div>
                         </div>
-                        <p>{firstItem} - {lastItem} of {activeRows.length}</p>
+                        <p>{firstItem} - {lastItem} of {activeTotalCount}</p>
                         <div className="flex items-center gap-1">
                             <button
                                 type="button"

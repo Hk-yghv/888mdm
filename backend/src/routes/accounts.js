@@ -16,6 +16,13 @@ import { includesAllBrands } from '../utils/settingsReadAccess.js';
 import { canManageBrand } from '../utils/brandAccess.js';
 import { validatePermissions } from '../utils/permissions.js';
 import {
+  buildListSearch,
+  executeListQuery,
+  formatListResponse,
+  parseListPagination,
+  readListSearch,
+} from '../utils/listPagination.js';
+import {
   ACCOUNT_ONLINE_WINDOW_MS,
   getAccountOnlineStatus,
   getAccountTelegramChatIds,
@@ -329,11 +336,65 @@ router.get('/', async (req, res, next) => {
   try {
     const showAllBrands = includesAllBrands(req, '/settings/account/list', 'accounts');
     const accountFilter = showAllBrands ? { brandId: { $ne: null } } : { brandId: req.brandId };
-    const accounts = await Account.find(accountFilter)
+    const pagination = parseListPagination(req.query);
+    const search = readListSearch(req.query.search);
+    if (search) {
+      const [directSearch, roles, brands, subBrands, bots] = await Promise.all([
+        Promise.resolve(buildListSearch(search, [
+          'accountId',
+          'name',
+          'username',
+          'usernameDisplay',
+          'telegramChatId',
+          'telegramChatIds',
+        ])),
+        Role.find(buildListSearch(search, ['name', 'roleId'])).select('_id').lean(),
+        Brand.find(buildListSearch(search, ['name', 'brandId', 'code'])).select('_id').lean(),
+        SubBrand.find(buildListSearch(search, ['name', 'subBrandId', 'code'])).select('_id').lean(),
+        TelegramBot.find(buildListSearch(search, ['name', 'username'])).select('_id').lean(),
+      ]);
+      const searchConditions = [
+        ...directSearch.$or,
+        { roleId: { $in: roles.map(({ _id }) => _id) } },
+        { brandId: { $in: brands.map(({ _id }) => _id) } },
+        { $or: [
+          { subBrandId: { $in: subBrands.map(({ _id }) => _id) } },
+          { subBrandIds: { $in: subBrands.map(({ _id }) => _id) } },
+        ] },
+        { telegramBotId: { $in: bots.map(({ _id }) => _id) } },
+      ];
+      const onlineQuery = search.toLocaleLowerCase();
+      if ('online'.includes(onlineQuery)) {
+        searchConditions.push({
+          activeSessions: {
+            $elemMatch: {
+              authVersion: { $exists: true },
+              lastSeenAt: { $gte: new Date(Date.now() - ACCOUNT_ONLINE_WINDOW_MS) },
+              expiresAt: { $gt: new Date() },
+            },
+          },
+        });
+      } else if ('offline'.includes(onlineQuery)) {
+        searchConditions.push({
+          $nor: [{
+            activeSessions: {
+              $elemMatch: {
+                lastSeenAt: { $gte: new Date(Date.now() - ACCOUNT_ONLINE_WINDOW_MS) },
+                expiresAt: { $gt: new Date() },
+              },
+            },
+          }],
+        });
+      }
+      if ('active'.includes(onlineQuery)) searchConditions.push({ isActive: true });
+      if ('disabled'.includes(onlineQuery)) searchConditions.push({ isActive: false });
+      accountFilter.$and = [...(accountFilter.$and || []), { $or: searchConditions }];
+    }
+    const result = await executeListQuery(Account.find(accountFilter)
       .select('-profileImage +activeSessions +authVersion +twoFactorCodeEncrypted +twoFactorExpiresAt +twoFactorAttempts')
       .populate(populateFields)
-      .sort(getSettingsOrderSort(req.query.order))
-      .lean();
+      .sort(getSettingsOrderSort(req.query.order)), Account, accountFilter, pagination);
+    const accounts = result.items;
     const now = Date.now();
 
     // Aggregate contract stats per createBy using raw collection to bypass tenant middleware hooks.
@@ -373,12 +434,15 @@ router.get('/', async (req, res, next) => {
     }
 
     return res.json({
-      accounts: accounts.map((account) => {
-        const key = (account.name || '').trim().toLowerCase();
-        return {
-          ...presentAccountRow(account, now),
-          contractStats: statsMap[key] || { customerCount: 0, totalAmount: 0 },
-        };
+      ...formatListResponse('accounts', {
+        ...result,
+        items: accounts.map((account) => {
+          const key = (account.name || '').trim().toLowerCase();
+          return {
+            ...presentAccountRow(account, now),
+            contractStats: statsMap[key] || { customerCount: 0, totalAmount: 0 },
+          };
+        }),
       }),
       // All createBy entries (for display in a summary breakdown)
       contractStatsByCreator: rawStats.map((r) => ({

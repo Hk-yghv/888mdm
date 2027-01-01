@@ -11,6 +11,12 @@ import { nextSequenceValue } from '../utils/sequence.js';
 import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
 import { canManageBrand } from '../utils/brandAccess.js';
+import {
+  buildListSearch,
+  executeListQuery,
+  formatListResponse,
+  parseListPagination,
+} from '../utils/listPagination.js';
 
 const router = Router();
 
@@ -59,20 +65,46 @@ router.get('/', async (req, res, next) => {
   try {
     const showAllBrands = includesAllBrands(req, '/settings/brand_subbrand/list', 'brands');
     const filter = showAllBrands || req.isSuperAdmin ? {} : { _id: req.brandId };
-    const brands = await Brand.find(filter).sort(getSettingsOrderSort(req.query.order)).lean();
-    if (req.query.includeAccountCounts !== 'true' || !brands.length) return res.json({ brands });
+    const searchFilter = buildListSearch(
+      req.query.search,
+      ['brandId', 'code', 'name', 'description'],
+      ['dailyPenaltyAmount', 'orderNum'],
+    );
+    if (searchFilter) filter.$and = [searchFilter];
+    const result = await executeListQuery(
+      Brand.find(filter).sort(getSettingsOrderSort(req.query.order)),
+      Brand,
+      filter,
+      parseListPagination(req.query),
+    );
+    const brands = result.items;
+    if (!brands.length) return res.json(formatListResponse('brands', result));
 
-    const accountCounts = await Account.aggregate([
-      { $match: { brandId: { $in: brands.map(({ _id }) => _id) } } },
-      { $group: { _id: '$brandId', count: { $sum: 1 } } },
+    const [accountCounts, subBrandCounts] = await Promise.all([
+      req.query.includeAccountCounts === 'true'
+        ? Account.aggregate([
+          { $match: { brandId: { $in: brands.map(({ _id }) => _id) } } },
+          { $group: { _id: '$brandId', count: { $sum: 1 } } },
+        ])
+        : [],
+      req.query.includeSubBrandCounts === 'true'
+        ? SubBrand.aggregate([
+          { $match: { brandId: { $in: brands.map(({ _id }) => _id) } } },
+          { $group: { _id: '$brandId', count: { $sum: 1 } } },
+        ])
+        : [],
     ]);
     const countsByBrand = new Map(accountCounts.map(({ _id, count }) => [String(_id), count]));
-    return res.json({
-      brands: brands.map((brand) => ({
+    const subBrandCountsByBrand = new Map(subBrandCounts.map(({ _id, count }) => [String(_id), count]));
+    const response = {
+      ...result,
+      items: brands.map((brand) => ({
         ...brand,
-        accountCount: countsByBrand.get(String(brand._id)) || 0,
+        ...(req.query.includeAccountCounts === 'true' && { accountCount: countsByBrand.get(String(brand._id)) || 0 }),
+        ...(req.query.includeSubBrandCounts === 'true' && { subBrandCount: subBrandCountsByBrand.get(String(brand._id)) || 0 }),
       })),
-    });
+    };
+    return res.json(formatListResponse('brands', response));
   } catch (error) {
     return next(error);
   }

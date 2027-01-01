@@ -10,6 +10,13 @@ export async function listBrands(options = {}) {
     if (settings.includeAccountCounts) params.set('includeAccountCounts', 'true');
     if (settings.includeAllBrands) params.set('includeAllBrands', 'true');
     if (settings.order) params.set('order', settings.order);
+    if (settings.includeSubBrandCounts) params.set('includeSubBrandCounts', 'true');
+    if (settings.page !== undefined && settings.limit !== undefined) {
+        params.set('paginate', 'true');
+        params.set('page', String(settings.page));
+        params.set('limit', String(settings.limit));
+        if (settings.search) params.set('search', settings.search);
+    }
     const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(`/brands${suffix}`);
     if (!Array.isArray(payload.brands)) throw new Error('The server returned an invalid Brand list');
@@ -17,6 +24,12 @@ export async function listBrands(options = {}) {
         !Number.isSafeInteger(brand.accountCount) || brand.accountCount < 0
     ))) {
         throw new Error('The server returned invalid Brand account counts');
+    }
+    if (settings.page !== undefined && settings.limit !== undefined) {
+        if (!Number.isSafeInteger(payload.totalCount) || payload.totalCount < 0) {
+            throw new Error('The server returned an invalid paginated Brand list');
+        }
+        return { brands: payload.brands, totalCount: payload.totalCount };
     }
     return payload.brands;
 }
@@ -51,6 +64,12 @@ export async function listSubBrands(brandId = '', includeUnassigned = false, opt
     if (settings.includeAccountCounts) params.set('includeAccountCounts', 'true');
     if (settings.includeAllBrands) params.set('includeAllBrands', 'true');
     if (settings.order) params.set('order', settings.order);
+    if (settings.page !== undefined && settings.limit !== undefined) {
+        params.set('paginate', 'true');
+        params.set('page', String(settings.page));
+        params.set('limit', String(settings.limit));
+        if (settings.search) params.set('search', settings.search);
+    }
     const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(`/subbrands${suffix}`);
     if (!Array.isArray(payload.subBrands)) throw new Error('The server returned an invalid Subbrand list');
@@ -58,6 +77,12 @@ export async function listSubBrands(brandId = '', includeUnassigned = false, opt
         !Number.isSafeInteger(subBrand.accountCount) || subBrand.accountCount < 0
     ))) {
         throw new Error('The server returned invalid Subbrand account counts');
+    }
+    if (settings.page !== undefined && settings.limit !== undefined) {
+        if (!Number.isSafeInteger(payload.totalCount) || payload.totalCount < 0) {
+            throw new Error('The server returned an invalid paginated Subbrand list');
+        }
+        return { subBrands: payload.subBrands, totalCount: payload.totalCount };
     }
     return payload.subBrands;
 }

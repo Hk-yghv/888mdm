@@ -6,10 +6,29 @@ export async function listMailConfigs(type = '', options = {}) {
     const params = new URLSearchParams();
     if (type) params.set('type', type);
     if (options.order) params.set('order', options.order);
+    if (options.page !== undefined && options.limit !== undefined) {
+        params.set('paginate', 'true');
+        params.set('page', String(options.page));
+        params.set('limit', String(options.limit));
+        if (options.search) params.set('search', options.search);
+    }
     const query = params.toString();
     const payload = await request(`/mail-configs${query ? `?${query}` : ''}`);
     if (!Array.isArray(payload.configs)) {
         throw new Error('The server returned an invalid Mail Config list');
+    }
+    if (options.page !== undefined && options.limit !== undefined) {
+        if (!Number.isSafeInteger(payload.totalCount) || payload.totalCount < 0) {
+            throw new Error('The server returned an invalid paginated Mail Config list');
+        }
+        if (!Number.isSafeInteger(payload.maxOrderNum) || payload.maxOrderNum < 0) {
+            throw new Error('The server returned an invalid paginated Mail Config order number');
+        }
+        return {
+            configs: payload.configs,
+            totalCount: payload.totalCount,
+            maxOrderNum: payload.maxOrderNum,
+        };
     }
     return payload.configs;
 }

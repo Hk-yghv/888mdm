@@ -4,6 +4,13 @@ import TeamDayOff from '../models/TeamDayOff.js';
 import TeamMember from '../models/TeamMember.js';
 import { appConnection } from '../db/connections.js';
 import { nextSequenceValue } from '../utils/sequence.js';
+import {
+  buildListSearch,
+  executeListQuery,
+  formatListResponse,
+  parseListPagination,
+  readListSearch,
+} from '../utils/listPagination.js';
 
 const router = Router();
 
@@ -89,11 +96,30 @@ async function findMember(memberId, brandId) {
 router.get('/', async (req, res, next) => {
   try {
     const members = await TeamMember.find({ brandId: req.brandId }).select('_id').lean();
-    const dayOffs = await TeamDayOff.find({ teamMemberId: { $in: members.map(({ _id }) => _id) } })
+    const filter = { teamMemberId: { $in: members.map(({ _id }) => _id) } };
+    const search = readListSearch(req.query.search);
+    const searchFilter = buildListSearch(search, [
+      'dayOffId',
+      'memberName',
+      'fromDate',
+      'toDate',
+      'reason',
+    ], ['createdAt', 'days']);
+    if (searchFilter) {
+      const searchText = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const matchingMembers = await TeamMember.find({
+        brandId: req.brandId,
+        name: new RegExp(searchText, 'i'),
+      }).select('_id').lean();
+      filter.$or = [
+        ...searchFilter.$or,
+        { teamMemberId: { $in: matchingMembers.map(({ _id }) => _id) } },
+      ];
+    }
+    const result = await executeListQuery(TeamDayOff.find(filter)
       .populate('teamMemberId', 'memberId name brandId')
-      .sort({ createdAt: -1 })
-      .lean();
-    return res.json({ dayOffs });
+      .sort({ createdAt: -1, _id: -1 }), TeamDayOff, filter, parseListPagination(req.query));
+    return res.json(formatListResponse('dayOffs', result));
   } catch (error) {
     return next(error);
   }

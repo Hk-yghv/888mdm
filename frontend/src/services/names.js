@@ -8,9 +8,22 @@ export async function listNames(options = {}) {
     const params = new URLSearchParams();
     if (options.includeAllBrands) params.set('includeAllBrands', 'true');
     if (options.order) params.set('order', options.order);
+    if (options.page !== undefined && options.limit !== undefined) {
+        params.set('paginate', 'true');
+        params.set('page', String(options.page));
+        params.set('limit', String(options.limit));
+        if (options.search) params.set('search', options.search);
+    }
     const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(`/names${suffix}`);
     if (!Array.isArray(payload.names)) throw new Error('The server returned an invalid Name list');
+    if (options.page !== undefined && options.limit !== undefined) {
+        if (!Number.isSafeInteger(payload.totalCount) || payload.totalCount < 0
+            || !Number.isFinite(payload.maxOrderNum)) {
+            throw new Error('The server returned an invalid paginated Name list');
+        }
+        return { names: payload.names, totalCount: payload.totalCount, maxOrderNum: payload.maxOrderNum };
+    }
     return payload.names;
 }
 

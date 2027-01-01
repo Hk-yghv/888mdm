@@ -17,6 +17,14 @@ import { parseContractListQuery } from '../utils/contractListQuery.js';
 import { getContractTenantFilter } from '../middleware/tenantContext.js';
 import { getLostModeFinancialSnapshot } from '../utils/lostModeFinancialSnapshot.js';
 import { getContractSystemIdentifier } from '../utils/contractSystemIdentifier.js';
+import {
+  buildListSearch,
+  executeListQuery,
+  formatListResponse,
+  getMaxListOrderNumber,
+  parseListPagination,
+  readListSearch,
+} from '../utils/listPagination.js';
 
 const router = Router();
 const ACTION_CONTRACT_STATUSES = ['activated', 'pending_redeem'];
@@ -262,11 +270,31 @@ async function ensureConfigurationMatchesBrand(setting, data) {
 router.get('/settings', async (req, res, next) => {
   try {
     const showAllBrands = includesAllBrands(req, '/settings/lost_mode/list', 'lost');
-    const settings = await LostModeSetting.find(showAllBrands ? {} : { brandId: req.brandId })
+    const baseFilter = showAllBrands ? {} : { brandId: req.brandId };
+    const filter = { ...baseFilter };
+    const search = readListSearch(req.query.search);
+    if (search) {
+      const [directSearch, matchingBrands] = await Promise.all([
+        Promise.resolve(buildListSearch(search, ['lostModeId', 'code', 'description', 'phoneNumber'], [
+          'orderNum',
+          'daysBeforeDue',
+          'daysAfterDue',
+          'daysBeforeDayOff',
+        ])),
+        Brand.find(buildListSearch(search, ['brandId', 'code', 'name'])).select('_id').lean(),
+      ]);
+      filter.$or = [...directSearch.$or, { brandId: { $in: matchingBrands.map(({ _id }) => _id) } }];
+    }
+    const pagination = parseListPagination(req.query);
+    const result = await executeListQuery(LostModeSetting.find(filter)
       .populate('brandId', 'brandId code name')
-      .sort(getSettingsOrderSort(req.query.order))
-      .lean();
-    return res.json({ settings });
+      .sort(getSettingsOrderSort(req.query.order)), LostModeSetting, filter, pagination);
+    return res.json({
+      ...formatListResponse('settings', result),
+      ...(pagination ? {
+        maxOrderNum: await getMaxListOrderNumber(LostModeSetting, { brandId: req.brandId }),
+      } : {}),
+    });
   } catch (error) {
     return next(error);
   }
@@ -328,12 +356,30 @@ router.delete('/settings/:id', async (req, res, next) => {
 router.get('/bots', async (req, res, next) => {
   try {
     const showAllBrands = includesAllBrands(req, '/settings/lost_mode/list', 'telegram');
-    const bots = await TelegramBot.find(showAllBrands ? {} : { brandId: req.brandId })
+    const baseFilter = showAllBrands ? {} : { brandId: req.brandId };
+    const filter = { ...baseFilter };
+    const search = readListSearch(req.query.search);
+    if (search) {
+      const [directSearch, matchingBrands] = await Promise.all([
+        Promise.resolve(buildListSearch(search, ['telegramBotId', 'name', 'username', 'description'])),
+        Brand.find(buildListSearch(search, ['brandId', 'code', 'name'])).select('_id').lean(),
+      ]);
+      filter.$or = [...directSearch.$or, { brandId: { $in: matchingBrands.map(({ _id }) => _id) } }];
+    }
+    const pagination = parseListPagination(req.query);
+    const result = await executeListQuery(TelegramBot.find(filter)
       .select('+tokenEncrypted')
       .populate('brandId', 'brandId code name')
-      .sort(getSettingsOrderSort(req.query.order))
-      .lean();
-    return res.json({ bots: bots.map(publicTelegramBot) });
+      .sort(getSettingsOrderSort(req.query.order)), TelegramBot, filter, pagination);
+    return res.json({
+      ...formatListResponse('bots', {
+        ...result,
+        items: result.items.map(publicTelegramBot),
+      }),
+      ...(pagination ? {
+        maxOrderNum: await getMaxListOrderNumber(TelegramBot, { brandId: req.brandId }),
+      } : {}),
+    });
   } catch (error) {
     return next(error);
   }
@@ -401,13 +447,40 @@ router.delete('/bots/:id', async (req, res, next) => {
 router.get('/bot-settings', async (req, res, next) => {
   try {
     const showAllBrands = includesAllBrands(req, '/settings/lost_mode/list', 'bot');
-    const settings = await LostModeBotSetting.find(showAllBrands ? {} : { brandId: req.brandId })
+    const baseFilter = showAllBrands ? {} : { brandId: req.brandId };
+    const filter = { ...baseFilter };
+    const search = readListSearch(req.query.search);
+    if (search) {
+      const [directSearch, lostModeSettings, telegramBots, brands] = await Promise.all([
+        Promise.resolve(buildListSearch(search, [
+          'botSettingId',
+          'telegramId',
+          'topicId',
+          'sendTime',
+        ], ['orderNum'])),
+        LostModeSetting.find(buildListSearch(search, ['lostModeId', 'code', 'description'])).select('_id').lean(),
+        TelegramBot.find(buildListSearch(search, ['telegramBotId', 'name', 'username'])).select('_id').lean(),
+        Brand.find(buildListSearch(search, ['brandId', 'code', 'name'])).select('_id').lean(),
+      ]);
+      filter.$or = [
+        ...directSearch.$or,
+        { lostModeSettingId: { $in: lostModeSettings.map(({ _id }) => _id) } },
+        { botId: { $in: telegramBots.map(({ _id }) => _id) } },
+        { brandId: { $in: brands.map(({ _id }) => _id) } },
+      ];
+    }
+    const pagination = parseListPagination(req.query);
+    const result = await executeListQuery(LostModeBotSetting.find(filter)
       .populate('botId', 'telegramBotId name username brandId')
       .populate({ path: 'lostModeSettingId', select: 'lostModeId code brandId', populate: { path: 'brandId', select: 'brandId code name' } })
       .populate('brandId', 'brandId code name')
-      .sort(getSettingsOrderSort(req.query.order))
-      .lean();
-    return res.json({ settings });
+      .sort(getSettingsOrderSort(req.query.order)), LostModeBotSetting, filter, pagination);
+    return res.json({
+      ...formatListResponse('settings', result),
+      ...(pagination ? {
+        maxOrderNum: await getMaxListOrderNumber(LostModeBotSetting, { brandId: req.brandId }),
+      } : {}),
+    });
   } catch (error) {
     return next(error);
   }

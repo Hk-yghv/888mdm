@@ -10,6 +10,12 @@ export async function listRoles(options = {}) {
     if (settings.includeAccountCounts) params.set('includeAccountCounts', 'true');
     if (settings.includeAllBrands) params.set('includeAllBrands', 'true');
     if (settings.order) params.set('order', settings.order);
+    if (settings.page !== undefined && settings.limit !== undefined) {
+        params.set('paginate', 'true');
+        params.set('page', String(settings.page));
+        params.set('limit', String(settings.limit));
+        if (settings.search) params.set('search', settings.search);
+    }
     const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(`/roles${suffix}`);
     if (!Array.isArray(payload.roles)) throw new Error('The server returned an invalid Role list');
@@ -17,6 +23,12 @@ export async function listRoles(options = {}) {
         !Number.isSafeInteger(role.accountCount) || role.accountCount < 0
     ))) {
         throw new Error('The server returned invalid Role account counts');
+    }
+    if (settings.page !== undefined && settings.limit !== undefined) {
+        if (!Number.isSafeInteger(payload.totalCount) || payload.totalCount < 0) {
+            throw new Error('The server returned an invalid paginated Role list');
+        }
+        return { roles: payload.roles, totalCount: payload.totalCount };
     }
     return payload.roles;
 }

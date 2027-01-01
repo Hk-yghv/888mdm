@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { listBrands } from '../../../services/brands';
 import {
     createTeamMember,
@@ -26,6 +26,7 @@ const DEFAULT_PAGE_SIZE = 10;
 const Member = () => {
     const canPerform = usePageActionPermissions('/team/member/list');
     const [members, setMembers] = useState([]);
+    const [totalCount, setTotalCount] = useState(0);
     const [brands, setBrands] = useState([]);
     const [search, setSearch] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
@@ -45,36 +46,25 @@ const Member = () => {
         setLoading(true);
         setError('');
         try {
-            const [memberRows, brandRows] = await Promise.all([listTeamMembers(), listBrands()]);
-            setMembers(memberRows);
+            const [memberResult, brandRows] = await Promise.all([
+                listTeamMembers({ page: currentPage, limit: itemsPerPage, search }),
+                listBrands(),
+            ]);
+            setMembers(memberResult.members);
+            setTotalCount(memberResult.totalCount);
             setBrands(brandRows);
         } catch (requestError) {
             setError(requestError.message || 'Could not load team members');
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [currentPage, itemsPerPage, search]);
 
     useEffect(() => { refresh(); }, [refresh]);
     useEffect(() => setCurrentPage(1), [itemsPerPage, search]);
 
-    const filteredMembers = useMemo(() => {
-        const query = search.trim().toLocaleLowerCase();
-        return members.filter((member) => (
-            !query || [
-                member.memberId,
-                member.brandId?.name,
-                member.name,
-                member.position,
-                member.phoneNumber,
-                member.username,
-                member.description,
-            ].some((value) => String(value ?? '').toLocaleLowerCase().includes(query))
-        ));
-    }, [members, search]);
-
-    const pageCount = Math.max(1, Math.ceil(filteredMembers.length / itemsPerPage));
-    const pageRows = filteredMembers.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+    const pageCount = Math.max(1, Math.ceil(totalCount / itemsPerPage));
+    const pageRows = members;
 
     useEffect(() => {
         setCurrentPage((page) => Math.min(page, pageCount));
@@ -185,7 +175,7 @@ const Member = () => {
                     label="Total Members:"
                     onItemsPerPageChange={setItemsPerPage}
                     onPageChange={setCurrentPage}
-                    totalCount={filteredMembers.length}
+                    totalCount={totalCount}
                 />
             </div>
             {formOpen && (

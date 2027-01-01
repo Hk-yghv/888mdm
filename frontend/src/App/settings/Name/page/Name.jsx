@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import { FaEdit, FaPlus, FaSearch, FaTrash, FaSave, FaTimes } from 'react-icons/fa';
 import { MdKeyboardArrowLeft, MdKeyboardArrowRight } from 'react-icons/md';
 import { listBrands } from '../../../../services/brands';
@@ -53,6 +53,8 @@ const Name = () => {
     const [brands, setBrands] = useState([]);
     const [search, setSearch] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
+    const [totalCount, setTotalCount] = useState(0);
+    const [maxOrderNum, setMaxOrderNum] = useState(0);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [deletingId, setDeletingId] = useState('');
@@ -68,35 +70,28 @@ const Name = () => {
         setError('');
         try {
             const [nameRows, brandRows] = await Promise.all([
-                listNames({ includeAllBrands: true, order: 'desc' }),
+                listNames({ includeAllBrands: true, order: 'desc', page: currentPage, limit: 10, search }),
                 listBrands({ includeAllBrands: isSuperAdmin }),
             ]);
-            setNames(nameRows);
+            setNames(nameRows.names);
+            setTotalCount(nameRows.totalCount);
+            setMaxOrderNum(nameRows.maxOrderNum);
             setBrands(brandRows);
         } catch (requestError) {
             setError(requestError.message || 'Could not load Names');
         } finally {
             setLoading(false);
         }
-    }, [isSuperAdmin]);
+    }, [currentPage, isSuperAdmin, search]);
 
     useEffect(() => { refresh(); }, [refresh]);
     useEffect(() => setCurrentPage(1), [search]);
 
-    const filteredNames = useMemo(() => {
-        const query = search.trim().toLocaleLowerCase();
-        return names.filter((item) => !query || [
-            item.nameId, ...getNameBrandIds(item).map((id) => brands.find((brand) => getId(brand) === id)?.name),
-            item.name, item.secureName,
-            item.position, item.description,
-        ].some((value) => String(value ?? '').toLocaleLowerCase().includes(query)));
-    }, [brands, names, search]);
-
     const pageSize = 10;
-    const pageCount = Math.max(1, Math.ceil(filteredNames.length / pageSize));
-    const pageRows = filteredNames.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-    const firstItem = filteredNames.length ? (currentPage - 1) * pageSize + 1 : 0;
-    const lastItem = Math.min(currentPage * pageSize, filteredNames.length);
+    const pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
+    const pageRows = names;
+    const firstItem = totalCount ? (currentPage - 1) * pageSize + 1 : 0;
+    const lastItem = Math.min(currentPage * pageSize, totalCount);
 
     useEffect(() => setCurrentPage((page) => Math.min(page, pageCount)), [pageCount]);
 
@@ -118,8 +113,7 @@ const Name = () => {
             ? currentBrandId
             : getId(selectableBrands[0]);
         setEditing(null);
-        const highestOrderNum = names.reduce((highest, item) => Math.max(highest, Number(item.orderNum) || 0), 0);
-        setForm({ ...EMPTY_FORM, orderNum: highestOrderNum + 1, brandIds: defaultBrandId ? [defaultBrandId] : [] });
+        setForm({ ...EMPTY_FORM, orderNum: maxOrderNum + 1, brandIds: defaultBrandId ? [defaultBrandId] : [] });
         setError('');
         setFormOpen(true);
     };
@@ -156,12 +150,10 @@ const Name = () => {
             const saved = editing
                 ? await updateName(editing._id, form)
                 : await createName(form);
-            setNames((current) => editing
-                ? current.map((item) => item._id === editing._id ? saved : item)
-                    .sort((left, right) => Number(right.orderNum || 0) - Number(left.orderNum || 0))
-                : [saved, ...current].sort((left, right) => Number(right.orderNum || 0) - Number(left.orderNum || 0)));
             setMessage(`${editing ? 'បានកែប្រែ' : 'បានបង្កើត'} Name ${saved.nameId} ដោយជោគជ័យ។`);
             setFormOpen(false);
+            if (!editing) setCurrentPage(1);
+            if (editing || currentPage === 1) await refresh();
         } catch (requestError) {
             setError(requestError.message || 'មិនអាចរក្សាទុក Name បានទេ។');
         } finally {
@@ -175,9 +167,9 @@ const Name = () => {
         setError('');
         try {
             await deleteName(deleteTarget._id);
-            setNames((current) => current.filter((item) => item._id !== deleteTarget._id));
             setMessage(`បានលុប Name ${deleteTarget.nameId} ដោយជោគជ័យ។`);
             setDeleteTarget(null);
+            await refresh();
         } catch (requestError) {
             setError(requestError.message || 'មិនអាចលុប Name បានទេ។');
             setDeleteTarget(null);
@@ -241,9 +233,9 @@ const Name = () => {
                 </section>
 
                 <footer className="mt-4 flex shrink-0 items-center justify-between border-t border-gray-200 pt-4 text-sm text-gray-500 select-none">
-                    <p>Total Names: <span className="ml-2">{filteredNames.length}</span></p>
+                    <p>Total Names: <span className="ml-2">{totalCount}</span></p>
                     <div className="flex items-center gap-3">
-                        <p>{firstItem} - {lastItem} of {filteredNames.length}</p>
+                        <p>{firstItem} - {lastItem} of {totalCount}</p>
                         <div className="flex items-center gap-1">
                             <button type="button" disabled={currentPage <= 1} onClick={() => setCurrentPage((page) => page - 1)} className="rounded-full p-1 text-2xl hover:bg-gray-200 disabled:opacity-40" aria-label="Previous page"><MdKeyboardArrowLeft /></button>
                             <button type="button" disabled={currentPage >= pageCount} onClick={() => setCurrentPage((page) => page + 1)} className="rounded-full p-1 text-2xl hover:bg-gray-200 disabled:opacity-40" aria-label="Next page"><MdKeyboardArrowRight /></button>

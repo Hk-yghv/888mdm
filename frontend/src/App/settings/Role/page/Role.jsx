@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FaEdit, FaPlus, FaSearch, FaTrash, FaUserShield } from 'react-icons/fa';
 import { MdKeyboardArrowLeft, MdKeyboardArrowRight } from 'react-icons/md';
@@ -16,6 +16,7 @@ const Role = () => {
     const [roles, setRoles] = useState([]);
     const [search, setSearch] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
+    const [totalCount, setTotalCount] = useState(0);
     const [loading, setLoading] = useState(true);
     const [deletingId, setDeletingId] = useState('');
     const [deleteTarget, setDeleteTarget] = useState(null);
@@ -27,13 +28,22 @@ const Role = () => {
         setLoading(true);
         setError('');
         try {
-            setRoles(await listRoles({ includeAccountCounts: true, includeAllBrands: true, order: 'desc' }));
+            const result = await listRoles({
+                includeAccountCounts: true,
+                includeAllBrands: true,
+                order: 'desc',
+                page: currentPage,
+                limit: 10,
+                search,
+            });
+            setRoles(result.roles);
+            setTotalCount(result.totalCount);
         } catch (requestError) {
             setError(requestError.message || 'Could not load Roles');
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [currentPage, search]);
 
     useEffect(() => {
         refresh();
@@ -41,23 +51,11 @@ const Role = () => {
 
     useEffect(() => setCurrentPage(1), [search]);
 
-    const filteredRoles = useMemo(() => {
-        const query = search.trim().toLocaleLowerCase();
-        return roles.filter((role) => !query || [
-            role.roleId,
-            role.brandId?.name,
-            role.code,
-            role.name,
-            role.userLimit,
-            role.description,
-        ].some((value) => String(value ?? '').toLocaleLowerCase().includes(query)));
-    }, [roles, search]);
-
     const pageSize = 10;
-    const pageCount = Math.max(1, Math.ceil(filteredRoles.length / pageSize));
-    const pageRows = filteredRoles.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-    const firstItem = filteredRoles.length ? (currentPage - 1) * pageSize + 1 : 0;
-    const lastItem = Math.min(currentPage * pageSize, filteredRoles.length);
+    const pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
+    const pageRows = roles;
+    const firstItem = totalCount ? (currentPage - 1) * pageSize + 1 : 0;
+    const lastItem = Math.min(currentPage * pageSize, totalCount);
 
     useEffect(() => {
         setCurrentPage((page) => Math.min(page, pageCount));
@@ -70,9 +68,9 @@ const Role = () => {
         setMessage('');
         try {
             await deleteRole(deleteTarget._id);
-            setRoles((current) => current.filter((role) => role._id !== deleteTarget._id));
             setMessage(`បានលុប Role ${deleteTarget.roleId} ដោយជោគជ័យ។`);
             setDeleteTarget(null);
+            await refresh();
         } catch (requestError) {
             setError(requestError.message || 'មិនអាចលុប Role បានទេ។');
             setDeleteTarget(null);
@@ -186,7 +184,7 @@ const Role = () => {
                                     </td>
                                 </tr>
                             ))}
-                            {!loading && !error && !filteredRoles.length && (
+                            {!loading && !error && !roles.length && (
                                 <tr><td colSpan="9" className="p-6 text-center text-gray-500">No Roles found</td></tr>
                             )}
                         </tbody>
@@ -194,9 +192,9 @@ const Role = () => {
                 </section>
 
                 <footer className="mt-4 flex shrink-0 items-center justify-between border-t border-gray-200 pt-4 text-sm text-gray-500 select-none">
-                    <p>Total Roles: <span className="ml-2">{filteredRoles.length}</span></p>
+                    <p>Total Roles: <span className="ml-2">{totalCount}</span></p>
                     <div className="flex items-center gap-3">
-                        <p>{firstItem} - {lastItem} of {filteredRoles.length}</p>
+                        <p>{firstItem} - {lastItem} of {totalCount}</p>
                         <div className="flex items-center gap-1">
                             <button
                                 type="button"

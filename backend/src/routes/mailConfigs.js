@@ -8,6 +8,13 @@ import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber 
 import { decryptMailConfigSecret, encryptMailConfigSecret } from '../utils/mailConfigEncryption.js';
 import { getMailConfigEditChanges } from '../utils/mailConfigEditHistory.js';
 import { getMailConfigDeviceHistory, getMailConfigDeviceSummary } from '../utils/mailConfigDevices.js';
+import {
+  buildListSearch,
+  executeListQuery,
+  formatListResponse,
+  getMaxListOrderNumber,
+  parseListPagination,
+} from '../utils/listPagination.js';
 
 const router = Router();
 const SETTINGS_ROUTE = '/settings/mail_config/list';
@@ -169,16 +176,38 @@ router.get('/', async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid Mail Config type' });
     }
 
-    const configs = await MailConfig.find({
+    const scopeFilter = {
       ...getConfigFilter(req),
       ...(type ? { type } : {}),
-    }).sort(getSettingsOrderSort(req.query.order)).lean();
+    };
+    const filter = { ...scopeFilter };
+    const pagination = parseListPagination(req.query);
+    const searchFilter = buildListSearch(req.query.search, [
+      'configId',
+      'name',
+      'account',
+      'phoneNumbers',
+      'description',
+      'createBy',
+    ]);
+    if (searchFilter) filter.$and = [searchFilter];
+    const result = await executeListQuery(
+      MailConfig.find(filter).sort(getSettingsOrderSort(req.query.order)),
+      MailConfig,
+      filter,
+      pagination,
+    );
+    const configs = result.items;
     const contracts = await getRelatedContracts(configs.map(({ _id }) => String(_id)));
     return res.json({
-      configs: configs.map((config) => toPublicConfig(
-        config,
-        getMailConfigDeviceSummary(config._id, contracts),
-      )),
+      ...formatListResponse('configs', {
+        ...result,
+        items: configs.map((config) => toPublicConfig(
+          config,
+          getMailConfigDeviceSummary(config._id, contracts),
+        )),
+      }),
+      ...(pagination ? { maxOrderNum: await getMaxListOrderNumber(MailConfig, scopeFilter) } : {}),
     });
   } catch (error) {
     return next(error);

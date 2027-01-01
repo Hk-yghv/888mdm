@@ -6,6 +6,12 @@ import Account from '../models/Account.js';
 import { nextSequenceValue } from '../utils/sequence.js';
 import { getSettingsOrderSort, nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 import { includesAllBrands } from '../utils/settingsReadAccess.js';
+import {
+  buildListSearch,
+  executeListQuery,
+  formatListResponse,
+  parseListPagination,
+} from '../utils/listPagination.js';
 import { validatePermissions } from '../utils/permissions.js';
 
 const router = Router();
@@ -55,30 +61,54 @@ router.get('/', async (req, res, next) => {
   try {
     const showAllBrands = includesAllBrands(req, '/settings/role/list');
     const roleFilter = showAllBrands ? {} : { brandId: req.brandId };
-    const roles = await Role.find(roleFilter)
+    const searchFilter = buildListSearch(req.query.search, [
+      'roleId',
+      'code',
+      'name',
+      'description',
+    ], ['userLimit', 'orderNum']);
+    if (searchFilter) {
+      const searchText = req.query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const matchingBrands = await Brand.find(buildListSearch(searchText, ['name', 'brandId', 'code']))
+        .select('_id').lean();
+      roleFilter.$and = [{ $or: [
+        ...searchFilter.$or,
+        { brandId: { $in: matchingBrands.map(({ _id }) => _id) } },
+      ] }];
+    }
+    const pagination = parseListPagination(req.query);
+    const result = await executeListQuery(Role.find(roleFilter)
       .populate('brandId', 'brandId code name')
-      .sort(getSettingsOrderSort(req.query.order))
-      .lean();
-    if (req.query.includeAccountCounts !== 'true') return res.json({ roles });
+      .sort(getSettingsOrderSort(req.query.order)), Role, roleFilter, pagination);
+    const roles = result.items;
+    if (req.query.includeAccountCounts !== 'true') return res.json(formatListResponse('roles', result));
 
     const accountCounts = showAllBrands
       ? await Account.aggregate([
-        { $match: { roleId: { $ne: null } } },
+        { $match: {
+          roleId: pagination ? { $in: roles.map(({ _id }) => _id) } : { $ne: null },
+        } },
         { $group: { _id: '$roleId', count: { $sum: 1 } } },
       ])
       : mongoose.isValidObjectId(req.brandId)
       ? await Account.aggregate([
-        { $match: { brandId: new mongoose.Types.ObjectId(req.brandId), roleId: { $ne: null } } },
+        { $match: {
+          brandId: new mongoose.Types.ObjectId(req.brandId),
+          roleId: pagination
+            ? { $in: roles.map(({ _id }) => _id) }
+            : { $ne: null },
+        } },
         { $group: { _id: '$roleId', count: { $sum: 1 } } },
       ])
       : [];
     const countsByRole = new Map(accountCounts.map(({ _id, count }) => [String(_id), count]));
-    return res.json({
-      roles: roles.map((role) => ({
+    return res.json(formatListResponse('roles', {
+      ...result,
+      items: roles.map((role) => ({
         ...role,
         accountCount: countsByRole.get(String(role._id)) || 0,
       })),
-    });
+    }));
   } catch (error) {
     return next(error);
   }

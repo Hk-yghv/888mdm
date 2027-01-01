@@ -10,9 +10,13 @@ export async function listLostModeSettings(includeAllBrands = false, options = {
     const params = new URLSearchParams();
     if (includeAllBrands) params.set('includeAllBrands', 'true');
     if (options.order) params.set('order', options.order);
+    addPaginationParams(params, options);
     const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(`/settings${suffix}`);
     if (!Array.isArray(payload.settings)) throw new Error('The server returned an invalid Lost Mode settings list');
+    if (options.page !== undefined && options.limit !== undefined) {
+        return validatePage(payload, 'Lost Mode settings');
+    }
     return payload.settings;
 }
 
@@ -37,9 +41,13 @@ export async function listTelegramBots(includeAllBrands = false, options = {}) {
       const params = new URLSearchParams();
       if (includeAllBrands) params.set('includeAllBrands', 'true');
       if (options.order) params.set('order', options.order);
+      addPaginationParams(params, options);
       const suffix = params.toString() ? `?${params}` : '';
       const payload = await request(`/bots${suffix}`);
       if (!Array.isArray(payload.bots)) throw new Error('The server returned an invalid Telegram Bot list');
+      if (options.page !== undefined && options.limit !== undefined) {
+          return validatePage(payload, 'Telegram Bot');
+      }
       return payload.bots;
 }
 
@@ -64,10 +72,36 @@ export async function listLostModeBotSettings(includeAllBrands = false, options 
     const params = new URLSearchParams();
     if (includeAllBrands) params.set('includeAllBrands', 'true');
     if (options.order) params.set('order', options.order);
+    addPaginationParams(params, options);
     const suffix = params.toString() ? `?${params}` : '';
     const payload = await request(`/bot-settings${suffix}`);
     if (!Array.isArray(payload.settings)) throw new Error('The server returned an invalid Bot Send settings list');
+    if (options.page !== undefined && options.limit !== undefined) {
+        return validatePage(payload, 'Bot Send settings');
+    }
     return payload.settings;
+}
+
+function addPaginationParams(params, options) {
+    if (options.page === undefined || options.limit === undefined) return;
+    params.set('paginate', 'true');
+    params.set('page', String(options.page));
+    params.set('limit', String(options.limit));
+    if (options.search) params.set('search', options.search);
+}
+
+function validatePage(payload, label) {
+    if (!Number.isSafeInteger(payload.totalCount) || payload.totalCount < 0) {
+        throw new Error(`The server returned an invalid paginated ${label} list`);
+    }
+    if (!Number.isSafeInteger(payload.maxOrderNum) || payload.maxOrderNum < 0) {
+        throw new Error(`The server returned an invalid paginated ${label} order number`);
+    }
+    return {
+        items: payload.settings || payload.bots,
+        totalCount: payload.totalCount,
+        maxOrderNum: payload.maxOrderNum,
+    };
 }
 
 export async function createLostModeBotSetting(values) {
