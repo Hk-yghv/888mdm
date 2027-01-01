@@ -109,7 +109,7 @@ function parseModelContent(content) {
 async function requestOllamaJson(prompt, images, {
   fetchImpl = fetch,
   baseUrl = process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434',
-  model = process.env.OLLAMA_VISION_MODEL || 'qwen2.5vl:7b',
+  model = process.env.OLLAMA_VISION_MODEL || 'qwen2.5vl:3b',
 } = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 120_000);
