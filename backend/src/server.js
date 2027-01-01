@@ -33,6 +33,7 @@ import teamDayOffsRouter from './routes/teamDayOffs.js';
 import teamOrganizationsRouter from './routes/teamOrganizations.js';
 import accountsRouter from './routes/accounts.js';
 import targetsRouter from './routes/targets.js';
+import documentScanRouter, { requireApplicantScanPermission } from './routes/documentScan.js';
 import { requireAccountAuth, requireSubBrandContext } from './middleware/accountAuth.js';
 import { appConnection, dailyEntryConnection, settingsConnection } from './db/connections.js';
 import { getMongoIdentity } from './db/mongoUri.js';
@@ -71,6 +72,7 @@ app.use('/api/product-settings', express.json({ limit: '8mb' }), requireAccountA
 app.use('/api/mail-configs', express.json({ limit: '1mb' }), requireAccountAuth, requireSubBrandContext, mailConfigsRouter);
 app.use('/api/team-organizations', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, teamOrganizationsRouter);
 app.use('/api/accounts', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, accountsRouter);
+app.use('/api/scan', requireAccountAuth, requireApplicantScanPermission, express.json({ limit: '30mb' }), documentScanRouter);
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));

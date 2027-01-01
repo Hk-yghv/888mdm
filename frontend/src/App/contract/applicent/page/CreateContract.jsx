@@ -54,6 +54,17 @@ const CreateContract = () => {
         : {};
     const customerName = !isEditMode && typeof location.state?.customer === 'string' ? location.state.customer : '';
     const initialData = isEditMode ? location.state.contractData || {} : selectedCustomer;
+    const scannedFields = !isEditMode && location.state?.scannedFields
+        && typeof location.state.scannedFields === 'object'
+        ? location.state.scannedFields
+        : {};
+    const addressSearchSources = !isEditMode && Array.isArray(location.state?.scanSources)
+        ? location.state.scanSources.filter((source) => (
+            typeof source?.url === 'string'
+            && /^https?:\/\//i.test(source.url)
+            && typeof source.title === 'string'
+        ))
+        : [];
     const initialCreateBy = isEditMode ? location.state.createBy || '' : '';
     const initialRelativePhones = normalizeRelativePhones(initialData.relativePhones);
     const activeBrandId = getCurrentBrandId();
@@ -92,7 +103,7 @@ const CreateContract = () => {
         phones: Array.isArray(initialData.phones) && initialData.phones.length
             ? initialData.phones
             : initialData.phones ? [initialData.phones] : [''],
-        idType: isEditMode ? initialData.idType || '' : '',
+        idType: initialData.idType || '',
         idTypeId: initialData.idTypeId || '',
         idNumber: initialData.idNumber || '',
         idCardValidFrom: initialData.idCardValidFrom || '',
@@ -145,16 +156,16 @@ const CreateContract = () => {
         paymentMethodId: initialData.paymentMethodId || '',
 
         // Device Info
-        deviceModel: initialData.deviceModel || '',
+        deviceModel: scannedFields.deviceModel || initialData.deviceModel || '',
         modelId: initialData.modelId || '',
         color: initialData.color || '',
         colorId: initialData.colorId || '',
-        version: initialData.version || '',
-        capacity: initialData.capacity || '',
-        modelNumber: initialData.modelNumber || '',
+        version: scannedFields.version || initialData.version || '',
+        capacity: scannedFields.capacity || initialData.capacity || '',
+        modelNumber: scannedFields.modelNumber || initialData.modelNumber || '',
         modelNumberId: initialData.modelNumberId || '',
         capacityId: initialData.capacityId || '',
-        serialNumber: initialData.serialNumber || '',
+        serialNumber: scannedFields.serialNumber || initialData.serialNumber || '',
         imei: initialData.imei || '',
         marketPrice: initialData.marketPrice || '',
         hotSale: initialData.hotSale || '',
@@ -217,6 +228,12 @@ const CreateContract = () => {
     useEffect(() => () => {
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     }, []);
+
+    useEffect(() => {
+        if (location.state?.scanWarning) {
+            showToast(location.state.scanWarning, 'error', 5000);
+        }
+    }, [location.state?.scanWarning, showToast]);
 
     useEffect(() => {
         if (initialData.customerId) return undefined;
@@ -548,6 +565,26 @@ const CreateContract = () => {
                         </div>
                     </div>
                 </div>
+
+                {addressSearchSources.length > 0 && (
+                    <aside className="border-b border-amber-200 bg-amber-50 px-5 py-3 text-xs text-amber-950" role="note">
+                        <p className="font-semibold">Address web-search references — verify suggested changes before saving.</p>
+                        <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                            {addressSearchSources.map((source) => (
+                                <li key={source.url}>
+                                    <a
+                                        href={source.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="underline decoration-amber-500 underline-offset-2"
+                                    >
+                                        {source.title}
+                                    </a>
+                                </li>
+                            ))}
+                        </ul>
+                    </aside>
+                )}
 
                 {/* ============ Main Stepper Tabs ============ */}
                 <div className="shrink-0 border-b border-slate-200/80 bg-slate-50/60 px-5 py-3 select-none">

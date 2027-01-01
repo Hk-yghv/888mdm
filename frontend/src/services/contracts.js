@@ -152,6 +152,33 @@ export async function searchCustomers(search = '') {
   return payload.customers;
 }
 
+export async function scanApplicantDocuments(images) {
+  const payload = await request('/scan/extract', {
+    method: 'POST',
+    body: JSON.stringify({ images }),
+  });
+  if (!payload.fields || typeof payload.fields !== 'object' || Array.isArray(payload.fields)) {
+    throw new Error('The server returned invalid document scan results');
+  }
+  return payload.fields;
+}
+
+export async function resolveApplicantAddress(address) {
+  const payload = await request('/scan/resolve-address', {
+    method: 'POST',
+    body: JSON.stringify({ address }),
+  });
+  if (
+    !payload.address
+    || typeof payload.address !== 'object'
+    || Array.isArray(payload.address)
+    || !Array.isArray(payload.results)
+  ) {
+    throw new Error('The server returned invalid address search results');
+  }
+  return payload;
+}
+
 export async function listPhoneDirectoryCustomers() {
   const payload = await request('/contracts/customers?all=true');
   if (!Array.isArray(payload.customers)) {

@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { MdClose, MdQrCodeScanner } from 'react-icons/md';
-import { FaUser } from 'react-icons/fa';
+import { MdClose } from 'react-icons/md';
+import { FaCamera, FaUser } from 'react-icons/fa';
 import { searchCustomers } from '../../../../services/contracts';
 import { getCustomerNameFields } from '../../../../utils/customerName';
+import ApplicantScanModal from './ApplicantScanModal';
 
 const ModalChooseCustomer = ({ isOpen, onClose, onCreate }) => {
     const navigate = useNavigate();
@@ -15,6 +16,7 @@ const ModalChooseCustomer = ({ isOpen, onClose, onCreate }) => {
     const [isLoadingCustomers, setIsLoadingCustomers] = useState(false);
     const [isResolvingCustomer, setIsResolvingCustomer] = useState(false);
     const [customerError, setCustomerError] = useState('');
+    const [isScanOpen, setIsScanOpen] = useState(false);
     const [isRendered, setIsRendered] = useState(isOpen);
     const [isClosing, setIsClosing] = useState(false);
     const [dropdownPos, setDropdownPos] = useState(null);
@@ -153,6 +155,38 @@ const ModalChooseCustomer = ({ isOpen, onClose, onCreate }) => {
 
     const getCustomerName = (customer) => customer.nameEn || customer.nameKh || customer.customerId || customer.idNumber || 'Unnamed customer';
 
+    const handleScanComplete = (fields, addressWarning, scanSources) => {
+        const customerKeys = [
+            'nameEn', 'nameKh', 'gender', 'dob', 'idType', 'idNumber',
+            'idCardValidFrom', 'idCardExpiredDate',
+            'birthProvince', 'birthDistrict', 'birthCommune', 'birthVillage',
+            'permanentProvince', 'permanentDistrict', 'permanentCommune', 'permanentVillage',
+            'currentProvince', 'currentDistrict', 'currentCommune', 'currentVillage',
+        ];
+        const deviceKeys = ['deviceModel', 'modelNumber', 'version', 'serialNumber', 'capacity'];
+        const scannedCustomer = Object.fromEntries(customerKeys
+            .filter((key) => fields[key])
+            .map((key) => [key, fields[key]]));
+        const scannedDevice = Object.fromEntries(deviceKeys
+            .filter((key) => fields[key])
+            .map((key) => [key, fields[key]]));
+        const customer = { ...(selectedCustomer || {}), ...scannedCustomer };
+        if (onCreate) onCreate(customer);
+        setIsScanOpen(false);
+        setCustomerQuery('');
+        setSelectedCustomer(null);
+        setIsDropdownOpen(false);
+        onClose();
+        navigate('/contract/applicant/applicant_create', {
+            state: {
+                customer,
+                scannedFields: scannedDevice,
+                scanWarning: addressWarning,
+                scanSources,
+            },
+        });
+    };
+
     return (
         <div
             className={`fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 ${isClosing ? 'animate-backdrop-out' : 'animate-backdrop'
@@ -273,11 +307,11 @@ const ModalChooseCustomer = ({ isOpen, onClose, onCreate }) => {
                 <div className="flex items-center justify-between px-6 py-4 bg-gray-50/70 border-t border-gray-100">
                     <button
                         type="button"
-                        onClick={() => console.log('Scan Qrcode clicked')}
+                        onClick={() => setIsScanOpen(true)}
                         className="flex items-center gap-2 px-4 py-2 rounded-[5px] border border-gray-200 bg-white hover:bg-blue-50 hover:text-blue-700 hover:border-blue-300 text-gray-700 text-xs font-semibold shadow-xs transition duration-200 cursor-pointer active:scale-95"
                     >
-                        <MdQrCodeScanner className="text-base text-blue-600" />
-                        <span>Scan Qrcode</span>
+                        <FaCamera className="text-base text-blue-600" />
+                        <span>Scan</span>
                     </button>
 
                     <div className="flex items-center gap-2">
@@ -292,6 +326,12 @@ const ModalChooseCustomer = ({ isOpen, onClose, onCreate }) => {
                     </div>
                 </div>
             </div>
+            {isScanOpen && (
+                <ApplicantScanModal
+                    onClose={() => setIsScanOpen(false)}
+                    onComplete={handleScanComplete}
+                />
+            )}
         </div>
     );
 };
