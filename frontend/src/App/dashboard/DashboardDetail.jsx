@@ -22,6 +22,12 @@ import './Dashboard.css';
 const METRIC_CONFIG = {
     principalDisbursed: { label: 'ប្រាក់ចេញសរុប', sublabel: 'Total money disbursed' },
     customerCount: { label: 'អតិថិជនសរុប', sublabel: 'All contract customers', numeric: true },
+    activatedContractCount: {
+        label: 'កុងត្រា Activated',
+        sublabel: 'Currently activated contracts · total disbursed principal',
+        numeric: true,
+        isActivatedContractMetric: true,
+    },
     principalCollected: { label: 'ប្រាក់ដើមទទួលបាន', sublabel: 'Principal collected' },
     interestCollected: { label: 'ការប្រាក់ទទួលបាន', sublabel: 'Interest collected' },
     latePenaltyCollected: { label: 'ពិន័យយឺតទទួលបាន', sublabel: 'Late penalties collected' },
@@ -106,6 +112,7 @@ export default function DashboardDetail() {
     const rootRef = useRef(null);
     const metricConfig = METRIC_CONFIG[metric];
     const isLateMetric = Boolean(metricConfig?.isLateMetric);
+    const isActivatedContractMetric = Boolean(metricConfig?.isActivatedContractMetric);
 
     const range = useMemo(() => {
         const start = searchParams.get('start');
@@ -193,6 +200,10 @@ export default function DashboardDetail() {
         () => filteredRows.reduce((sum, row) => sum + Number(row.value || 0), 0),
         [filteredRows],
     );
+    const filteredPrincipalTotal = useMemo(
+        () => filteredRows.reduce((sum, row) => sum + Number(row.principalValue || 0), 0),
+        [filteredRows],
+    );
 
     const rowKeys = useMemo(
         () => filteredRows.map((row) => row.contractId || `${row.contractNumber}-${row.date}`),
@@ -277,6 +288,13 @@ export default function DashboardDetail() {
                             <>
                                 <strong>{formatCount(filteredRows.length)} នាក់</strong>
                                 <small className="dashboard-detail-subamount">ទឹកលុយយឺត: {formatMoney(filteredTotal)}</small>
+                            </>
+                        ) : isActivatedContractMetric ? (
+                            <>
+                                <strong>{formatCount(filteredRows.length)} កុងត្រា</strong>
+                                <small className="dashboard-detail-subamount">
+                                    Total disbursed principal: {formatMoney(filteredPrincipalTotal)}
+                                </small>
                             </>
                         ) : (
                             <strong>{formatValue(search || statusFilter !== 'all' ? filteredTotal : total)}</strong>
@@ -373,7 +391,9 @@ export default function DashboardDetail() {
                                         <th>Customer</th>
                                         <th>{isLateMetric ? 'Device (Lost / Unlost)' : 'Device'}</th>
                                         <th>{isLateMetric ? 'Due Date' : 'Date'}</th>
-                                        <th className="dashboard-detail-value">{isLateMetric ? 'ទឹកលុយយឺត' : 'Value'}</th>
+                                        <th className="dashboard-detail-value">
+                                            {isLateMetric ? 'ទឹកលុយយឺត' : isActivatedContractMetric ? 'Disbursed principal' : 'Value'}
+                                        </th>
                                         {isLateMetric && <th>Contact Via</th>}
                                         {isLateMetric && <th>Comment</th>}
                                     </tr>
@@ -445,7 +465,11 @@ export default function DashboardDetail() {
                                                     </td>
                                                     <td>{row.date || '—'}</td>
                                                     <td className="dashboard-detail-value">
-                                                        <strong>{isLateMetric ? formatMoney(row.value) : formatValue(row.value)}</strong>
+                                                        <strong>
+                                                            {isLateMetric || isActivatedContractMetric
+                                                                ? formatMoney(isActivatedContractMetric ? row.principalValue : row.value)
+                                                                : formatValue(row.value)}
+                                                        </strong>
                                                     </td>
                                                     {isLateMetric && (
                                                         <td>

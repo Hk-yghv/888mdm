@@ -1,3 +1,14 @@
+export function getCambodiaDate(value = new Date()) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Phnom_Penh',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(value);
+    const values = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]));
+    return `${values.year}-${values.month}-${values.day}`;
+}
+
 function getPaymentTimestamp(dateValue, timeValue) {
     const dateMatch = typeof dateValue === 'string'
         ? dateValue.match(/^(\d{4})-(\d{2})-(\d{2})$/)

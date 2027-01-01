@@ -8,20 +8,70 @@ import ContractNumberLink from '../../components/ContractNumberLink';
 import { applyContractAction } from '../../../../services/contracts';
 import CustomerIdLink from '../../../customer/CustomerIdLink';
 import formatDateTime from '../../utils/formatDateTime';
-import { getPaidPaymentComment, getRedeemDate } from '../redeemDateUtils';
+import NameSelect from '../../../settings/Name/components/NameSelect';
+import CustomDatePicker from '../../applicent/components/create_contract/CustomDatePicker';
+import { usePageActionPermissions } from '../../../../utils/pageTabPermissions';
+import { getCambodiaDate, getPaidPaymentComment, getRedeemDate } from '../redeemDateUtils';
 import { getRedeemStatus } from '../redeemStatusUtils';
 
-const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query }) => {
-    const { contracts, totalCount, loading, error, refresh } = useContractList('redeemed', onCountChange, false, query);
+const TableRedeem = ({
+    onCountChange,
+    currentPage = 1,
+    itemsPerPage = 10,
+    query,
+    redeemedOnly = false,
+}) => {
+    const stage = redeemedOnly ? 'redeemed_only' : 'redeemed';
+    const { contracts, totalCount, loading, error, refresh } = useContractList(stage, onCountChange, false, query);
     const pageContracts = query ? contracts : contracts.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
     const rowCount = query ? totalCount : contracts.length;
     const [selectedAction, setSelectedAction] = useState(null);
     const [saving, setSaving] = useState(false);
     const [redeemError, setRedeemError] = useState('');
+    const [selectedUnenroleContract, setSelectedUnenroleContract] = useState(null);
+    const [unenroleDate, setUnenroleDate] = useState(() => getCambodiaDate());
+    const [unenroledBy, setUnenroledBy] = useState('');
+    const [unenroleSaving, setUnenroleSaving] = useState(false);
+    const [unenroleError, setUnenroleError] = useState('');
+    const canRequestUnenrole = usePageActionPermissions(
+        '/contract/redeem/redeem_list',
+        'unenrole',
+    )('confirm_unenrole');
 
     const handleRedeemAction = (contract, action) => {
         setSelectedAction({ contract, action });
         setRedeemError('');
+    };
+
+    const openUnenroleRequest = (contract) => {
+        setSelectedUnenroleContract(contract);
+        setUnenroleDate(getCambodiaDate());
+        setUnenroledBy('');
+        setUnenroleError('');
+    };
+
+    const submitUnenroleRequest = async (event) => {
+        event.preventDefault();
+        if (!selectedUnenroleContract || unenroleSaving) return;
+        if (!unenroleDate || !unenroledBy.trim()) {
+            setUnenroleError('Please select Unenrole Date and Unenrole By');
+            return;
+        }
+        setUnenroleSaving(true);
+        setUnenroleError('');
+        try {
+            await applyContractAction(selectedUnenroleContract._id, {
+                action: 'requestRedeemUnenrole',
+                unenroleDate,
+                unenroledBy: unenroledBy.trim(),
+            });
+            setSelectedUnenroleContract(null);
+            await refresh();
+        } catch (requestError) {
+            setUnenroleError(requestError.message || 'Could not request device unenrolment');
+        } finally {
+            setUnenroleSaving(false);
+        }
     };
 
     const submitRedeemAction = async (event) => {
@@ -128,7 +178,21 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                                 <td className='py-2 px-2'>{data.telegram || '—'}</td>
                                 <td className='py-2 px-2'>{paidPaymentComment || '—'}</td>
                                 <td className='py-2 px-2 text-right'>
-                                    <ContractActionsMenu contract={item} stage='redeemed' onAction={handleRedeemAction} />
+                                    <div className='flex items-center justify-end gap-2'>
+                                        {canRequestUnenrole
+                                            && item.status === 'redeemed'
+                                            && item.deviceStatus === 'Enroled'
+                                            && (
+                                                <button
+                                                    type='button'
+                                                    onClick={() => openUnenroleRequest(item)}
+                                                    className='rounded-md bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800'
+                                                >
+                                                    Unenrole
+                                                </button>
+                                            )}
+                                        <ContractActionsMenu contract={item} stage='redeemed' onAction={handleRedeemAction} />
+                                    </div>
                                 </td>
                             </tr>
                         );
@@ -174,6 +238,66 @@ const TableRedeem = ({ onCountChange, currentPage = 1, itemsPerPage = 10, query 
                                 }`}
                             >
                                 {saving ? 'Saving…' : actionLabel}
+                            </button>
+                        </div>
+                    </form>
+                </div>, document.body)
+            )}
+            {selectedUnenroleContract && (
+                createPortal(<div className='fixed inset-0 z-[120] flex items-center justify-center bg-black/50 p-4'>
+                    <form
+                        onSubmit={submitUnenroleRequest}
+                        role='dialog'
+                        aria-modal='true'
+                        aria-labelledby='redeem-unenrole-request-title'
+                        className='w-full max-w-md rounded-lg bg-white p-5 shadow-xl'
+                    >
+                        <h2 id='redeem-unenrole-request-title' className='text-lg font-bold text-gray-800'>
+                            Request Device Unenrolment
+                        </h2>
+                        <p className='mt-2 text-sm text-gray-600'>
+                            {selectedUnenroleContract.data?.nameEn
+                                || selectedUnenroleContract.data?.nameKh
+                                || 'Customer'} · Contract {selectedUnenroleContract.contractNumber || '—'}
+                        </p>
+                        <label className='mt-4 block text-sm font-medium text-gray-700'>
+                            Unenrole Date
+                            <CustomDatePicker
+                                value={unenroleDate}
+                                onChange={setUnenroleDate}
+                                valueFormat='iso'
+                                placeholder='DD-MM-YYYY'
+                                ariaLabel='Unenrole Date'
+                                disabled={unenroleSaving}
+                                className='mt-1'
+                            />
+                        </label>
+                        <label className='mt-3 block text-sm font-medium text-gray-700'>
+                            Unenrole By
+                            <NameSelect
+                                value={unenroledBy}
+                                onChange={setUnenroledBy}
+                                disabled={unenroleSaving}
+                                placeholder='Select Unenrole By'
+                                className='mt-1'
+                            />
+                        </label>
+                        {unenroleError && <p role='alert' className='mt-3 text-sm text-red-600'>{unenroleError}</p>}
+                        <div className='mt-5 flex justify-end gap-2'>
+                            <button
+                                type='button'
+                                onClick={() => setSelectedUnenroleContract(null)}
+                                disabled={unenroleSaving}
+                                className='rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50'
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type='submit'
+                                disabled={unenroleSaving}
+                                className='rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50'
+                            >
+                                {unenroleSaving ? 'Saving…' : 'Unenrole'}
                             </button>
                         </div>
                     </form>

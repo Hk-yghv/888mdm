@@ -51,13 +51,13 @@ function TargetBarChart({ target }) {
 
     const goal = Number(target.goal) || 0;
     const maxValue = Math.max(goal, ...visiblePeriods.map(({ actual }) => Number(actual) || 0), 1) * 1.15;
-    const chartHeight = 250;
-    const left = 64;
-    const right = 28;
-    const top = 24;
-    const bottom = 194;
+    const chartHeight = 262;
+    const left = 66;
+    const right = 24;
+    const top = 26;
+    const bottom = 204;
     const plotHeight = bottom - top;
-    const width = Math.max(640, left + right + visiblePeriods.length * 58);
+    const width = Math.max(640, left + right + visiblePeriods.length * 64);
     const plotWidth = width - left - right;
     const slotWidth = plotWidth / visiblePeriods.length;
     const targetY = bottom - (goal / maxValue) * plotHeight;
@@ -94,101 +94,179 @@ function TargetBarChart({ target }) {
                     style={{ width: `${progressWidth}%` }}
                 />
             </div>
-            <div className="dashboard-target-chart-scroll">
-                <svg
-                    className="dashboard-target-chart"
-                    width={width}
-                    height={chartHeight}
-                    viewBox={`0 0 ${width} ${chartHeight}`}
-                    role="img"
-                    aria-label={`${target.metric} target actuals grouped by ${target.period}`}
-                >
-                    <defs>
-                        <linearGradient id="target-actual-gradient" x1="0" x2="0" y1="0" y2="1">
-                            <stop offset="0%" stopColor="#38bdf8" />
-                            <stop offset="100%" stopColor="#2563eb" />
-                        </linearGradient>
-                        <linearGradient id="target-achieved-gradient" x1="0" x2="0" y1="0" y2="1">
-                            <stop offset="0%" stopColor="#34d399" />
-                            <stop offset="100%" stopColor="#059669" />
-                        </linearGradient>
-                    </defs>
-                    {[0, 0.5, 1].map((fraction) => {
-                        const y = bottom - fraction * plotHeight;
-                        const value = fraction * maxValue;
-                        return (
-                            <g key={fraction}>
-                                <line x1={left} x2={width - right} y1={y} y2={y} className="dashboard-target-grid-line" />
-                                <text x={left - 8} y={y + 4} textAnchor="end" className="dashboard-target-axis-label">
-                                    {formatAxisValue(target.metric, value)}
-                                </text>
-                            </g>
-                        );
-                    })}
-                    <line
-                        x1={left}
-                        x2={width - right}
-                        y1={targetY}
-                        y2={targetY}
-                        className="dashboard-target-goal-line"
-                    />
-                    <text x={width - right} y={targetY - 7} textAnchor="end" className="dashboard-target-goal-label">
-                        គោលដៅ {formatMetricValue(target.metric, goal)}
-                    </text>
-                    {visiblePeriods.map((period, index) => {
-                        const actual = Number(period.actual) || 0;
-                        const barHeight = (actual / maxValue) * plotHeight;
-                        const barWidth = Math.min(34, slotWidth * 0.58);
-                        const x = left + index * slotWidth + (slotWidth - barWidth) / 2;
-                        const y = bottom - barHeight;
-                        const pointSummary = getTargetProgressSummary(period);
-                        const isHovered = hoveredPeriodKey === period.period;
-                        return (
-                            <g
-                                key={period.period}
-                                className={`dashboard-target-bar-group ${isHovered ? 'is-hovered' : ''}`}
-                                onMouseEnter={() => setHoveredPeriodKey(period.period)}
-                                onMouseLeave={() => setHoveredPeriodKey('')}
-                            >
-                                <title>
-                                    {formatPeriod(period.period, target.period)}: {formatMetricValue(target.metric, actual)}
-                                    {' / '}{formatMetricValue(target.metric, goal)} ({pointSummary.percentage.toFixed(1)}%)
-                                </title>
-                                <rect
-                                    x={left + index * slotWidth}
-                                    y={top}
-                                    width={slotWidth}
-                                    height={plotHeight}
-                                    fill="transparent"
-                                />
-                                <rect
-                                    x={x}
-                                    y={Math.min(y, bottom - 2)}
-                                    width={barWidth}
-                                    height={Math.max(2, barHeight)}
-                                    rx="5"
-                                    fill={pointSummary.achieved ? 'url(#target-achieved-gradient)' : 'url(#target-actual-gradient)'}
-                                    className="dashboard-target-bar"
-                                    style={{ animationDelay: `${Math.min(index * 28, 360)}ms` }}
-                                />
-                                <text
-                                    x={x + barWidth / 2}
-                                    y={bottom + 19}
-                                    textAnchor="middle"
-                                    className={`dashboard-target-axis-label ${isHovered ? 'is-active' : ''}`}
+
+            <div className="access-report-sheet">
+                <div className="access-report-legend">
+                    <span className="access-legend-item">
+                        <i className="access-legend-swatch" style={{ background: '#4472c4' }} />
+                        <span>លទ្ធផលពិត</span>
+                    </span>
+                    <span className="access-legend-item">
+                        <i className="access-legend-swatch" style={{ background: '#70ad47' }} />
+                        <span>ដល់គោលដៅ</span>
+                    </span>
+                    <span className="access-legend-item">
+                        <i className="access-legend-line" style={{ borderColor: '#c00000' }} />
+                        <span>គោលដៅ {formatMetricValue(target.metric, goal)}</span>
+                    </span>
+                    {Number(target.periodsCount) > visiblePeriods.length && (
+                        <span className="access-legend-item" style={{ marginLeft: 'auto' }}>
+                            បង្ហាញ {visiblePeriods.length} រយៈពេលថ្មីៗបំផុត
+                        </span>
+                    )}
+                </div>
+
+                <div className="dashboard-target-chart-scroll access-target-scroll">
+                    <svg
+                        className="dashboard-target-chart"
+                        width={width}
+                        height={chartHeight}
+                        viewBox={`0 0 ${width} ${chartHeight}`}
+                        role="img"
+                        aria-label={`${target.metric} target actuals grouped by ${target.period}`}
+                    >
+                        <defs>
+                            <linearGradient id="target-actual-gradient" x1="0" x2="0" y1="0" y2="1">
+                                <stop offset="0%" stopColor="#5b87d6" />
+                                <stop offset="100%" stopColor="#3b67b8" />
+                            </linearGradient>
+                            <linearGradient id="target-achieved-gradient" x1="0" x2="0" y1="0" y2="1">
+                                <stop offset="0%" stopColor="#82be59" />
+                                <stop offset="100%" stopColor="#5e9738" />
+                            </linearGradient>
+                        </defs>
+
+                        {/* Alternating zebra columns & vertical dividers */}
+                        {visiblePeriods.map((period, index) => {
+                            const colX = left + index * slotWidth;
+                            const isHovered = hoveredPeriodKey === period.period;
+                            return (
+                                <g key={`bg-${period.period}`}>
+                                    <rect
+                                        x={colX}
+                                        y={top}
+                                        width={slotWidth}
+                                        height={plotHeight}
+                                        className={
+                                            isHovered
+                                                ? 'access-svg-hover-band'
+                                                : index % 2 === 1
+                                                    ? 'access-svg-alt-band'
+                                                    : 'access-svg-clear-band'
+                                        }
+                                    />
+                                    {index > 0 && (
+                                        <line
+                                            x1={colX}
+                                            x2={colX}
+                                            y1={top}
+                                            y2={bottom + 32}
+                                            className="access-svg-col-divider"
+                                        />
+                                    )}
+                                </g>
+                            );
+                        })}
+
+                        {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
+                            const y = bottom - fraction * plotHeight;
+                            const value = fraction * maxValue;
+                            return (
+                                <g key={fraction}>
+                                    <line x1={left} x2={width - right} y1={y} y2={y} className="dashboard-target-grid-line" />
+                                    <line x1={left - 4} x2={left} y1={y} y2={y} className="access-svg-tick-notch" />
+                                    <text x={left - 8} y={y + 3.5} textAnchor="end" className="dashboard-target-axis-label">
+                                        {formatAxisValue(target.metric, value)}
+                                    </text>
+                                </g>
+                            );
+                        })}
+
+                        {/* Y & X axis borders + X cell footer band */}
+                        <rect
+                            x={left}
+                            y={bottom}
+                            width={plotWidth}
+                            height={32}
+                            className="access-svg-x-strip"
+                        />
+                        <line x1={left} x2={left} y1={top} y2={bottom} className="access-svg-axis-line" />
+                        <line x1={left} x2={width - right} y1={bottom} y2={bottom} className="access-svg-axis-line" />
+
+                        <line
+                            x1={left}
+                            x2={width - right}
+                            y1={targetY}
+                            y2={targetY}
+                            className="dashboard-target-goal-line"
+                        />
+                        <text x={width - right - 4} y={targetY - 6} textAnchor="end" className="dashboard-target-goal-label">
+                            គោលដៅ {formatMetricValue(target.metric, goal)}
+                        </text>
+
+                        {visiblePeriods.map((period, index) => {
+                            const actual = Number(period.actual) || 0;
+                            const barHeight = actual > 0 ? Math.max(4, (actual / maxValue) * plotHeight) : 0;
+                            const barWidth = Math.min(34, slotWidth * 0.56);
+                            const x = left + index * slotWidth + (slotWidth - barWidth) / 2;
+                            const y = bottom - barHeight;
+                            const pointSummary = getTargetProgressSummary(period);
+                            const isHovered = hoveredPeriodKey === period.period;
+                            return (
+                                <g
+                                    key={period.period}
+                                    className={`dashboard-target-bar-group ${isHovered ? 'is-hovered' : ''}`}
+                                    onMouseEnter={() => setHoveredPeriodKey(period.period)}
+                                    onMouseLeave={() => setHoveredPeriodKey('')}
                                 >
-                                    {formatPeriod(period.period, target.period)}
-                                </text>
-                            </g>
-                        );
-                    })}
-                </svg>
-            </div>
-            <div className="dashboard-target-chart-legend">
-                <span><i className="dashboard-target-legend-bar" /> លទ្ធផលពិត</span>
-                <span><i className="dashboard-target-legend-bar is-achieved" /> ដល់គោលដៅ</span>
-                <span><i className="dashboard-target-legend-line" /> គោលដៅ {formatMetricValue(target.metric, goal)}</span>
-                {Number(target.periodsCount) > visiblePeriods.length && <span>បង្ហាញ {visiblePeriods.length} រយៈពេលថ្មីៗបំផុត</span>}
+                                    <title>
+                                        {formatPeriod(period.period, target.period)}: {formatMetricValue(target.metric, actual)}
+                                        {' / '}{formatMetricValue(target.metric, goal)} ({pointSummary.percentage.toFixed(1)}%)
+                                    </title>
+                                    <rect
+                                        x={left + index * slotWidth}
+                                        y={top}
+                                        width={slotWidth}
+                                        height={plotHeight + 32}
+                                        fill="transparent"
+                                    />
+                                    {actual > 0 && (
+                                        <rect
+                                            x={x}
+                                            y={y}
+                                            width={barWidth}
+                                            height={barHeight}
+                                            rx="2"
+                                            fill={pointSummary.achieved ? 'url(#target-achieved-gradient)' : 'url(#target-actual-gradient)'}
+                                            stroke={pointSummary.achieved ? '#4a7a2b' : '#2f5597'}
+                                            strokeWidth="1"
+                                            className="dashboard-target-bar"
+                                            style={{ animationDelay: `${Math.min(index * 28, 360)}ms` }}
+                                        />
+                                    )}
+                                    {actual > 0 && (
+                                        <text
+                                            x={x + barWidth / 2}
+                                            y={Math.max(top - 6, y - 5)}
+                                            textAnchor="middle"
+                                            className="access-svg-bar-val"
+                                        >
+                                            {formatAxisValue(target.metric, actual)}
+                                        </text>
+                                    )}
+                                    <text
+                                        x={x + barWidth / 2}
+                                        y={bottom + 20}
+                                        textAnchor="middle"
+                                        className={`dashboard-target-axis-label ${isHovered ? 'is-active' : ''}`}
+                                    >
+                                        {formatPeriod(period.period, target.period)}
+                                    </text>
+                                </g>
+                            );
+                        })}
+                    </svg>
+                </div>
             </div>
         </>
     );

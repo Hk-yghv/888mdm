@@ -54,6 +54,7 @@ export async function listContractsPage(stage, {
   toDate = '',
   dateField = '',
   redemptionStatus = '',
+  redemptionType = '',
   deviceStatus = '',
 } = {}) {
   const params = new URLSearchParams({
@@ -68,6 +69,7 @@ export async function listContractsPage(stage, {
   if (toDate) params.set('toDate', toDate);
   if (dateField) params.set('dateField', dateField);
   if (redemptionStatus) params.set('redemptionStatus', redemptionStatus);
+  if (redemptionType) params.set('redemptionType', redemptionType);
   if (deviceStatus) params.set('deviceStatus', deviceStatus);
 
   const [payload, names] = await Promise.all([
@@ -102,6 +104,7 @@ export async function listContractChanges(stage, {
   toDate = '',
   dateField = '',
   redemptionStatus = '',
+  redemptionType = '',
   deviceStatus = '',
 } = {}) {
   if (!cursor || !Number.isFinite(Date.parse(cursor))) {
@@ -120,6 +123,7 @@ export async function listContractChanges(stage, {
   if (toDate) params.set('toDate', toDate);
   if (dateField) params.set('dateField', dateField);
   if (redemptionStatus) params.set('redemptionStatus', redemptionStatus);
+  if (redemptionType) params.set('redemptionType', redemptionType);
   if (deviceStatus) params.set('deviceStatus', deviceStatus);
 
   const [payload, names] = await Promise.all([

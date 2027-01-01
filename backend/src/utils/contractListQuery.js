@@ -92,6 +92,7 @@ function getRegistrationDateExpression() {
 export function parseContractListQuery(query, {
   allowedDateFields = ['createdAt'],
   allowedRedemptionStatuses = [],
+  allowedRedemptionTypes = [],
   allowedDeviceStatuses = [],
 } = {}) {
   if (query.paginate !== 'true') return null;
@@ -116,6 +117,13 @@ export function parseContractListQuery(query, {
     || (redemptionStatus && !allowedRedemptionStatuses.includes(redemptionStatus))
   ) {
     throw requestError('redemptionStatus is not supported');
+  }
+  const redemptionType = query.redemptionType === undefined ? '' : query.redemptionType;
+  if (
+    typeof redemptionType !== 'string'
+    || (redemptionType && !allowedRedemptionTypes.includes(redemptionType))
+  ) {
+    throw requestError('redemptionType is not supported');
   }
   const deviceStatus = query.deviceStatus === undefined ? '' : query.deviceStatus;
   if (
@@ -159,20 +167,43 @@ export function parseContractListQuery(query, {
     limit,
     skip: (page - 1) * limit,
     redemptionStatus,
+    redemptionType,
     deviceStatus,
     filter: filters.length === 1 ? filters[0] : filters.length ? { $and: filters } : {},
   };
 }
 
-export function buildRedeemListFilter({ redemptionStatus = '', deviceStatus = '' } = {}) {
+export function buildRedeemListFilter({
+  redemptionStatus = '',
+  redemptionType = '',
+  deviceStatus = '',
+} = {}) {
   const filters = [];
   if (redemptionStatus === 'Pending') {
-    filters.push({ status: 'pending_redeem', 'redemption.type': { $in: ['Redeem', null] } });
+    filters.push({ status: 'pending_redeem' });
   } else if (redemptionStatus === 'Redeem') {
     filters.push({ status: 'redeemed', 'redemption.type': { $ne: 'Renew' } });
   } else if (redemptionStatus === 'Renew') {
     filters.push({ 'redemption.type': 'Renew' });
   }
+  if (redemptionType === 'Redeem') {
+    filters.push({ 'redemption.type': { $ne: 'Renew' } });
+  } else if (redemptionType === 'Renew') {
+    filters.push({ 'redemption.type': 'Renew' });
+  }
   if (deviceStatus) filters.push({ deviceStatus });
   return filters.length ? { $and: filters } : {};
+}
+
+export function buildPendingUnenroleFilter() {
+  return {
+    $or: [
+      { status: 'pending_unenrole' },
+      { status: 'redeemed', deviceStatus: 'Pending Unenrole' },
+    ],
+  };
+}
+
+export function buildRedeemedUnenroledFilter() {
+  return { status: 'redeemed', deviceStatus: 'Unenrole' };
 }

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildRedeemListFilter, parseContractListQuery } from './contractListQuery.js';
+import {
+  buildPendingUnenroleFilter,
+  buildRedeemListFilter,
+  buildRedeemedUnenroledFilter,
+  parseContractListQuery,
+} from './contractListQuery.js';
 
 test('builds a bounded prefix-search query and page window', () => {
   const result = parseContractListQuery({
@@ -21,13 +26,16 @@ test('validates Redeem list status filters', () => {
   const result = parseContractListQuery({
     paginate: 'true',
     redemptionStatus: 'Pending',
+    redemptionType: 'Renew',
     deviceStatus: 'Enroled',
   }, {
     allowedRedemptionStatuses: ['Pending', 'Redeem', 'Renew'],
+    allowedRedemptionTypes: ['Redeem', 'Renew'],
     allowedDeviceStatuses: ['Pending Unenrole', 'Enroled', 'Unenrole'],
   });
 
   assert.equal(result.redemptionStatus, 'Pending');
+  assert.equal(result.redemptionType, 'Renew');
   assert.equal(result.deviceStatus, 'Enroled');
   assert.throws(() => parseContractListQuery({
     paginate: 'true',
@@ -41,6 +49,12 @@ test('validates Redeem list status filters', () => {
   }, {
     allowedDeviceStatuses: ['Pending Unenrole', 'Enroled', 'Unenrole'],
   }), /deviceStatus is not supported/);
+  assert.throws(() => parseContractListQuery({
+    paginate: 'true',
+    redemptionType: 'Unknown',
+  }, {
+    allowedRedemptionTypes: ['Redeem', 'Renew'],
+  }), /redemptionType is not supported/);
 });
 
 test('builds Redeem and device status filters together', () => {
@@ -49,7 +63,7 @@ test('builds Redeem and device status filters together', () => {
     deviceStatus: 'Enroled',
   }), {
     $and: [
-      { status: 'pending_redeem', 'redemption.type': { $in: ['Redeem', null] } },
+      { status: 'pending_redeem' },
       { deviceStatus: 'Enroled' },
     ],
   });
@@ -61,6 +75,36 @@ test('builds Redeem and device status filters together', () => {
       { 'redemption.type': 'Renew' },
       { deviceStatus: 'Pending Unenrole' },
     ],
+  });
+  assert.deepEqual(buildRedeemListFilter({
+    redemptionStatus: 'Pending',
+    redemptionType: 'Renew',
+  }), {
+    $and: [
+      { status: 'pending_redeem' },
+      { 'redemption.type': 'Renew' },
+    ],
+  });
+  assert.deepEqual(buildRedeemListFilter({ redemptionType: 'Redeem' }), {
+    $and: [
+      { 'redemption.type': { $ne: 'Renew' } },
+    ],
+  });
+});
+
+test('filters Pending Unenrole contracts by their contract or device status', () => {
+  assert.deepEqual(buildPendingUnenroleFilter(), {
+    $or: [
+      { status: 'pending_unenrole' },
+      { status: 'redeemed', deviceStatus: 'Pending Unenrole' },
+    ],
+  });
+});
+
+test('filters completed Unenrole contracts by device status', () => {
+  assert.deepEqual(buildRedeemedUnenroledFilter(), {
+    status: 'redeemed',
+    deviceStatus: 'Unenrole',
   });
 });
 

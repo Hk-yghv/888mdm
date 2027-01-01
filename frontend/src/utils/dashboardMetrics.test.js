@@ -123,6 +123,8 @@ test('builds all-time financial, customer, status, device, and loss metrics', ()
     assert.deepEqual(metrics.summary, {
         principal: 375,
         principalDisbursed: 375,
+        activatedContractCount: 2,
+        activatedPrincipalTotal: 225,
         customerCount: 3,
         principalCollected: 150,
         interestCollected: 15,
@@ -141,6 +143,9 @@ test('builds all-time financial, customer, status, device, and loss metrics', ()
         paymentCount: 3,
     });
     assert.equal(metrics.details.principalDisbursed.length, 4);
+    assert.deepEqual(metrics.details.activatedContractCount.map(({ value, principalValue }) => (
+        [value, principalValue]
+    )), [[1, 200], [1, 25]]);
     assert.equal(metrics.details.customerCount.length, 3);
     assert.equal(metrics.details.principalCollected.length, 2);
     assert.equal(metrics.details.principalCollected.find(({ contractId }) => (
@@ -209,6 +214,18 @@ test('groups money-flow values by the selected day, month, or year period', () =
     assert.deepEqual(yearly.chart, [
         { date: '2026', disbursed: 200, collected: 122 },
     ]);
+});
+
+test('keeps the current Activated contract count and disbursed principal independent of the date filter', () => {
+    const metrics = buildDashboardMetrics(
+        contracts,
+        { isAll: false, start: '2026-03-01', end: '2026-03-03' },
+        '2026-06-01',
+    );
+
+    assert.equal(metrics.summary.activatedContractCount, 2);
+    assert.equal(metrics.summary.activatedPrincipalTotal, 225);
+    assert.equal(metrics.details.activatedContractCount.length, 2);
 });
 
 test('groups device counts across all statuses or filters Activated and Redeem separately', () => {
@@ -303,9 +320,9 @@ test('filters disbursement and payment totals to an inclusive custom date range'
     assert.equal(metrics.summary.interestCollected, 10);
     assert.equal(metrics.summary.latePenaltyCollected, 5);
     assert.equal(metrics.summary.nonCompliancePenaltyCollected, 7);
-    assert.equal(metrics.summary.principalOutstanding, 100);
+    assert.equal(metrics.summary.principalOutstanding, 200);
     assert.equal(metrics.summary.interestOutstanding, 10);
-    assert.equal(metrics.summary.penaltyOutstanding, 31);
+    assert.equal(metrics.summary.penaltyOutstanding, 0);
     assert.equal(metrics.statusGroups.find(({ id }) => id === 'activated').count, 1);
 });
 
@@ -351,6 +368,37 @@ test('filters schedule collections by actual payment date instead of due or chec
     assert.equal(checkMonth.summary.collected, 0);
 });
 
+test('all-time metrics provide current totals independently from the selected date range', () => {
+    const sampleContracts = [{
+        _id: 'all-time-cashflow',
+        status: 'activated',
+        disbursement: { amount: 100, date: '2026-03-01' },
+        paymentSchedule: {
+            finalizedAt: '2026-03-01',
+            totalPrincipal: 100,
+            rows: [{
+                month: 1,
+                dueDate: '2026-04-01',
+                principal: 100,
+                interest: 10,
+                customerPaid: 110,
+                payments: [{ status: 'Paid', date: '2026-04-02', paymentAmount: 110 }],
+            }],
+        },
+    }];
+    const selectedPeriod = buildDashboardMetrics(
+        sampleContracts,
+        { isAll: false, start: '2026-03-01', end: '2026-03-31' },
+        '2026-04-30',
+    );
+    const currentTotals = buildDashboardMetrics(sampleContracts, { isAll: true }, '2026-04-30');
+
+    assert.equal(selectedPeriod.summary.collected, 0);
+    assert.equal(currentTotals.summary.principalDisbursed, 100);
+    assert.equal(currentTotals.summary.collected, 110);
+    assert.equal(currentTotals.summary.outstanding, 0);
+});
+
 test('includes schedule Non-Compliance charges in the dashboard penalty total', () => {
     const metrics = buildDashboardMetrics([{
         _id: 'schedule-non-compliance',
@@ -385,6 +433,8 @@ test('includes schedule Non-Compliance charges in the dashboard penalty total', 
     assert.equal(metrics.summary.latePenaltyCollected, 4);
     assert.equal(metrics.summary.nonCompliancePenaltyCollected, 8);
     assert.equal(metrics.summary.collectedPenalty, 12);
+    assert.equal(metrics.summary.principalCollected, 100);
+    assert.equal(metrics.summary.interestCollected, 23);
     assert.equal(metrics.dailyFinancialTotals['2027-02-18'].nonComplianceAmount, 8);
 });
 
@@ -422,6 +472,8 @@ test('includes Non-Compliance schedule allocations in PaidOff dashboard totals',
     assert.equal(metrics.summary.collected, 145);
     assert.equal(metrics.summary.latePenaltyCollected, 4);
     assert.equal(metrics.summary.nonCompliancePenaltyCollected, 8);
+    assert.equal(metrics.summary.principalCollected, 100);
+    assert.equal(metrics.summary.interestCollected, 23);
     assert.equal(metrics.dailyFinancialTotals['2027-02-18'].nonComplianceAmount, 8);
 });
 
@@ -484,7 +536,7 @@ test('keeps undated legacy schedule payments in all-time totals but out of date-
     assert.equal(filtered.summary.collected, 0);
 });
 
-test('attributes an early payment to the schedule due month while preserving its actual paid date', () => {
+test('counts an early payment only in the month it was actually paid', () => {
     const contract = {
         _id: 'early-payment-contract',
         status: 'activated',
@@ -513,13 +565,13 @@ test('attributes an early payment to the schedule due month while preserving its
         isAll: false, start: '2027-02-01', end: '2027-02-28',
     }, '2027-02-28', 'month');
 
-    assert.equal(previousMonth.summary.collected, 0);
-    assert.equal(dueMonth.summary.collected, 123);
-    assert.equal(dueMonth.chart[0].collected, 123);
-    assert.equal(dueMonth.details.principalCollected[0].date, '2027-01-26');
+    assert.equal(previousMonth.summary.collected, 123);
+    assert.equal(previousMonth.chart[0].collected, 123);
+    assert.equal(previousMonth.details.principalCollected[0].date, '2027-01-26');
+    assert.equal(dueMonth.summary.collected, 0);
 });
 
-test('counts an early payoff in its first scheduled due month without counting later months again', () => {
+test('counts an early payoff only in its actual paid month, not its allocated installment months', () => {
     const contract = {
         _id: 'early-payoff-contract',
         status: 'activated',
@@ -578,9 +630,9 @@ test('counts an early payoff in its first scheduled due month without counting l
         isAll: false, start: '2027-03-01', end: '2027-03-31',
     }, '2027-03-31', 'month');
 
-    assert.equal(january.summary.collected, 0);
-    assert.equal(february.summary.collected, 246);
-    assert.equal(february.chart[0].collected, 246);
+    assert.equal(january.summary.collected, 246);
+    assert.equal(january.chart[0].collected, 246);
+    assert.equal(february.summary.collected, 0);
     assert.equal(march.summary.collected, 0);
 });
 
@@ -629,11 +681,11 @@ test('sums unpaid scheduled principal across contracts and includes disbursed co
         end: '2026-01-03',
     }, '2026-06-01');
 
-    assert.equal(allTime.summary.principalOutstanding, 425);
-    assert.equal(filtered.summary.principalOutstanding, 425);
+    assert.equal(allTime.summary.principalOutstanding, 350);
+    assert.equal(filtered.summary.principalOutstanding, 500);
 });
 
-test('filters outstanding principal, interest, and penalties by contract disbursement date', () => {
+test('shows outstanding balances for contracts disbursed by the selected period end', () => {
     const outstandingContracts = [
         {
             _id: 'in-range',
@@ -677,9 +729,48 @@ test('filters outstanding principal, interest, and penalties by contract disburs
         end: '2026-03-31',
     }, '2026-03-10');
 
-    assert.equal(metrics.summary.principalOutstanding, 100);
-    assert.equal(metrics.summary.interestOutstanding, 10);
+    assert.equal(metrics.summary.principalOutstanding, 300);
+    assert.equal(metrics.summary.interestOutstanding, 30);
     assert.equal(metrics.summary.penaltyOutstanding, 0);
+});
+
+test('uses payments through the selected period end for outstanding and late-customer cards', () => {
+    const contract = {
+        _id: 'payments-across-months',
+        status: 'activated',
+        dailyPenaltyAmount: 1,
+        disbursement: { amount: 100, date: '2027-01-01' },
+        paymentSchedule: {
+            finalizedAt: '2027-01-01',
+            totalPrincipal: 100,
+            rows: [{
+                month: 1,
+                dueDate: '2027-01-01',
+                principal: 100,
+                interest: 20,
+                customerPaid: 120,
+                payments: [
+                    { status: 'Paid', date: '2027-01-15', paymentAmount: 50 },
+                    { status: 'Paid', date: '2027-02-10', paymentAmount: 70 },
+                ],
+            }],
+        },
+    };
+    const january = buildDashboardMetrics([contract], {
+        isAll: false, start: '2027-01-01', end: '2027-01-31',
+    }, '2027-02-28');
+    const february = buildDashboardMetrics([contract], {
+        isAll: false, start: '2027-02-01', end: '2027-02-28',
+    }, '2027-02-28');
+
+    assert.equal(january.summary.collected, 50);
+    assert.equal(january.summary.principalOutstanding, 58.33);
+    assert.equal(january.summary.interestOutstanding, 11.67);
+    assert.equal(january.summary.lateCustomerCount, 1);
+    assert.equal(february.summary.collected, 70);
+    assert.equal(february.summary.principalOutstanding, 0);
+    assert.equal(february.summary.interestOutstanding, 0);
+    assert.equal(february.summary.lateCustomerCount, 0);
 });
 
 test('filters all dashboard metrics and charts across the 2000-4000 date range by year', () => {
@@ -852,7 +943,7 @@ test('builds payment, redemption, renewal, and non-compliance amounts by chart p
     assert.equal(yearlySeries.points[0].nonComplianceAmount, 7);
 });
 
-test('includes disbursed pending_schedule contracts and DD-MM-YYYY disbursement/payment dates', () => {
+test('excludes unactivated pending_schedule contracts and reads DD-MM-YYYY dates', () => {
     const sampleContracts = [
         {
             _id: 'pending-schedule-dec',
@@ -899,19 +990,49 @@ test('includes disbursed pending_schedule contracts and DD-MM-YYYY disbursement/
         '2026-12-10',
     );
 
-    assert.equal(decMetrics.summary.principalDisbursed, 750);
-    assert.equal(decMetrics.summary.customerCount, 2);
-    assert.equal(decMetrics.summary.principalCollected, 0);
-    assert.equal(decMetrics.summary.interestCollected, 0);
-    assert.equal(decMetrics.contractCounts.total, 2);
+    assert.equal(decMetrics.summary.principalDisbursed, 300);
+    assert.equal(decMetrics.summary.customerCount, 1);
+    assert.equal(decMetrics.summary.principalCollected, 100);
+    assert.equal(decMetrics.summary.interestCollected, 15);
+    assert.equal(decMetrics.contractCounts.total, 1);
 
     const janMetrics = buildDashboardMetrics(
         sampleContracts,
         { isAll: false, start: '2027-01-01', end: '2027-01-31' },
         '2027-01-31',
     );
-    assert.equal(janMetrics.summary.principalCollected, 100);
-    assert.equal(janMetrics.summary.interestCollected, 15);
+    assert.equal(janMetrics.summary.principalCollected, 0);
+    assert.equal(janMetrics.summary.interestCollected, 0);
+});
+
+test('counts previously activated terminal contracts once per customer', () => {
+    const sampleContracts = [
+        {
+            _id: 'terminated-contract',
+            status: 'terminated',
+            data: { customerId: 'CUS-012' },
+            disbursement: { amount: 120, date: '2026-12-01' },
+        },
+        {
+            _id: 'killed-contract',
+            status: 'killed',
+            data: { customerId: 'CUS-012' },
+            disbursement: { amount: 80, date: '2026-12-02' },
+        },
+        {
+            _id: 'never-activated',
+            status: 'pending_schedule',
+            data: { customerId: 'CUS-013' },
+            accountingStatus: 'Disbursed',
+            disbursement: { amount: 50, date: '2026-12-03' },
+        },
+    ];
+
+    const metrics = buildDashboardMetrics(sampleContracts, { isAll: true }, '2026-12-31');
+
+    assert.equal(metrics.summary.principalDisbursed, 200);
+    assert.equal(metrics.summary.customerCount, 1);
+    assert.equal(metrics.contractCounts.total, 2);
 });
 
 test('excludes paid floating-point installments and paid-off remainders from lateCustomerCount', () => {
@@ -972,4 +1093,41 @@ test('excludes paid floating-point installments and paid-off remainders from lat
     const metrics = buildDashboardMetrics(sampleContracts, { isAll: true }, '2026-12-29');
     assert.equal(metrics.summary.lateCustomerCount, 0);
     assert.deepEqual(metrics.details.lateCustomerCount, []);
+});
+
+test('excludes paid schedule fees from principal and interest paid when calculating outstanding balances', () => {
+    const metrics = buildDashboardMetrics([{
+        _id: 'partially-paid-with-fee',
+        status: 'activated',
+        dailyPenaltyAmount: 1,
+        disbursement: { amount: 100, date: '2026-11-01' },
+        paymentSchedule: {
+            finalizedAt: '2026-11-01',
+            totalPrincipal: 100,
+            rows: [{
+                month: 1,
+                dueDate: '2026-12-01',
+                principal: 100,
+                interest: 20,
+                customerPaid: 120,
+                otherPaid: 30,
+                otherCharges: [{ amount: 30, reason: 'System Fee' }],
+                payments: [{
+                    status: 'Paid',
+                    date: '2026-12-02',
+                    paymentAmount: 120,
+                    otherAmount: 30,
+                }],
+            }],
+        },
+    }], { isAll: true }, '2026-12-10');
+
+    assert.equal(metrics.summary.principalDisbursed, 100);
+    assert.equal(metrics.summary.principalCollected, 75);
+    assert.equal(metrics.summary.principalOutstanding, 25);
+    assert.equal(metrics.summary.interestCollected, 15);
+    assert.equal(metrics.summary.interestOutstanding, 5);
+    assert.equal(metrics.summary.penaltyOutstanding, 9);
+    assert.equal(metrics.summary.lateCustomerCount, 1);
+    assert.equal(metrics.details.lateCustomerCount[0].value, 39);
 });

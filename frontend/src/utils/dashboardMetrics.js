@@ -121,14 +121,6 @@ function getLatestContractContactVia(contract) {
     return String(latest?.contactVia || '').trim();
 }
 
-function getScheduleCollectionDate(paymentDate, dueDate) {
-    const paidDate = getDateOnly(paymentDate);
-    const scheduledDate = getDateOnly(dueDate);
-    return paidDate && scheduledDate && paidDate < scheduledDate
-        ? scheduledDate
-        : paidDate;
-}
-
 function getPaidNonComplianceCharge(row, otherPaid, otherAmount) {
     const systemFeeTotal = getSystemFeeTotal(row);
     const nonComplianceTotal = getNonComplianceTotal(row);
@@ -187,6 +179,19 @@ function hasDisbursedRecord(contract) {
         || contract.accountingStatus === 'Disbursed';
 }
 
+const ACTIVATED_CONTRACT_STATUSES = new Set([
+    'activated',
+    'pending_redeem',
+    'pending_unenrole',
+    'redeemed',
+    'terminated',
+    'killed',
+]);
+
+function hasBeenActivated(contract) {
+    return ACTIVATED_CONTRACT_STATUSES.has(contract?.status);
+}
+
 function getDisbursementDate(contract) {
     return getDateOnly(
         contract?.disbursement?.date
@@ -213,6 +218,31 @@ function getStatusEventDate(contract) {
     );
 }
 
+function getPaymentDate(payment) {
+    return getDateOnly(
+        payment.date || payment.paidDate || payment.checkedDate || payment.checkedAt || payment.recordedAt,
+    );
+}
+
+function getContractClosureDate(contract) {
+    if (['pending_redeem', 'pending_unenrole', 'redeemed'].includes(contract.status)) {
+        return getDateOnly(contract.redemption?.redeemedAt || contract.redemption?.requestedAt);
+    }
+    if (contract.status === 'terminated') {
+        return getDateOnly(contract.termination?.unenroledAt || contract.termination?.date);
+    }
+    if (contract.status === 'cancelled') {
+        return getDateOnly(contract.cancellation?.date);
+    }
+    return '';
+}
+
+function isContractActiveOnDate(contract, date) {
+    if (contract.status === 'activated') return true;
+    const closureDate = getContractClosureDate(contract);
+    return Boolean(closureDate && closureDate > date);
+}
+
 function getAllocationBreakdown(payment, allocation, scheduleRows) {
     const targetMonth = Number(allocation.month);
     const row = scheduleRows.find((scheduleRow, index) => (
@@ -226,8 +256,18 @@ function getAllocationBreakdown(payment, allocation, scheduleRows) {
     const allocatedAmount = amount(allocation.amount);
     const allocatedOther = amount(allocation.otherAmount);
     const customerPaid = amount(row.customerPaid);
+    const payments = Array.isArray(row.payments) ? row.payments : [];
+    const paymentIndex = payments.indexOf(payment);
+    const priorPayments = paymentIndex >= 0 ? payments.slice(0, paymentIndex) : payments;
+    const otherPaidBeforePayoff = getOtherPaidBeforePayment(payment, row, allocatedOther);
+    const latePenaltyPaidBeforePayoff = priorPayments
+        .filter((priorPayment) => isConfirmedPayment(priorPayment) && priorPayment.kind !== 'payoff')
+        .reduce((total, priorPayment) => total + amount(priorPayment.penaltyAmount), 0);
     const paidBeforePayoff = ['Paid', 'Paid off'].includes(payment.status)
-        ? Math.max(0, customerPaid - allocatedAmount)
+        ? Math.max(
+            0,
+            customerPaid - allocatedAmount - otherPaidBeforePayoff - latePenaltyPaidBeforePayoff,
+        )
         : customerPaid;
     const outstandingBase = Math.max(0, baseDue - paidBeforePayoff);
     const amountForSchedule = Math.max(0, allocatedAmount - allocatedOther);
@@ -243,7 +283,8 @@ function getAllocationBreakdown(payment, allocation, scheduleRows) {
 function getPaymentBreakdown(payment, currentRow, scheduleRows) {
     const isNonCompliance = payment.kind === 'penalty'
         || /^non-compliance(?:-|$)/i.test(String(payment.paymentType || ''));
-    if (isNonCompliance) return { principal: 0, interest: 0, latePenalty: 0 };
+    const isOtherPayment = ['other', 'system_fee', 'systemFee'].includes(payment.kind);
+    if (isNonCompliance || isOtherPayment) return { principal: 0, interest: 0, latePenalty: 0 };
 
     if (payment.kind === 'payoff' && Array.isArray(payment.allocations) && payment.allocations.length) {
         return payment.allocations.reduce((totals, allocation) => {
@@ -261,7 +302,11 @@ function getPaymentBreakdown(payment, currentRow, scheduleRows) {
     if (baseDue <= 0) return { principal: 0, interest: 0, latePenalty: 0 };
 
     const latePenalty = amount(payment.penaltyAmount);
-    const basePaid = Math.max(0, Math.min(amount(payment.paymentAmount) - latePenalty, baseDue));
+    const otherAmount = amount(payment.otherAmount ?? payment.systemFeeAmount);
+    const basePaid = Math.max(
+        0,
+        Math.min(amount(payment.paymentAmount) - latePenalty - otherAmount, baseDue),
+    );
     const ratio = basePaid / baseDue;
     return {
         principal: principal * ratio,
@@ -281,8 +326,16 @@ export function buildDashboardMetrics(
     requestedChartGranularity = 'auto',
 ) {
     const allContracts = Array.isArray(contracts) ? contracts : [];
-    const finalizedContracts = allContracts.filter((contract) => contract.paymentSchedule?.finalizedAt);
-    const allDisbursedPool = allContracts.filter(hasDisbursedRecord);
+    const activatedContracts = allContracts.filter(hasBeenActivated);
+    const currentActivatedContracts = allContracts.filter((contract) => contract.status === 'activated');
+    const finalizedContracts = activatedContracts.filter((contract) => contract.paymentSchedule?.finalizedAt);
+    const allDisbursedPool = activatedContracts.filter(hasDisbursedRecord);
+    const todayDate = getDateOnly(today);
+    const requestedSnapshotDate = range?.isAll ? todayDate : getDateOnly(range?.end);
+    const snapshotDate = requestedSnapshotDate && requestedSnapshotDate < todayDate
+        ? requestedSnapshotDate
+        : todayDate;
+    const snapshotDay = dateNumber(snapshotDate);
     const renewedContractIds = getRenewedContractIds(allDisbursedPool, () => true, {
         includeRenewalMarkedContracts: false,
     });
@@ -292,12 +345,12 @@ export function buildDashboardMetrics(
     const dueRows = [];
     const paidPayments = [];
     const lateByContract = new Map();
+    let principalCollectedAsOfSnapshot = 0;
 
     finalizedContracts.forEach((contract) => {
         const scheduleRows = Array.isArray(contract.paymentSchedule.rows)
             ? contract.paymentSchedule.rows
             : [];
-        const includeOutstandingForRange = isDateInRange(getDisbursementDate(contract), range);
         const dailyPenalty = amount(contract.dailyPenaltyAmount ?? 1);
         const allPayments = scheduleRows.flatMap((row, rowIndex) => (
             (Array.isArray(row.payments) ? row.payments : [])
@@ -309,9 +362,15 @@ export function buildDashboardMetrics(
                     paymentIndex,
                 }))
         ));
+        const paymentsAsOfSnapshot = allPayments.filter(({ payment }) => {
+            const paymentDate = getPaymentDate(payment);
+            return paymentDate
+                ? paymentDate <= snapshotDate
+                : Boolean(range?.isAll);
+        });
         const payoffCoveredMonths = new Set();
         let confirmedPayoffStartMonth = null;
-        allPayments.forEach(({ payment, row, rowIndex }) => {
+        paymentsAsOfSnapshot.forEach(({ payment, row, rowIndex }) => {
             if (payment.kind === 'payoff') {
                 if (Array.isArray(payment.allocations) && payment.allocations.length) {
                     payment.allocations.forEach((allocation) => {
@@ -331,6 +390,9 @@ export function buildDashboardMetrics(
                 }
             }
         });
+        const disbursementDate = getDateOnly(getDisbursementDate(contract));
+        const includeOutstandingForRange = range?.isAll
+            || Boolean(disbursementDate && disbursementDate <= snapshotDate);
 
         scheduleRows.forEach((row, rowIndex) => {
             const month = Number(row.month || rowIndex + 1);
@@ -339,8 +401,7 @@ export function buildDashboardMetrics(
             const baseDue = roundMoney(principal + interest);
             const dueDate = getDateOnly(row.dueDate);
             const dueDay = dateNumber(dueDate);
-            const todayDay = dateNumber(today);
-            const rowPayments = allPayments.filter(({ row: paymentRow, payment }) => {
+            const rowPayments = paymentsAsOfSnapshot.filter(({ row: paymentRow, payment }) => {
                 if (payment.kind === 'payoff') {
                     return (payment.allocations || []).some((allocation) => Number(allocation.month) === month);
                 }
@@ -359,21 +420,58 @@ export function buildDashboardMetrics(
                 }
                 return total + amount(payment.penaltyAmount);
             }, 0));
-            const customerPaid = roundMoney(amount(row.customerPaid));
-            const rawPaidBase = Math.min(baseDue, Math.max(0, customerPaid - paidLatePenalty));
+            const hasRecordedSchedulePayment = (Array.isArray(row.payments) ? row.payments : [])
+                .some((payment) => isConfirmedPayment(payment) && payment.kind !== 'penalty');
+            const legacyPaidDate = getDateOnly(
+                row.paidDate || row.customerPaidDate || row.paymentDate || row.paidAt,
+            );
+            const legacyPaidBySnapshot = range?.isAll
+                || Boolean(legacyPaidDate && legacyPaidDate <= snapshotDate);
+            const customerPaid = range?.isAll
+                ? roundMoney(amount(row.customerPaid))
+                : hasRecordedSchedulePayment
+                    ? roundMoney(rowPayments.reduce((total, { payment }) => {
+                        if (payment.kind === 'penalty') return total;
+                        if (payment.kind === 'payoff') {
+                            const allocation = (payment.allocations || []).find(
+                                (entry) => Number(entry.month) === month,
+                            );
+                            return total + amount(allocation?.amount);
+                        }
+                        return total + amount(payment.paymentAmount);
+                    }, 0))
+                    : legacyPaidBySnapshot ? roundMoney(amount(row.customerPaid)) : 0;
+            const otherPaid = range?.isAll
+                ? roundMoney(amount(row.otherPaid))
+                : hasRecordedSchedulePayment
+                    ? roundMoney(rowPayments.reduce((total, { payment }) => {
+                        if (payment.kind === 'penalty') return total;
+                        if (payment.kind === 'payoff') {
+                            const allocation = (payment.allocations || []).find(
+                                (entry) => Number(entry.month) === month,
+                            );
+                            return total + amount(allocation?.otherAmount);
+                        }
+                        return total + amount(payment.otherAmount ?? payment.systemFeeAmount);
+                    }, 0))
+                    : legacyPaidBySnapshot ? roundMoney(amount(row.otherPaid)) : 0;
+            const rawPaidBase = Math.min(baseDue, Math.max(0, customerPaid - otherPaid - paidLatePenalty));
             const paidBase = baseDue - rawPaidBase <= 0.005 ? baseDue : rawPaidBase;
             const paidRatio = baseDue > 0 ? paidBase / baseDue : 0;
             const unpaidBase = roundMoney(Math.max(0, baseDue - paidBase));
-            const lateDays = !isPaidOffRow && unpaidBase > 0.005 && dueDay !== null && todayDay !== null
-                ? Math.max(0, todayDay - dueDay)
+            if (includeOutstandingForRange) {
+                principalCollectedAsOfSnapshot += principal * paidRatio;
+            }
+            const lateDays = !isPaidOffRow && unpaidBase > 0.005 && dueDay !== null && snapshotDay !== null
+                ? Math.max(0, snapshotDay - dueDay)
                 : 0;
             const waivedDays = amount(row.penaltyWaivedDays);
             const penaltyDays = !isPaidOffRow && unpaidBase > 0.005
-                ? Math.max(amount(row.penaltyDays), Math.max(0, lateDays - waivedDays))
+                ? Math.max(range?.isAll ? amount(row.penaltyDays) : 0, Math.max(0, lateDays - waivedDays))
                 : 0;
             const penaltyDue = penaltyDays * dailyPenalty;
             const penaltyOutstanding = Math.max(0, penaltyDue - paidLatePenalty);
-            const otherRemaining = Math.max(0, getOtherChargesTotal(row) - amount(row.otherPaid));
+            const otherRemaining = Math.max(0, getOtherChargesTotal(row) - otherPaid);
             if (includeOutstandingForRange) {
                 dueRows.push({
                     contractId: String(contract._id || contract.id || ''),
@@ -384,10 +482,12 @@ export function buildDashboardMetrics(
                 });
             }
 
-            if (contract.status === 'activated'
+            if (includeOutstandingForRange
+                && isContractActiveOnDate(contract, snapshotDate)
                 && !isPaidOffRow
                 && lateDays > 0
-                && isDateInRange(dueDate, range)) {
+                && dueDate
+                && dueDate <= snapshotDate) {
                 const contractKey = String(contract._id || contract.id || '');
                 const rowOverdueAmount = unpaidBase + penaltyOutstanding + otherRemaining;
                 const existingLate = lateByContract.get(contractKey);
@@ -421,21 +521,8 @@ export function buildDashboardMetrics(
             const payments = (Array.isArray(row.payments) ? row.payments : [])
                 .filter(isConfirmedPayment);
             payments.forEach((payment, paymentIndex) => {
-                const paymentDate = getDateOnly(
-                    payment.date || payment.paidDate || payment.checkedDate || payment.checkedAt || payment.recordedAt,
-                );
-                const isNonCompliance = payment.kind === 'penalty'
-                    || /^non-compliance(?:-|$)/i.test(String(payment.paymentType || ''));
-                const firstPayoffMonth = Number(payment.allocations?.[0]?.month);
-                const firstPayoffRow = payment.kind === 'payoff'
-                    ? scheduleRows.find((scheduleRow, index) => (
-                        Number(scheduleRow.month || index + 1) === firstPayoffMonth
-                    ))
-                    : null;
-                const scheduledDueDate = firstPayoffRow?.dueDate || dueDate;
-                const collectionDate = isNonCompliance
-                    ? paymentDate
-                    : getScheduleCollectionDate(paymentDate, scheduledDueDate);
+                const paymentDate = getPaymentDate(payment);
+                const collectionDate = paymentDate;
                 if (!isDateInRange(collectionDate, range)) return;
                 const breakdown = getPaymentBreakdown(payment, row, scheduleRows);
                 paidPayments.push({
@@ -458,7 +545,7 @@ export function buildDashboardMetrics(
                 const paymentDate = getDateOnly(
                     row.paidDate || row.customerPaidDate || row.paymentDate || row.paidAt,
                 );
-                const collectionDate = getScheduleCollectionDate(paymentDate, dueDate);
+                const collectionDate = paymentDate;
                 if (isDateInRange(collectionDate, range)) {
                     paidPayments.push({
                         contractId: String(contract._id || contract.id || ''),
@@ -472,7 +559,7 @@ export function buildDashboardMetrics(
                         nonCompliancePenalty: getPaidNonComplianceCharge(
                             row,
                             0,
-                            amount(row.otherPaid),
+                            otherPaid,
                         ),
                         kind: 'installment',
                         key: `${contract._id || contract.id}-${month}-legacy`,
@@ -503,7 +590,10 @@ export function buildDashboardMetrics(
     allDisbursedPool
         .filter((contract) => (
             !contract.paymentSchedule?.finalizedAt
-            && isDateInRange(getDisbursementDate(contract), range)
+            && (range?.isAll || (
+                getDateOnly(getDisbursementDate(contract))
+                && getDateOnly(getDisbursementDate(contract)) <= snapshotDate
+            ))
         ))
         .forEach((contract) => {
             dueRows.push({
@@ -522,9 +612,16 @@ export function buildDashboardMetrics(
         paidPayments.reduce((total, payment) => total + payment.nonCompliancePenalty, 0),
     );
     const totalCollected = roundMoney(paidPayments.reduce((total, payment) => total + payment.amount, 0));
-    const principalOutstanding = roundMoney(
-        dueRows.reduce((total, row) => total + row.principalOutstanding, 0),
-    );
+    const principalDisbursedAsOfSnapshot = roundMoney(allDisbursedPool.reduce((total, contract) => {
+        const disbursementDate = getDateOnly(getDisbursementDate(contract));
+        return total + (range?.isAll || (disbursementDate && disbursementDate <= snapshotDate)
+            ? getDisbursementAmount(contract)
+            : 0);
+    }, 0));
+    const principalOutstanding = roundMoney(Math.max(
+        0,
+        principalDisbursedAsOfSnapshot - principalCollectedAsOfSnapshot,
+    ));
     const interestOutstanding = roundMoney(
         dueRows.reduce((total, row) => total + row.interestOutstanding, 0),
     );
@@ -751,6 +848,11 @@ export function buildDashboardMetrics(
 
     const details = {
         principalDisbursed: principalDisbursedDetails,
+        activatedContractCount: currentActivatedContracts.map((contract) => ({
+            ...getDetailContract(contract),
+            value: 1,
+            principalValue: getDisbursementAmount(contract),
+        })),
         customerCount: Array.from(customerDetails.values()).map((detail) => ({
             ...detail,
             value: 1,
@@ -779,6 +881,11 @@ export function buildDashboardMetrics(
     const summary = {
         principal: principalDisbursed,
         principalDisbursed,
+        activatedContractCount: currentActivatedContracts.length,
+        activatedPrincipalTotal: roundMoney(currentActivatedContracts.reduce(
+            (total, contract) => total + getDisbursementAmount(contract),
+            0,
+        )),
         customerCount: getUniqueCount(disbursedContracts),
         principalCollected: collectedPrincipal,
         interestCollected: collectedInterest,

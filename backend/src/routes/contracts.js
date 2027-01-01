@@ -11,7 +11,12 @@ import {
   getTenantContext,
   runWithTenantContext,
 } from '../middleware/tenantContext.js';
-import { buildRedeemListFilter, parseContractListQuery } from '../utils/contractListQuery.js';
+import {
+  buildPendingUnenroleFilter,
+  buildRedeemListFilter,
+  buildRedeemedUnenroledFilter,
+  parseContractListQuery,
+} from '../utils/contractListQuery.js';
 import { sortRedeemedContracts } from '../utils/redeemSort.js';
 import { nextSequenceValue, releaseSequenceValue } from '../utils/sequence.js';
 import { prepareActivatedScheduleEdit } from '../utils/activatedScheduleEdit.js';
@@ -119,6 +124,7 @@ const stageFilters = {
   pending_terminate: { status: 'activated', 'termination.status': 'Pending Terminate' },
   rejected: { status: 'rejected' },
   redeemed: { status: { $in: ['pending_redeem', 'redeemed'] } },
+  redeemed_only: { status: 'redeemed' },
   terminated: { status: 'terminated' },
   killed_contract: { status: 'killed' },
   unenroled: {
@@ -131,6 +137,8 @@ const stageFilters = {
       { status: 'redeemed', deviceStatus: { $in: ['Enroled', 'Pending Unenrole', 'Unenrole'] } },
     ],
   },
+  pending_unenrole: buildPendingUnenroleFilter(),
+  redeemed_unenroled_only: buildRedeemedUnenroledFilter(),
   terminated_unenroled: { status: 'terminated', deviceStatus: 'Unenrole' },
   failed_enrole: { status: 'failed_enrole' },
   cancelled: { status: 'cancelled' },
@@ -202,7 +210,9 @@ export function supportsAllSubBrandListing(stage) {
 
 function getContractListFilter(stage, pagination) {
   const filters = [stageFilters[stage], pagination.filter];
-  if (stage === 'redeemed') filters.push(buildRedeemListFilter(pagination));
+  if (['redeemed', 'redeemed_only'].includes(stage)) {
+    filters.push(buildRedeemListFilter(pagination));
+  }
   return { $and: filters };
 }
 
@@ -316,6 +326,19 @@ function roundMoney(value) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
+export function addSystemFeeToPayoffAllocations(allocations, systemFeeAmount) {
+  if (!allocations.length || systemFeeAmount <= 0) return allocations;
+  return allocations.map((allocation, index) => (
+    index === 0
+      ? {
+        ...allocation,
+        amount: roundMoney(allocation.amount + systemFeeAmount),
+        otherAmount: roundMoney(allocation.otherAmount + systemFeeAmount),
+      }
+      : allocation
+  ));
+}
+
 function getCambodiaDate(value = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Phnom_Penh',
@@ -382,6 +405,11 @@ function isValidScheduleDate(value) {
   return date.getUTCFullYear() === year
     && date.getUTCMonth() === month - 1
     && date.getUTCDate() === day;
+}
+
+export function getUnenroleRequestDate(value) {
+  if (!isValidScheduleDate(value)) return null;
+  return new Date(`${value}T00:00:00.000+07:00`);
 }
 
 async function getSubBrandForContract(contract) {
@@ -763,6 +791,7 @@ router.get('/', async (req, res, next) => {
     const pagination = parseContractListQuery(req.query, {
       allowedDateFields: ['createdAt', 'registrationDate'],
       allowedRedemptionStatuses: stage === 'redeemed' ? ['Pending', 'Redeem', 'Renew'] : [],
+      allowedRedemptionTypes: ['redeemed', 'redeemed_only'].includes(stage) ? ['Redeem', 'Renew'] : [],
       allowedDeviceStatuses: stage === 'redeemed'
         ? ['Pending Unenrole', 'Enroled', 'Unenrole']
         : [],
@@ -1449,6 +1478,14 @@ router.patch('/:id/installments/payoff', async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid contract id' });
     }
 
+    const requestedSystemFeeAmount = req.body.systemFeeAmount === undefined
+      ? 0
+      : Number(req.body.systemFeeAmount);
+    if (!Number.isFinite(requestedSystemFeeAmount) || requestedSystemFeeAmount < 0) {
+      return res.status(400).json({ message: 'System Fee amount must be a non-negative number' });
+    }
+    const systemFeeAmount = roundMoney(requestedSystemFeeAmount);
+
     const orReceipt = requiredText(req.body.orReceipt, 'OR.Receipt');
     const paymentMethod = requiredText(req.body.paymentMethod, 'Payment account');
     const submittedBy = requiredText(req.body.submittedBy, 'Submit by');
@@ -1477,7 +1514,7 @@ router.patch('/:id/installments/payoff', async (req, res, next) => {
     }
     const dailyPenaltyAmount = await getDailyPenaltyAmountForContract(contract);
 
-    const allocations = rows.map((row, index) => {
+    const installmentAllocations = rows.map((row, index) => {
       const principal = Number(row.principal);
       const interest = Number(row.interest);
       const customerPaid = Number(row.customerPaid) || 0;
@@ -1497,6 +1534,7 @@ router.patch('/:id/installments/payoff', async (req, res, next) => {
         ? { month: Number(row.month || index + 1), amount, otherAmount }
         : null;
     }).filter(Boolean);
+    const allocations = addSystemFeeToPayoffAllocations(installmentAllocations, systemFeeAmount);
     const paymentAmount = roundMoney(allocations.reduce((total, allocation) => total + allocation.amount, 0));
     if (paymentAmount <= 0 || !allocations.length) {
       return res.status(409).json({ message: 'This contract has no outstanding balance to pay off' });
@@ -1520,11 +1558,13 @@ router.patch('/:id/installments/payoff', async (req, res, next) => {
       otherReason: rows
         .map((row) => getOtherChargesReason(row))
         .filter(Boolean)
+        .concat(systemFeeAmount > 0 ? ['Payoff System Fee'] : [])
         .join('; '),
       systemFeeAmount: roundMoney(allocations.reduce((total, allocation) => total + allocation.otherAmount, 0)),
       systemFeeReason: rows
         .map((row) => getOtherChargesReason(row))
         .filter(Boolean)
+        .concat(systemFeeAmount > 0 ? ['Payoff System Fee'] : [])
         .join('; '),
       allocations,
       paymentMethod,
@@ -2557,6 +2597,11 @@ router.patch('/:id/actions', async (req, res, next) => {
       );
     } else if (action === 'requestRedeemUnenrole') {
       const unenroledBy = requiredText(details.unenroledBy, 'Unenrole By');
+      const unenroleDate = requiredText(details.unenroleDate, 'Unenrole Date');
+      const unenroleRequestedAt = getUnenroleRequestDate(unenroleDate);
+      if (!unenroleRequestedAt) {
+        return res.status(400).json({ message: 'A valid Unenrole Date is required' });
+      }
       const contract = await Contract.findOne({
         _id: req.params.id,
         status: 'redeemed',
@@ -2576,7 +2621,39 @@ router.patch('/:id/actions', async (req, res, next) => {
           $set: {
             deviceStatus: 'Pending Unenrole',
             'redemption.unenroledBy': unenroledBy,
-            'redemption.unenroleRequestedAt': new Date(),
+            'redemption.unenroleRequestedAt': unenroleRequestedAt,
+          },
+          $unset: { 'redemption.unenroleRejectedAt': 1 },
+        },
+        { new: true, runValidators: true },
+      );
+    } else if (action === 'rejectRedeemUnenrole') {
+      const pendingFilter = buildPendingUnenroleFilter();
+      const contract = await Contract.findOne({
+        $and: [
+          { _id: req.params.id },
+          pendingFilter,
+        ],
+      }).select('updatedAt').lean();
+      if (!contract) {
+        return res.status(409).json({ message: 'Contract is not awaiting device unenrolment' });
+      }
+      updated = await Contract.findOneAndUpdate(
+        {
+          $and: [
+            { _id: req.params.id, updatedAt: contract.updatedAt },
+            pendingFilter,
+          ],
+        },
+        {
+          $set: {
+            status: 'redeemed',
+            deviceStatus: 'Enroled',
+            'redemption.unenroleRejectedAt': new Date(),
+          },
+          $unset: {
+            'redemption.unenroleRequestedAt': 1,
+            'redemption.unenroledBy': 1,
           },
         },
         { new: true, runValidators: true },

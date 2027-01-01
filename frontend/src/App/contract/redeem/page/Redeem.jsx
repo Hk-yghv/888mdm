@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { FaMobileAlt, FaHandHoldingUsd } from 'react-icons/fa';
 
 import HorizontalTabPanel from '../../../components/HorizontalTabPanel';
+import CustomSelect from '../../applicent/components/create_contract/CustomSelect';
 import { SubpageAccessDenied, useSubpageTabs } from '../../../../utils/pageTabPermissions';
 import TableRedeem from '../components/TableRedeem';
 import TableUnenroleDevice from '../components/TableUnenroleDevice';
@@ -10,29 +11,42 @@ import ContractListFilterBar from '../../components/ContractListFilterBar';
 import useContractListFilters from '../../hooks/useContractListFilters';
 
 const Redeem = () => {
-    const { activeTab, setActiveTab, visibleTabs, canReadTab } = useSubpageTabs(
+    const { canReadTab } = useSubpageTabs(
         '/contract/redeem/redeem_list',
         ['redeem', 'unenrole'],
         'redeem',
     );
+    const [requestedTab, setRequestedTab] = useState('pendingRedeem');
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage, setItemsPerPage] = useState(10);
+    const [redemptionType, setRedemptionType] = useState('');
     const { query, search, setSearch, handleDateFilter, initialRange } = useContractListFilters(
         currentPage,
         itemsPerPage,
         setCurrentPage,
-        { defaultCurrentMonth: true },
     );
+    const visibleTabs = [];
+    if (canReadTab('redeem')) visibleTabs.push('pendingRedeem', 'redeem');
+    if (canReadTab('unenrole')) visibleTabs.push('pendingUnenrole', 'unenrole');
+    const activeTab = visibleTabs.includes(requestedTab) ? requestedTab : visibleTabs[0] || '';
 
     useEffect(() => {
         setCurrentPage(1);
     }, [activeTab]);
 
-    const [counts, setCounts] = useState({ redeem: 0, unenrole: 0 });
-    const redeemCount = counts.redeem;
-    const unenroleCount = counts.unenrole;
-    const currentTotal = activeTab === 'redeem' ? redeemCount : unenroleCount;
-    const currentTabLabel = activeTab === 'redeem' ? 'Redeem' : 'Unenrole Device';
+    const [counts, setCounts] = useState({
+        redeem: 0,
+        unenrole: 0,
+        pendingRedeem: 0,
+        pendingUnenrole: 0,
+    });
+    const currentTotal = counts[activeTab] || 0;
+    const currentTabLabel = {
+        pendingRedeem: 'Pending Redeem',
+        redeem: 'Redeemed',
+        pendingUnenrole: 'Pending Unenrole',
+        unenrole: 'Unenrole',
+    }[activeTab] || 'Contracts';
 
     useEffect(() => {
         const pageCount = Math.max(1, Math.ceil(currentTotal / itemsPerPage));
@@ -52,6 +66,22 @@ const Redeem = () => {
                     </div>
 
                     <div className='flex items-center gap-4'>
+                        {(activeTab === 'pendingRedeem' || activeTab === 'redeem') && (
+                            <CustomSelect
+                                value={redemptionType}
+                                onChange={(value) => {
+                                    setRedemptionType(value);
+                                    setCurrentPage(1);
+                                }}
+                                options={[
+                                    { value: '', label: 'Both (Redeem / Renew)' },
+                                    { value: 'Redeem', label: 'Redeem only' },
+                                    { value: 'Renew', label: 'Renew only' },
+                                ]}
+                                ariaLabel='Filter by Redeem or Renew'
+                                className='w-52'
+                            />
+                        )}
                         <ContractListFilterBar
                             search={search}
                             onSearchChange={setSearch}
@@ -61,36 +91,58 @@ const Redeem = () => {
                     </div>
                 </header>
 
-                {/* ============ Sub Tabs: Redeem & Unenrole Device ============ */}
+                {/* ============ Status Tabs ============ */}
                 <div className='flex items-center gap-2 mt-4 border-b border-gray-200 select-none shrink-0'>
-                    {/* Tab 1: Redeem */}
                     <button
                         hidden={!canReadTab('redeem')}
                         type='button'
-                        onClick={() => setActiveTab('redeem')}
+                        onClick={() => setRequestedTab('pendingRedeem')}
+                        className={`flex items-center gap-2 px-5 py-2.5 font-semibold text-xs tracking-wide transition border-b-2 cursor-pointer ${activeTab === 'pendingRedeem'
+                            ? 'border-blue-950 text-blue-950 font-bold bg-white rounded-t-[5px]'
+                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                            }`}
+                    >
+                        <FaHandHoldingUsd className={`text-base ${activeTab === 'pendingRedeem' ? 'text-blue-950' : 'text-gray-400'}`} />
+                        <span className='text-[11pt]'>Pending Redeem</span>
+                    </button>
+
+                    <button
+                        hidden={!canReadTab('redeem')}
+                        type='button'
+                        onClick={() => setRequestedTab('redeem')}
                         className={`flex items-center gap-2 px-5 py-2.5 font-semibold text-xs tracking-wide transition border-b-2 cursor-pointer ${activeTab === 'redeem'
                             ? 'border-blue-950 text-blue-950 font-bold bg-white rounded-t-[5px]'
                             : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                             }`}
                     >
                         <FaHandHoldingUsd className={`text-base ${activeTab === 'redeem' ? 'text-blue-950' : 'text-gray-400'}`} />
-                        <span className='text-[11pt]'>Redeem</span>
-
+                        <span className='text-[11pt]'>Redeemed</span>
                     </button>
 
-                    {/* Tab 2: Unenrole Device */}
                     <button
                         hidden={!canReadTab('unenrole')}
                         type='button'
-                        onClick={() => setActiveTab('unenrole')}
+                        onClick={() => setRequestedTab('pendingUnenrole')}
+                        className={`flex items-center gap-2 px-5 py-2.5 font-semibold text-xs tracking-wide transition border-b-2 cursor-pointer ${activeTab === 'pendingUnenrole'
+                            ? 'border-blue-950 text-blue-950 font-bold bg-white rounded-t-[5px]'
+                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                            }`}
+                    >
+                        <FaMobileAlt className={`text-sm ${activeTab === 'pendingUnenrole' ? 'text-blue-950' : 'text-gray-400'}`} />
+                        <span className='text-[11pt]'>Pending Unenrole</span>
+                    </button>
+
+                    <button
+                        hidden={!canReadTab('unenrole')}
+                        type='button'
+                        onClick={() => setRequestedTab('unenrole')}
                         className={`flex items-center gap-2 px-5 py-2.5 font-semibold text-xs tracking-wide transition border-b-2 cursor-pointer ${activeTab === 'unenrole'
                             ? 'border-blue-950 text-blue-950 font-bold bg-white rounded-t-[5px]'
                             : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                             }`}
                     >
                         <FaMobileAlt className={`text-sm ${activeTab === 'unenrole' ? 'text-blue-950' : 'text-gray-400'}`} />
-                        <span className='text-[11pt]'>Unenrole Device</span>
-
+                        <span className='text-[11pt]'>Unenrole</span>
                     </button>
                 </div>
 
@@ -100,10 +152,31 @@ const Redeem = () => {
                     tabOrder={visibleTabs}
                     className='mt-3 border border-gray-200 rounded-[5px] overflow-auto flex-1 min-h-0 shadow-sm bg-white'
                 >
-                    {activeTab === 'redeem' ? (
-                        <TableRedeem onCountChange={(count) => setCounts((current) => ({ ...current, redeem: count }))} currentPage={currentPage} itemsPerPage={itemsPerPage} query={query} />
+                    {activeTab === 'redeem' || activeTab === 'pendingRedeem' ? (
+                        <TableRedeem
+                            onCountChange={(count) => setCounts((current) => ({
+                                ...current,
+                                [activeTab === 'pendingRedeem' ? 'pendingRedeem' : 'redeem']: count,
+                            }))}
+                            currentPage={currentPage}
+                            itemsPerPage={itemsPerPage}
+                            query={activeTab === 'pendingRedeem'
+                                ? { ...query, redemptionStatus: 'Pending', redemptionType }
+                                : { ...query, redemptionType }}
+                            redeemedOnly={activeTab === 'redeem'}
+                        />
                     ) : (
-                        <TableUnenroleDevice onCountChange={(count) => setCounts((current) => ({ ...current, unenrole: count }))} currentPage={currentPage} itemsPerPage={itemsPerPage} query={query} />
+                        <TableUnenroleDevice
+                            onCountChange={(count) => setCounts((current) => ({
+                                ...current,
+                                [activeTab === 'pendingUnenrole' ? 'pendingUnenrole' : 'unenrole']: count,
+                            }))}
+                            currentPage={currentPage}
+                            itemsPerPage={itemsPerPage}
+                            query={query}
+                            pendingOnly={activeTab === 'pendingUnenrole'}
+                            unenroledOnly={activeTab === 'unenrole'}
+                        />
                     )}
                 </HorizontalTabPanel>
 

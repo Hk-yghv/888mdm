@@ -18,6 +18,7 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
   const toDate = query?.toDate;
   const dateField = query?.dateField;
   const redemptionStatus = query?.redemptionStatus;
+  const redemptionType = query?.redemptionType;
   const deviceStatus = query?.deviceStatus;
   const isPaginated = Boolean(query);
 
@@ -37,6 +38,7 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
           toDate,
           dateField,
           redemptionStatus,
+          redemptionType,
           deviceStatus,
         });
         if (requestId !== requestIdRef.current) return;
@@ -68,6 +70,7 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
     toDate,
     dateField,
     redemptionStatus,
+    redemptionType,
     deviceStatus,
   ]);
 
@@ -89,6 +92,7 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
           toDate,
           dateField,
           redemptionStatus,
+          redemptionType,
           deviceStatus,
           cursor: previousCursor,
         });
@@ -126,6 +130,7 @@ export default function useContractList(stage, onCountChange, includeAllSubBrand
     toDate,
     dateField,
     redemptionStatus,
+    redemptionType,
     deviceStatus,
   ]);
 

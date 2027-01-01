@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FaDollarSign } from 'react-icons/fa';
-import { MdAdd, MdClose } from 'react-icons/md';
+import { MdClose } from 'react-icons/md';
 import { getNextOrReceiptNumber } from '../../../../services/contracts';
 import { listProductSettings } from '../../../../services/productSettings';
 import formatContractNumber from '../../../contract/utils/formatContractNumber';
@@ -110,8 +110,8 @@ export default function RepaymentSchedule({
     const [remark, setRemark] = useState('');
     const [comment, setComment] = useState('');
     const [submittedBy, setSubmittedBy] = useState('');
-    const [moreAmount, setMoreAmount] = useState('');
-    const [moreReason, setMoreReason] = useState('');
+    const [nonComplianceAmount, setNonComplianceAmount] = useState('');
+    const [payoffSystemFee, setPayoffSystemFee] = useState('');
     const [redeemedBy, setRedeemedBy] = useState('');
     const [redemptionType, setRedemptionType] = useState('Redeem');
     const [waiveDays, setWaiveDays] = useState('1');
@@ -221,6 +221,10 @@ export default function RepaymentSchedule({
     }), [installments, paidOffMonth]);
     const nextUnpaidInstallment = tableRows.find((item) => item.remainingDue > 0.005);
     const payoffAmount = tableRows.reduce((total, item) => total + item.remainingDue, 0);
+    const payoffSystemFeeAmount = Number(payoffSystemFee);
+    const totalPayoffAmount = payoffAmount + (
+        Number.isFinite(payoffSystemFeeAmount) && payoffSystemFeeAmount >= 0 ? payoffSystemFeeAmount : 0
+    );
     const canRequestRedeem = contract.status === 'activated'
         && tableRows.length > 0
         && !tableRows.some((item) => item.pending)
@@ -340,6 +344,7 @@ export default function RepaymentSchedule({
         setRemark('');
         setComment('');
         setSubmittedBy('');
+        setPayoffSystemFee('');
         setPaymentDate(getCambodiaDate());
         setPaymentTime(getCambodiaTime());
         setConfirming(false);
@@ -353,20 +358,10 @@ export default function RepaymentSchedule({
         setError('');
     };
 
-    const openMoreForm = (item) => {
-        setActiveForm({ type: 'more', month: item.installment });
-        setMoreAmount('');
-        setMoreReason('');
-        setConfirming(false);
-        setError('');
-        setOpenMoreMonth(null);
-    };
-
     const submitMoreCharge = async () => {
-        const amount = Number(moreAmount);
-        const isNonCompliance = activeForm?.type === 'penalty';
-        if (!selectedInstallment || !Number.isFinite(amount) || amount <= 0 || (!isNonCompliance && !moreReason.trim())) {
-            setError(isNonCompliance ? 'សូមបញ្ចូលចំនួនទឹកប្រាក់ Non-Compliance' : 'សូមបញ្ចូលចំនួនទឹកប្រាក់ និងមូលហេតុ');
+        const amount = Number(nonComplianceAmount);
+        if (!selectedInstallment || !Number.isFinite(amount) || amount <= 0) {
+            setError('សូមបញ្ចូលចំនួនទឹកប្រាក់ Non-Compliance');
             return;
         }
         setSaving(true);
@@ -374,9 +369,9 @@ export default function RepaymentSchedule({
         try {
             await onSubmitMore(selectedInstallment.installment, {
                 amount,
-                reason: isNonCompliance ? 'Non-Compliance' : moreReason.trim(),
-                category: isNonCompliance ? 'nonCompliance' : 'systemFee',
-                ...(isNonCompliance ? { comment: comment.trim() } : {}),
+                reason: 'Non-Compliance',
+                category: 'nonCompliance',
+                comment: comment.trim(),
             });
         } catch (requestError) {
             setError(requestError.message || 'Could not add the extra charge');
@@ -387,6 +382,10 @@ export default function RepaymentSchedule({
 
     const submitPayment = async () => {
         const isPayoff = activeForm?.type === 'payoff';
+        if (isPayoff && (!Number.isFinite(payoffSystemFeeAmount) || payoffSystemFeeAmount < 0)) {
+            setError('សូមបញ្ចូលចំនួន System Fee ដែលត្រឹមត្រូវ');
+            return;
+        }
         if ((!isPayoff && !selectedInstallment) || !orReceipt.trim() || !paymentMethod || (showAccountFields && (!fromAccount.trim() || !toAccount.trim())) || !submittedBy.trim()) {
             setError('សូមបំពេញ OR.Receipt ព័ត៌មានគណនី និងឈ្មោះអ្នកដាក់ស្នើ');
             return;
@@ -408,6 +407,7 @@ export default function RepaymentSchedule({
                 comment: comment.trim(),
                 date: toIsoDate(paymentDate),
                 time: paymentTime,
+                ...(isPayoff ? { systemFeeAmount: payoffSystemFeeAmount } : {}),
             };
             if (isPayoff) {
                 await onSubmitPayoff(details);
@@ -616,18 +616,6 @@ export default function RepaymentSchedule({
                                                             <FaDollarSign />
                                                         </button>
                                                     )}
-                                                    {canPay && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openMoreForm(item)}
-                                                            title="Add System Fee"
-                                                            aria-label={`Add System Fee for installment ${item.installment}`}
-                                                            className="flex h-7 cursor-pointer items-center justify-center gap-1 rounded-full bg-blue-100 px-2 text-blue-700 hover:bg-blue-200"
-                                                        >
-                                                            <MdAdd />
-                                                            <span>System Fee</span>
-                                                        </button>
-                                                    )}
                                                 </div>
                                             </td>
                                         </tr>
@@ -647,53 +635,19 @@ export default function RepaymentSchedule({
                                             ? 'Pay off contract balance'
                                             : activeForm.type === 'penalty'
                                                 ? `Non-Compliance · Month ${selectedInstallment.installment}`
-                                                : activeForm.type === 'more'
-                                                    ? `System Fee for Month ${selectedInstallment.installment}`
-                                                    : `Wave Penalty for Month ${selectedInstallment.installment}`}
+                                                : `Wave Penalty for Month ${selectedInstallment.installment}`}
                                 </h3>
                                 <button type="button" onClick={() => { setActiveForm(null); setConfirming(false); setError(''); }} className="text-sm text-gray-500 hover:text-gray-800">
                                     Cancel
                                 </button>
                             </div>
 
-                            {activeForm.type === 'more' ? (
-                                <div className="grid items-end gap-3 sm:grid-cols-3">
-                                    <label className="text-xs font-medium text-gray-700">
-                                        System Fee Amount
-                                        <input
-                                            type="number"
-                                            min="0.01"
-                                            step="0.01"
-                                            value={moreAmount}
-                                            onChange={(event) => setMoreAmount(event.target.value)}
-                                            disabled={saving}
-                                            className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm"
-                                        />
-                                    </label>
-                                    <label className="text-xs font-medium text-gray-700 sm:col-span-2">
-                                        System Fee Reason
-                                        <textarea
-                                            value={moreReason}
-                                            onChange={(event) => setMoreReason(event.target.value)}
-                                            disabled={saving}
-                                            rows={2}
-                                            maxLength={1000}
-                                            className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm"
-                                            placeholder="Enter the reason for this System Fee"
-                                        />
-                                    </label>
-                                    <div className="flex gap-2 sm:col-span-3">
-                                        <button type="button" disabled={saving} onClick={submitMoreCharge} className="rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
-                                            {saving ? 'Saving…' : 'Add System Fee'}
-                                        </button>
-                                    </div>
-                                </div>
-                            ) : activeForm.type === 'penalty' ? (
+                            {activeForm.type === 'penalty' ? (
                                 <div className="space-y-5">
                                     <div className="grid items-end gap-3 sm:grid-cols-3">
                                         <label className="text-xs font-medium text-gray-700">
                                             Non-Compliance Amount
-                                            <input type="number" min="0.01" step="0.01" value={moreAmount} onChange={(event) => setMoreAmount(event.target.value)} disabled={saving} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm" />
+                                            <input type="number" min="0.01" step="0.01" value={nonComplianceAmount} onChange={(event) => setNonComplianceAmount(event.target.value)} disabled={saving} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm" />
                                         </label>
                                         <div
                                             className="relative text-xs font-medium text-gray-700 sm:col-span-2"
@@ -801,8 +755,22 @@ export default function RepaymentSchedule({
                                     </label>
                                     <label className="text-xs font-medium text-gray-700">
                                         {activeForm.type === 'payoff' ? 'Full Payoff Amount' : 'Full Outstanding Amount'}
-                                        <input value={formatMoney(activeForm.type === 'payoff' ? payoffAmount : selectedInstallment.remainingDue)} readOnly className="mt-1 w-full rounded border border-gray-300 bg-gray-100 px-3 py-2 text-sm" />
+                                        <input value={formatMoney(activeForm.type === 'payoff' ? totalPayoffAmount : selectedInstallment.remainingDue)} readOnly className="mt-1 w-full rounded border border-gray-300 bg-gray-100 px-3 py-2 text-sm" />
                                     </label>
+                                    {activeForm.type === 'payoff' && (
+                                        <label className="text-xs font-medium text-gray-700">
+                                            System Fee (optional)
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="0.01"
+                                                value={payoffSystemFee}
+                                                onChange={(event) => setPayoffSystemFee(event.target.value)}
+                                                disabled={saving}
+                                                className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm"
+                                            />
+                                        </label>
+                                    )}
                                     {activeForm.type === 'payment' && (
                                         <>
                                             <label className="text-xs font-medium text-gray-700">
@@ -817,7 +785,7 @@ export default function RepaymentSchedule({
                                     )}
                                     {activeForm.type === 'payoff' ? (
                                         <p className="self-end rounded bg-blue-100 p-2 text-xs text-blue-900 lg:col-span-2">
-                                            Includes all outstanding installments and current penalties.
+                                            Includes all outstanding installments and current penalties, plus the System Fee entered above.
                                         </p>
                                     ) : (
                                         <>
