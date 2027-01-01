@@ -140,6 +140,7 @@ const Accounts = () => {
                     page: currentPage,
                     limit: 10,
                     search,
+                    forceRefresh: silent,
                 }),
                 listBrands({ includeAllBrands: isSuperAdmin }),
                 listSubBrands('', true, { includeAllBrands: isSuperAdmin }),

@@ -71,9 +71,12 @@ export async function listAccounts(options = {}) {
         if (options.search) params.set('search', options.search);
     }
     const suffix = params.toString() ? `?${params}` : '';
-    const payload = await request(suffix, {
-        headers: { 'Cache-Control': 'no-cache' },
-    });
+    const isPaginated = options.page !== undefined && options.limit !== undefined;
+    const payload = await request(suffix, isPaginated
+        ? options.forceRefresh
+            ? { cacheMode: 'reload', headers: { 'Cache-Control': 'no-cache' } }
+            : {}
+        : { headers: { 'Cache-Control': 'no-cache' } });
     if (!Array.isArray(payload.accounts)) throw new Error('The server returned an invalid Account list');
     if (options.page !== undefined && options.limit !== undefined) {
         if (!Number.isSafeInteger(payload.totalCount) || payload.totalCount < 0) {
