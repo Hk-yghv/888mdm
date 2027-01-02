@@ -73,7 +73,7 @@ app.use('/api/mail-configs', express.json({ limit: '1mb' }), requireAccountAuth,
 app.use('/api/team-organizations', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, teamOrganizationsRouter);
 app.use('/api/accounts', express.json({ limit: '8mb' }), requireAccountAuth, responseCache, accountsRouter);
 app.use('/api/scan', requireAccountAuth, requireApplicantScanPermission, express.json({ limit: '30mb' }), documentScanRouter);
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '15mb' }));
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', authRouter);

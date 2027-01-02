@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import HorizontalTabPanel from '../../../components/HorizontalTabPanel';
 import { SubpageAccessDenied, useSubpageTabs } from '../../../../utils/pageTabPermissions';
 import useContractList from '../../../contract/hooks/useContractList';
-import formatContractNumber from '../../../contract/utils/formatContractNumber';
 import ContractNumberLink from '../../../contract/components/ContractNumberLink';
 import formatDateTime from '../../../contract/utils/formatDateTime';
 import ReceiptLink from '../../Recipt/components/ReceiptLink';
@@ -10,6 +9,12 @@ import { getReceiptDetails } from '../../Recipt/utils/receiptDetails';
 import PaginationFooter from '../../../components/PaginationFooter';
 import CustomerIdLink from '../../../customer/CustomerIdLink';
 import DateFilterDropdown from '../../../components/DateFilterDropdown';
+import OrganizationPhotoViewer from '../../../teams/components/OrganizationPhotoViewer';
+import {
+    deleteHistoryPaymentImage,
+    getHistoryPaymentImage,
+    updateHistoryPaymentImage,
+} from '../../../../services/contracts';
 
 const parseFilterDate = (value) => {
     if (!value) return null;
@@ -69,6 +74,19 @@ const toAmount = (value) => {
     return Number.isFinite(amount) ? amount : 0;
 };
 
+const getHistoryImage = (source) => (
+    source?.historyImage
+    || source?.image
+    || (typeof source?.imageUrl === 'string' ? { url: source.imageUrl } : null)
+);
+
+const readImageAsBase64 = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the selected image.'));
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.readAsDataURL(file);
+});
+
 const formatStatus = (status) => {
     const paid = status === 'Paid' || status === 'Paid off';
     return (
@@ -87,17 +105,105 @@ const HistoryPayment = () => {
         ['payment', 'received'],
         'payment',
     );
-    const { contracts, loading, error } = useContractList('all');
+    const { contracts, loading, error, refresh } = useContractList('all');
     const [paymentPage, setPaymentPage] = useState(1);
     const [receivedPage, setReceivedPage] = useState(1);
     const [itemsPerPage, setItemsPerPage] = useState(10);
     const initialDateRange = useMemo(getCurrentMonthDateRange, []);
     const [dateRange, setDateRange] = useState(initialDateRange);
+    const [imagePreview, setImagePreview] = useState(null);
+    const [imageUploading, setImageUploading] = useState(false);
+    const [imageError, setImageError] = useState('');
+    const imageInputRef = useRef(null);
+    const uploadTargetRef = useRef(null);
 
     const handleDateFilter = (range) => {
         setDateRange(range);
         setPaymentPage(1);
         setReceivedPage(1);
+    };
+
+    const openImagePicker = (target) => {
+        uploadTargetRef.current = target;
+        setImageError('');
+        imageInputRef.current?.click();
+    };
+
+    const handleImageUpload = async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        const target = uploadTargetRef.current;
+        if (!target) return;
+        if (!file.type?.startsWith('image/')) {
+            setImageError('Please select an image file.');
+            return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            setImageError('Image size must be 10 MB or less.');
+            return;
+        }
+
+        setImageUploading(true);
+        setImageError('');
+        try {
+            const data = await readImageAsBase64(file);
+            const result = await updateHistoryPaymentImage(target.contractId, {
+                target: target.target,
+                rowIndex: target.rowIndex,
+                paymentIndex: target.paymentIndex,
+                image: {
+                    data,
+                    mimeType: file.type,
+                    name: file.name,
+                },
+            });
+            await refresh();
+            if (result.cleanupWarning) setImageError(result.cleanupWarning);
+        } catch (uploadError) {
+            setImageError(uploadError.message || 'Could not upload image.');
+        } finally {
+            setImageUploading(false);
+            uploadTargetRef.current = null;
+        }
+    };
+
+    const openHistoryImage = async (contractId, historyImage) => {
+        const imageId = historyImage?.id || historyImage?.publicId;
+        if (!imageId) return;
+        setImageError('');
+        try {
+            const blob = await getHistoryPaymentImage(contractId, imageId);
+            setImagePreview({
+                imageData: URL.createObjectURL(blob),
+                name: historyImage.name || 'Payment image',
+                revokeOnClose: true,
+            });
+        } catch (requestError) {
+            setImageError(requestError.message || 'Could not load history image.');
+        }
+    };
+
+    const closeHistoryImage = () => {
+        if (imagePreview?.revokeOnClose && imagePreview.imageData?.startsWith('blob:')) {
+            URL.revokeObjectURL(imagePreview.imageData);
+        }
+        setImagePreview(null);
+    };
+
+    const removeHistoryImage = async (contractId, target) => {
+        if (!window.confirm('Delete this payment image?')) return;
+        setImageUploading(true);
+        setImageError('');
+        try {
+            await deleteHistoryPaymentImage(contractId, target);
+            await refresh();
+        } catch (deleteError) {
+            setImageError(deleteError.message || 'Could not delete history image.');
+            await refresh();
+        } finally {
+            setImageUploading(false);
+        }
     };
 
     const payments = useMemo(() => contracts
@@ -115,13 +221,16 @@ const HistoryPayment = () => {
         const schedule = contract.paymentSchedule;
         if (!schedule?.finalizedAt || !Array.isArray(schedule.rows)) return [];
 
-        return schedule.rows.flatMap((row, index) => (row.payments || [])
-            .filter((payment) => payment.status !== 'Rejected')
-            .filter((payment) => isWithinDateRange(payment.date || payment.recordedAt, dateRange))
-            .map((payment) => ({
+        return schedule.rows.flatMap((row, rowIndex) => (row.payments || [])
+            .map((payment, paymentIndex) => ({ payment, paymentIndex }))
+            .filter(({ payment }) => payment.status !== 'Rejected')
+            .filter(({ payment }) => isWithinDateRange(payment.date || payment.recordedAt, dateRange))
+            .map(({ payment, paymentIndex }) => ({
                 contract,
                 payment,
-                installment: row.month || index + 1,
+                installment: row.month || rowIndex + 1,
+                rowIndex,
+                paymentIndex,
             })));
     }).sort((left, right) => (
         new Date(right.payment.recordedAt || right.payment.date || 0).getTime()
@@ -172,6 +281,18 @@ const HistoryPayment = () => {
                     </div>
                     <DateFilterDropdown initialRange={initialDateRange} onFilter={handleDateFilter} />
                 </header>
+                <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleImageUpload}
+                />
+                {(imageUploading || imageError) && (
+                    <div className={`mt-3 shrink-0 rounded-md px-3 py-2 text-xs font-medium ${imageError ? 'bg-red-50 text-red-700' : 'bg-blue-50 text-blue-700'}`}>
+                        {imageError || 'Uploading image to server storage...'}
+                    </div>
+                )}
 
                 <nav aria-label="Payment history tabs" className="mt-5 flex shrink-0 gap-2 border-b border-gray-200">
                     {tabs.filter((tab) => visibleTabs.includes(tab.id)).map((tab) => (
@@ -216,14 +337,16 @@ const HistoryPayment = () => {
                                     <th className="px-3 py-2">From Account</th>
                                     <th className="px-3 py-2">To Account</th>
                                     <th className="px-3 py-2">Referent</th>
+                                    <th className="px-3 py-2 text-center">Image</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
                                 {payments.length === 0 ? (
-                                    <tr><td colSpan={12} className="p-6 text-center text-gray-500">No payments found</td></tr>
+                                    <tr><td colSpan={13} className="p-6 text-center text-gray-500">No payments found</td></tr>
                                 ) : pagePayments.map((contract, index) => {
                                     const disbursement = contract.disbursement;
                                     const data = contract.data || {};
+                                    const historyImage = getHistoryImage(disbursement);
                                     return (
                                         <tr key={contract._id} className="hover:bg-gray-50">
                                             <td className="px-3 py-2 text-center">{payments.length - ((paymentPage - 1) * itemsPerPage + index)}</td>
@@ -238,6 +361,44 @@ const HistoryPayment = () => {
                                             <td className="px-3 py-2">{disbursement.fromAccount || '—'}</td>
                                             <td className="px-3 py-2">{disbursement.toAccount || '—'}</td>
                                             <td className="px-3 py-2">{disbursement.referent || '—'}</td>
+                                            <td className="px-3 py-2 text-center">
+                                                {historyImage?.id || historyImage?.publicId ? (
+                                                    <span className="flex items-center justify-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openHistoryImage(contract._id, historyImage)}
+                                                            className="cursor-pointer font-medium text-blue-600 underline hover:text-blue-800"
+                                                        >
+                                                            View Image
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={imageUploading}
+                                                            onClick={() => openImagePicker({ contractId: contract._id, target: 'disbursement' })}
+                                                            className="cursor-pointer text-xs text-amber-700 hover:underline disabled:opacity-50"
+                                                        >
+                                                            Replace
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={imageUploading}
+                                                            onClick={() => removeHistoryImage(contract._id, { target: 'disbursement' })}
+                                                            className="cursor-pointer text-xs text-red-600 hover:underline disabled:opacity-50"
+                                                        >
+                                                            Delete
+                                                        </button>
+                                                    </span>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        disabled={imageUploading}
+                                                        onClick={() => openImagePicker({ contractId: contract._id, target: 'disbursement' })}
+                                                        className="cursor-pointer rounded border border-blue-200 px-2 py-1 text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                                    >
+                                                        Add Image
+                                                    </button>
+                                                )}
+                                            </td>
                                         </tr>
                                     );
                                 })}
@@ -246,7 +407,7 @@ const HistoryPayment = () => {
                                 <tr>
                                     <td colSpan={5} className="px-3 py-2">Total</td>
                                     <td className="px-3 py-2 text-right">{formatMoney(paymentTotal)}</td>
-                                    <td colSpan={6}></td>
+                                    <td colSpan={7}></td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -272,17 +433,19 @@ const HistoryPayment = () => {
                                     <th className="px-3 py-2">To Account</th>
                                     <th className="px-3 py-2">Reference</th>
                                     <th className="px-3 py-2">Comment</th>
+                                    <th className="px-3 py-2 text-center">Image</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
                                 {receivedPayments.length === 0 ? (
-                                    <tr><td colSpan={18} className="p-6 text-center text-gray-500">No payments received</td></tr>
-                                ) : pageReceivedPayments.map(({ contract, payment, installment }, index) => {
+                                    <tr><td colSpan={19} className="p-6 text-center text-gray-500">No payments received</td></tr>
+                                ) : pageReceivedPayments.map(({ contract, payment, installment, rowIndex, paymentIndex }, index) => {
                                     const data = contract.data || {};
                                     const row = contract.paymentSchedule?.rows?.find((scheduleRow, rowIndex) => (
                                         Number(scheduleRow.month || rowIndex + 1) === Number(installment)
                                     ));
                                     const amounts = getReceiptDetails({ contract, row, payment }).amounts;
+                                    const historyImage = getHistoryImage(payment);
                                     let paymentType = payment.paymentType;
                                     if (!paymentType) {
                                         if (payment.kind === 'penalty') {
@@ -324,6 +487,58 @@ const HistoryPayment = () => {
                                             <td className="px-3 py-2">{payment.toAccount || '—'}</td>
                                             <td className="px-3 py-2">{payment.reference && payment.reference !== payment.comment ? payment.reference : '—'}</td>
                                             <td className="px-3 py-2">{payment.comment || '—'}</td>
+                                            <td className="px-3 py-2 text-center">
+                                                {historyImage?.id || historyImage?.publicId ? (
+                                                    <span className="flex items-center justify-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openHistoryImage(contract._id, historyImage)}
+                                                            className="cursor-pointer font-medium text-blue-600 underline hover:text-blue-800"
+                                                        >
+                                                            View Image
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={imageUploading}
+                                                            onClick={() => openImagePicker({
+                                                                contractId: contract._id,
+                                                                target: 'received',
+                                                                rowIndex,
+                                                                paymentIndex,
+                                                            })}
+                                                            className="cursor-pointer text-xs text-amber-700 hover:underline disabled:opacity-50"
+                                                        >
+                                                            Replace
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={imageUploading}
+                                                            onClick={() => removeHistoryImage(contract._id, {
+                                                                target: 'received',
+                                                                rowIndex,
+                                                                paymentIndex,
+                                                            })}
+                                                            className="cursor-pointer text-xs text-red-600 hover:underline disabled:opacity-50"
+                                                        >
+                                                            Delete
+                                                        </button>
+                                                    </span>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        disabled={imageUploading}
+                                                        onClick={() => openImagePicker({
+                                                            contractId: contract._id,
+                                                            target: 'received',
+                                                            rowIndex,
+                                                            paymentIndex,
+                                                        })}
+                                                        className="cursor-pointer rounded border border-blue-200 px-2 py-1 text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                                    >
+                                                        Add Image
+                                                    </button>
+                                                )}
+                                            </td>
                                         </tr>
                                     );
                                 })}
@@ -335,7 +550,7 @@ const HistoryPayment = () => {
                                     <td className="px-3 py-2 text-right">{formatMoney(receivedTotals.principal)}</td>
                                     <td className="px-3 py-2 text-right">{formatMoney(receivedTotals.interest)}</td>
                                     <td className="px-3 py-2 text-right">{formatMoney(receivedTotals.penalty)}</td>
-                                    <td colSpan={7}></td>
+                                    <td colSpan={8}></td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -369,6 +584,12 @@ const HistoryPayment = () => {
                             setReceivedPage(1);
                         }}
                         onPageChange={setReceivedPage}
+                    />
+                )}
+                {imagePreview && (
+                    <OrganizationPhotoViewer
+                        preview={imagePreview}
+                        onClose={closeHistoryImage}
                     />
                 )}
             </div>

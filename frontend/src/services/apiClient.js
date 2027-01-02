@@ -142,6 +142,51 @@ function cloneResponse(payload) {
     return JSON.parse(JSON.stringify(payload));
 }
 
+export async function apiRequestBlob(path, options = {}) {
+    const headers = {};
+    const tenantContext = options.tenantContext !== false;
+    const subBrandContext = options.subBrandContext !== false;
+    if (tenantContext) {
+        const brandId = getCurrentBrandId();
+        if (brandId) headers['X-Brand-ID'] = brandId;
+    }
+    if (subBrandContext) {
+        const subBrandId = getCurrentSubBrandId();
+        if (subBrandId) headers['X-Subbrand-ID'] = subBrandId;
+    }
+
+    const requestConfig = {
+        method: 'GET',
+        credentials: 'include',
+        headers,
+    };
+    let response;
+    try {
+        response = await fetch(`${API_URL}${path}`, requestConfig);
+    } catch (requestError) {
+        if (
+            requestError?.name === 'AbortError'
+            || !API_URL.includes(STAFF_API_PATH)
+            || API_URL.startsWith('/')
+            || typeof window === 'undefined'
+        ) {
+            throw requestError;
+        }
+        response = await fetch(`${STAFF_API_PATH}${path}`, requestConfig);
+    }
+    if (response.status === 401) {
+        clearPaginatedRequestCache();
+        if (!['/auth/login', '/auth/verify-two-factor', '/auth/logout'].includes(path)) {
+            window.dispatchEvent(new Event('account-session-expired'));
+        }
+    }
+    if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.message || `Request failed (${response.status})`);
+    }
+    return response.blob();
+}
+
 async function fetchApiPayload(path, requestConfig) {
     let response;
     try {

@@ -1,7 +1,7 @@
 import Account from '../models/Account.js';
 import TelegramBot from '../models/TelegramBot.js';
 import { nextSequenceValue } from '../utils/sequence.js';
-import { nextSettingsOrderNumber } from '../utils/settingsOrder.js';
+import { nextSettingsOrderNumber, readSettingsOrderNumber } from '../utils/settingsOrder.js';
 
 function requiredConfig(name) {
   const value = process.env[name]?.trim();
@@ -19,6 +19,8 @@ function readBootstrapConfig() {
   const name = requiredConfig('SUPER_ADMIN_NAME');
   const telegramBotName = requiredConfig('SUPER_ADMIN_TELEGRAM_BOT');
   const telegramChatId = requiredConfig('SUPER_ADMIN_TELEGRAM_ID');
+  const configuredOrderNum = process.env.SUPER_ADMIN_ORDER_NUM?.trim();
+  const orderNum = configuredOrderNum ? readSettingsOrderNumber(configuredOrderNum) : null;
   if (!/^@[a-z0-9._-]{2,63}$/.test(username)) {
     throw new Error('SUPER_ADMIN_USERNAME must use the configured @username format');
   }
@@ -28,7 +30,7 @@ function readBootstrapConfig() {
   if (!/^-?\d{1,20}$/.test(telegramChatId)) {
     throw new Error('SUPER_ADMIN_TELEGRAM_ID must contain only digits and may start with a minus sign');
   }
-  return { username, passwordHash, name, telegramBotName, telegramChatId };
+  return { username, passwordHash, name, telegramBotName, telegramChatId, orderNum };
 }
 
 export async function ensureProtectedAdministrator() {
@@ -54,7 +56,8 @@ export async function ensureProtectedAdministrator() {
 
   if (!account) {
     const accountId = `AC-${String(await nextSequenceValue('accountId')).padStart(8, '0')}`;
-    const orderNum = await nextSettingsOrderNumber(Account, 'account:', { brandId: null });
+    const orderNum = config.orderNum
+      ?? await nextSettingsOrderNumber(Account, 'account:', { brandId: null });
     account = await Account.create({
       accountId,
       orderNum,
@@ -82,7 +85,11 @@ export async function ensureProtectedAdministrator() {
     || String(account.telegramBotId || '') !== String(bots[0]._id)
     || account.telegramChatId !== config.telegramChatId
     || !account.isSuperAdmin;
+  const orderNum = Number.isSafeInteger(account.orderNum) && account.orderNum > 0
+    ? account.orderNum
+    : config.orderNum ?? await nextSettingsOrderNumber(Account, 'account:', { brandId: null });
   const values = {
+    orderNum,
     name: config.name,
     username: config.username,
     usernameDisplay: config.username,

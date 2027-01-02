@@ -19,6 +19,7 @@ import {
 } from "../../../../utils/pageTabPermissions";
 import useContractList from "../../../contract/hooks/useContractList";
 import formatContractNumber from "../../../contract/utils/formatContractNumber";
+import ContractNumberLink from "../../../contract/components/ContractNumberLink";
 import formatDateTime from "../../../contract/utils/formatDateTime";
 import {
   getCurrentInstallmentRows,
@@ -653,7 +654,10 @@ export default function Installment() {
                         {data.nameEn || "—"} - {data.nameKh || "—"}
                       </td>
                       <td className="px-2 py-2 text-center">
-                        {formatContractNumber(contract.contractNumber)}
+                        <ContractNumberLink
+                          contractId={contract._id}
+                          contractNumber={contract.contractNumber}
+                        />
                       </td>
                       <td className="px-2 py-2 text-center">
                         {formatDateTime(

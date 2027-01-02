@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import { randomUUID } from 'crypto';
 import Brand from '../models/Brand.js';
 import Contract from '../models/Contract.js';
 import MailConfig from '../models/MailConfig.js';
 import ProductSetting from '../models/ProductSetting.js';
 import SubBrand from '../models/SubBrand.js';
+import { v2 as cloudinary } from 'cloudinary';
 import { appConnection } from '../db/connections.js';
 import {
   getContractTenantFilter,
@@ -1141,9 +1143,250 @@ router.patch('/:id/links', async (req, res, next) => {
       { new: true, runValidators: true },
     );
     if (!updated) {
-      return res.status(409).json({ message: 'Links can only be edited for activated contracts' });
+      await deletePaymentHistoryImageFile(normalizedImage);
+      return res.status(404).json({ message: 'Contract was not found' });
+    }
+    if (oldImage) await deletePaymentHistoryImageFile(oldImage);
+
+    return res.json({ contract: updated });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+const PAYMENT_HISTORY_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+
+const PAYMENT_HISTORY_CLOUDINARY_FOLDER = 'Home/installment/History Payment';
+
+function configurePaymentHistoryCloudinary() {
+  const cloudName = String(process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+  const apiKey = String(process.env.CLOUDINARY_API_KEY || '').trim();
+  const apiSecret = String(process.env.CLOUDINARY_API_SECRET || '').trim();
+  if (!cloudName || !apiKey || !apiSecret) {
+    const error = new Error('Cloudinary is not configured for payment history images');
+    error.status = 503;
+    throw error;
+  }
+  cloudinary.config({ cloud_name: cloudName, api_key: apiKey, api_secret: apiSecret, secure: true });
+}
+
+async function deletePaymentHistoryCloudinaryImage(image) {
+  if (!image?.publicId) return;
+  configurePaymentHistoryCloudinary();
+  const result = await cloudinary.uploader.destroy(image.publicId, {
+    resource_type: 'image',
+    type: image.deliveryType || (image.url ? 'upload' : 'authenticated'),
+    invalidate: true,
+  });
+  if (!['deleted', 'not_found'].includes(result.result)) {
+    throw new Error(`Cloudinary did not delete payment image (${result.result || 'unknown result'})`);
+  }
+}
+
+function getStoredHistoryImage(contract, target, rowIndex, paymentIndex) {
+  if (target === 'disbursement') return contract.disbursement?.historyImage || null;
+  const row = contract.paymentSchedule?.rows?.[rowIndex];
+  return row?.payments?.[paymentIndex]?.historyImage || null;
+}
+
+router.get('/:id/history-image/:imageId', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+    if (!/^[a-zA-Z0-9_/-]{16,300}$/.test(req.params.imageId) || req.params.imageId.includes('..')) {
+      return res.status(400).json({ message: 'Invalid history image id' });
     }
 
+    const contract = await Contract.findById(req.params.id).lean();
+    if (!contract) return res.status(404).json({ message: 'Contract was not found' });
+
+    const scheduleRows = contract.paymentSchedule?.rows || [];
+    const candidates = [
+      contract.disbursement?.historyImage,
+      ...scheduleRows.flatMap((row) => (row.payments || []).map((payment) => payment.historyImage)),
+    ].filter(Boolean);
+    const image = candidates.find((item) => (
+      item.id === req.params.imageId || item.publicId === req.params.imageId
+    ));
+    if (!image?.publicId) return res.status(404).json({ message: 'History image was not found' });
+
+    configurePaymentHistoryCloudinary();
+    const imageUrl = cloudinary.url(image.publicId, {
+      secure: true,
+      sign_url: image.deliveryType === 'authenticated',
+      type: image.deliveryType || (image.url ? 'upload' : 'authenticated'),
+      resource_type: 'image',
+      version: image.version,
+      format: image.format,
+    });
+    const imageResponse = await fetch(imageUrl);
+    if (!imageResponse.ok) {
+      return res.status(502).json({ message: 'Could not retrieve the payment image from Cloudinary' });
+    }
+    const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', 'inline');
+    res.type(PAYMENT_HISTORY_IMAGE_MIME_TYPES.has(image.mimeType) ? image.mimeType : 'application/octet-stream');
+    return res.send(imageBuffer);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/:id/history-image/upload', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const { target, rowIndex, paymentIndex, image } = req.body || {};
+    if (!['disbursement', 'received'].includes(target)) {
+      return res.status(400).json({ message: 'A valid history image target is required' });
+    }
+    if (!image?.data || typeof image.data !== 'string') {
+      return res.status(400).json({ message: 'A valid history image file is required' });
+    }
+    const mimeType = typeof image.mimeType === 'string' ? image.mimeType.toLowerCase().trim() : '';
+    if (!PAYMENT_HISTORY_IMAGE_MIME_TYPES.has(mimeType)) {
+      return res.status(400).json({ message: 'Only JPEG, PNG, WebP, and GIF images are supported' });
+    }
+
+    const encoded = image.data.replace(/^data:[^;]+;base64,/, '').replace(/\s/g, '');
+    if (!encoded || encoded.length > 14 * 1024 * 1024) {
+      return res.status(400).json({ message: 'History image is too large' });
+    }
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+      return res.status(400).json({ message: 'History image data is invalid' });
+    }
+    let buffer;
+    try {
+      buffer = Buffer.from(encoded, 'base64');
+    } catch {
+      return res.status(400).json({ message: 'History image data is invalid' });
+    }
+    if (!buffer.length || buffer.length > 10 * 1024 * 1024) {
+      return res.status(400).json({ message: 'History image size must be 10 MB or less' });
+    }
+
+    const rowPosition = target === 'received' ? Number(rowIndex) : null;
+    const paymentPosition = target === 'received' ? Number(paymentIndex) : null;
+    if (target === 'received'
+      && (!Number.isInteger(rowPosition) || rowPosition < 0
+        || !Number.isInteger(paymentPosition) || paymentPosition < 0)) {
+      return res.status(400).json({ message: 'Valid payment row and payment indexes are required' });
+    }
+
+    const contract = await Contract.findById(req.params.id).lean();
+    if (!contract) return res.status(404).json({ message: 'Contract was not found' });
+    const oldImage = getStoredHistoryImage(contract, target, rowPosition, paymentPosition);
+
+    configurePaymentHistoryCloudinary();
+    const imageId = randomUUID();
+    const cloudinaryAsset = await cloudinary.uploader.upload(
+      `data:${mimeType};base64,${buffer.toString('base64')}`,
+      {
+        folder: PAYMENT_HISTORY_CLOUDINARY_FOLDER,
+        public_id: imageId,
+        resource_type: 'image',
+        type: 'authenticated',
+        access_mode: 'authenticated',
+        overwrite: false,
+        unique_filename: false,
+      },
+    );
+    const normalizedImage = {
+      id: imageId,
+      publicId: cloudinaryAsset.public_id,
+      deliveryType: 'authenticated',
+      version: cloudinaryAsset.version,
+      format: cloudinaryAsset.format,
+      mimeType: cloudinaryAsset.resource_type === 'image'
+        ? mimeType
+        : 'application/octet-stream',
+      name: typeof image.name === 'string' ? image.name.trim().slice(0, 255) : imageId,
+      size: buffer.length,
+      uploadedAt: new Date().toISOString(),
+    };
+
+    let valuesToSet;
+    if (target === 'disbursement') {
+      valuesToSet = { 'disbursement.historyImage': normalizedImage };
+    } else {
+      valuesToSet = {
+        [`paymentSchedule.rows.${rowPosition}.payments.${paymentPosition}.historyImage`]: normalizedImage,
+      };
+    }
+
+    const updated = await Contract.findOneAndUpdate(
+      { _id: req.params.id },
+      { $set: valuesToSet },
+      { new: true, runValidators: true },
+    );
+    if (!updated) {
+      await deletePaymentHistoryCloudinaryImage(normalizedImage);
+      return res.status(404).json({ message: 'Contract was not found' });
+    }
+
+    let cleanupWarning = '';
+    if (oldImage?.publicId) {
+      try {
+        await deletePaymentHistoryCloudinaryImage(oldImage);
+      } catch (cleanupError) {
+        cleanupWarning = cleanupError.message || 'Could not delete the replaced image from Cloudinary';
+      }
+    }
+
+    return res.json({ contract: updated, cleanupWarning });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.delete('/:id/history-image', async (req, res, next) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid contract id' });
+    }
+
+    const { target, rowIndex, paymentIndex } = req.body || {};
+    if (!['disbursement', 'received'].includes(target)) {
+      return res.status(400).json({ message: 'A valid history image target is required' });
+    }
+    const rowPosition = target === 'received' ? Number(rowIndex) : null;
+    const paymentPosition = target === 'received' ? Number(paymentIndex) : null;
+    if (target === 'received'
+      && (!Number.isInteger(rowPosition) || rowPosition < 0
+        || !Number.isInteger(paymentPosition) || paymentPosition < 0)) {
+      return res.status(400).json({ message: 'Valid payment row and payment indexes are required' });
+    }
+
+    const contract = await Contract.findById(req.params.id).lean();
+    if (!contract) return res.status(404).json({ message: 'Contract was not found' });
+    const oldImage = getStoredHistoryImage(contract, target, rowPosition, paymentPosition);
+    if (!oldImage) return res.status(404).json({ message: 'History image was not found' });
+
+    let unset;
+    if (target === 'disbursement') {
+      unset = { 'disbursement.historyImage': '' };
+    } else {
+      unset = {
+        [`paymentSchedule.rows.${rowPosition}.payments.${paymentPosition}.historyImage`]: '',
+      };
+    }
+    const updated = await Contract.findByIdAndUpdate(
+      req.params.id,
+      { $unset: unset },
+      { new: true, runValidators: true },
+    );
+    if (!updated) return res.status(404).json({ message: 'Contract was not found' });
+
+    await deletePaymentHistoryCloudinaryImage(oldImage);
     return res.json({ contract: updated });
   } catch (error) {
     return next(error);

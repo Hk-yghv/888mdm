@@ -1,6 +1,6 @@
 import { listNames } from './names';
 import { updateConfiguredNameDisplays } from '../utils/nameDisplay';
-import { apiRequest } from './apiClient';
+import { apiRequest, apiRequestBlob } from './apiClient';
 
 async function request(path, options = {}) {
   return apiRequest(path, options);
@@ -334,4 +334,22 @@ export async function updateContractLinks(id, details) {
     method: 'PATCH',
     body: JSON.stringify(details),
   });
+}
+
+export async function updateHistoryPaymentImage(id, details) {
+  return request(`/contracts/${encodeURIComponent(id)}/history-image/upload`, {
+    method: 'POST',
+    body: JSON.stringify(details),
+  });
+}
+
+export async function deleteHistoryPaymentImage(id, details) {
+  return request(`/contracts/${encodeURIComponent(id)}/history-image`, {
+    method: 'DELETE',
+    body: JSON.stringify(details),
+  });
+}
+
+export async function getHistoryPaymentImage(id, imageId) {
+  return apiRequestBlob(`/contracts/${encodeURIComponent(id)}/history-image/${encodeURIComponent(imageId)}`);
 }
