@@ -338,6 +338,7 @@ export default function Installment() {
           getContractCommentSummary(contract).commentText,
           contract.contractNumber,
           formatContractNumber(contract.contractNumber),
+          formatDateTime(contract.disbursement?.date, contract.disbursement?.time),
           item.installment,
         ].some((value) =>
           String(value || "")
@@ -575,6 +576,10 @@ export default function Installment() {
             <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 uppercase tracking-wider text-slate-700">
               <tr>
                 <th className="px-2 py-2 text-center">No</th>
+                <th className="px-2 py-2 text-center">ID.Customer</th>
+                <th className="px-2 py-2">Customer Name</th>
+                <th className="px-2 py-2 text-center">Contract</th>
+                <th className="px-2 py-2 text-center">Loan Date</th>
                 <th className="px-2 py-2 text-center">Status Device</th>
                 <th className="px-2 py-2 text-center">Installment</th>
                 <th className="px-2 py-2 text-center">Due Date</th>
@@ -593,7 +598,7 @@ export default function Installment() {
             <tbody className="divide-y divide-slate-100 font-medium text-slate-800">
               {loading && (
                 <tr>
-                  <td colSpan={14} className="p-6 text-center text-gray-500">
+                  <td colSpan={18} className="p-6 text-center text-gray-500">
                     Loading installments…
                   </td>
                 </tr>
@@ -601,7 +606,7 @@ export default function Installment() {
               {!loading && error && (
                 <tr>
                   <td
-                    colSpan={14}
+                    colSpan={18}
                     role="alert"
                     className="p-6 text-center text-red-600"
                   >
@@ -611,7 +616,7 @@ export default function Installment() {
               )}
               {!loading && !error && pageRows.length === 0 && (
                 <tr>
-                  <td colSpan={14} className="p-6 text-center text-gray-500">
+                  <td colSpan={18} className="p-6 text-center text-gray-500">
                     No installment records found
                   </td>
                 </tr>
@@ -640,6 +645,21 @@ export default function Installment() {
                       <td className="px-2 py-2 text-center">
                         {visibleRows.length -
                           ((currentPage - 1) * itemsPerPage + index)}
+                      </td>
+                      <td className="px-2 py-2 text-center">
+                        {data.customerId || "—"}
+                      </td>
+                      <td className="px-2 py-2">
+                        {data.nameEn || "—"} - {data.nameKh || "—"}
+                      </td>
+                      <td className="px-2 py-2 text-center">
+                        {formatContractNumber(contract.contractNumber)}
+                      </td>
+                      <td className="px-2 py-2 text-center">
+                        {formatDateTime(
+                          contract.disbursement?.date,
+                          contract.disbursement?.time,
+                        )}
                       </td>
                       <td className="px-2 py-2 text-center">
                         <span
@@ -725,7 +745,7 @@ export default function Installment() {
             {!loading && !error && (
               <tfoot className="border-t border-slate-200 bg-slate-50 font-semibold text-slate-800">
                 <tr>
-                  <td colSpan={6} className="px-2 py-2">Total</td>
+                  <td colSpan={10} className="px-2 py-2">Total</td>
                   <td className="px-2 py-2 text-right">{formatMoney(totals.customerPaid)}</td>
                   <td className="px-2 py-2 text-right">{formatMoney(totals.totalDue)}</td>
                   <td className="px-2 py-2 text-right">{formatMoney(totals.principal)}</td>
