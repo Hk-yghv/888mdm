@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { FaSyncAlt, FaTrashAlt } from 'react-icons/fa';
 import HorizontalTabPanel from '../../../components/HorizontalTabPanel';
 import { SubpageAccessDenied, useSubpageTabs } from '../../../../utils/pageTabPermissions';
 import useContractList from '../../../contract/hooks/useContractList';
@@ -12,7 +13,7 @@ import DateFilterDropdown from '../../../components/DateFilterDropdown';
 import OrganizationPhotoViewer from '../../../teams/components/OrganizationPhotoViewer';
 import {
     deleteHistoryPaymentImage,
-    getHistoryPaymentImage,
+    getHistoryPaymentImageUrl,
     updateHistoryPaymentImage,
 } from '../../../../services/contracts';
 
@@ -168,26 +169,17 @@ const HistoryPayment = () => {
         }
     };
 
-    const openHistoryImage = async (contractId, historyImage) => {
+    const openHistoryImage = (contractId, historyImage) => {
         const imageId = historyImage?.id || historyImage?.publicId;
         if (!imageId) return;
         setImageError('');
-        try {
-            const blob = await getHistoryPaymentImage(contractId, imageId);
-            setImagePreview({
-                imageData: URL.createObjectURL(blob),
-                name: historyImage.name || 'Payment image',
-                revokeOnClose: true,
-            });
-        } catch (requestError) {
-            setImageError(requestError.message || 'Could not load history image.');
-        }
+        setImagePreview({
+            imageData: getHistoryPaymentImageUrl(contractId, imageId),
+            name: historyImage.name || 'Payment image',
+        });
     };
 
     const closeHistoryImage = () => {
-        if (imagePreview?.revokeOnClose && imagePreview.imageData?.startsWith('blob:')) {
-            URL.revokeObjectURL(imagePreview.imageData);
-        }
         setImagePreview(null);
     };
 
@@ -375,17 +367,21 @@ const HistoryPayment = () => {
                                                             type="button"
                                                             disabled={imageUploading}
                                                             onClick={() => openImagePicker({ contractId: contract._id, target: 'disbursement' })}
-                                                            className="cursor-pointer text-xs text-amber-700 hover:underline disabled:opacity-50"
+                                                            aria-label="Replace payment image"
+                                                            title="Replace image"
+                                                            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-amber-700 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
                                                         >
-                                                            Replace
+                                                            <FaSyncAlt aria-hidden="true" />
                                                         </button>
                                                         <button
                                                             type="button"
                                                             disabled={imageUploading}
                                                             onClick={() => removeHistoryImage(contract._id, { target: 'disbursement' })}
-                                                            className="cursor-pointer text-xs text-red-600 hover:underline disabled:opacity-50"
+                                                            aria-label="Delete payment image"
+                                                            title="Delete image"
+                                                            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                                                         >
-                                                            Delete
+                                                            <FaTrashAlt aria-hidden="true" />
                                                         </button>
                                                     </span>
                                                 ) : (
@@ -506,9 +502,11 @@ const HistoryPayment = () => {
                                                                 rowIndex,
                                                                 paymentIndex,
                                                             })}
-                                                            className="cursor-pointer text-xs text-amber-700 hover:underline disabled:opacity-50"
+                                                            aria-label="Replace payment image"
+                                                            title="Replace image"
+                                                            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-amber-700 hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-50"
                                                         >
-                                                            Replace
+                                                            <FaSyncAlt aria-hidden="true" />
                                                         </button>
                                                         <button
                                                             type="button"
@@ -518,9 +516,11 @@ const HistoryPayment = () => {
                                                                 rowIndex,
                                                                 paymentIndex,
                                                             })}
-                                                            className="cursor-pointer text-xs text-red-600 hover:underline disabled:opacity-50"
+                                                            aria-label="Delete payment image"
+                                                            title="Delete image"
+                                                            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
                                                         >
-                                                            Delete
+                                                            <FaTrashAlt aria-hidden="true" />
                                                         </button>
                                                     </span>
                                                 ) : (
@@ -590,6 +590,11 @@ const HistoryPayment = () => {
                     <OrganizationPhotoViewer
                         preview={imagePreview}
                         onClose={closeHistoryImage}
+                        referrerPolicy="origin"
+                        onImageError={() => {
+                            closeHistoryImage();
+                            setImageError('Could not load the image through the authorized API.');
+                        }}
                     />
                 )}
             </div>

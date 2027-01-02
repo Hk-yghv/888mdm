@@ -172,6 +172,70 @@ test('requires the configured frontend Origin for authenticated API requests', a
   }
 });
 
+test('allows image embedding only from an allowed frontend referrer and still requires a session', async () => {
+  const previousOrigin = process.env.FRONTEND_ORIGIN;
+  const previousStaffOrigin = process.env.STAFF_SYSTEM_ORIGIN;
+  process.env.FRONTEND_ORIGIN = 'https://sys-888.houv.online';
+  process.env.STAFF_SYSTEM_ORIGIN = 'https://staff-888.houv.online';
+
+  try {
+    const cases = [
+      {
+        referer: 'https://sys-888.houv.online/installment/history_payment/histroy_list',
+        destination: 'image',
+        expectedStatus: 401,
+      },
+      {
+        referer: 'https://sys-888.houv.online/installment/history_payment/histroy_list',
+        destination: 'document',
+        expectedStatus: 403,
+      },
+      {
+        referer: 'https://other.example/page',
+        destination: 'image',
+        expectedStatus: 403,
+      },
+      {
+        referer: undefined,
+        destination: 'image',
+        expectedStatus: 403,
+      },
+    ];
+
+    for (const { referer, destination, expectedStatus } of cases) {
+      const headers = {
+        referer,
+        'sec-fetch-dest': destination,
+      };
+      const req = {
+        method: 'GET',
+        originalUrl: '/api/contracts/0123456789abcdef01234567/history-image/0123456789abcdef',
+        headers: {},
+        get: (name) => headers[name.toLowerCase()],
+      };
+      const res = {
+        statusCode: 200,
+        status(code) {
+          this.statusCode = code;
+          return this;
+        },
+        json(body) {
+          this.body = body;
+          return this;
+        },
+      };
+
+      await requireAccountAuth(req, res, () => assert.fail('Unexpectedly authenticated without a session'));
+      assert.equal(res.statusCode, expectedStatus);
+    }
+  } finally {
+    if (previousOrigin === undefined) delete process.env.FRONTEND_ORIGIN;
+    else process.env.FRONTEND_ORIGIN = previousOrigin;
+    if (previousStaffOrigin === undefined) delete process.env.STAFF_SYSTEM_ORIGIN;
+    else process.env.STAFF_SYSTEM_ORIGIN = previousStaffOrigin;
+  }
+});
+
 test('allows the local staff app Origin when no staff origin is configured', async () => {
   const previousStaffOrigin = process.env.STAFF_SYSTEM_ORIGIN;
   const previousNodeEnv = process.env.NODE_ENV;

@@ -1231,7 +1231,9 @@ router.get('/:id/history-image/:imageId', async (req, res, next) => {
     }
     const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
     res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Vary', 'Origin, Referer, Cookie');
     res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.type(PAYMENT_HISTORY_IMAGE_MIME_TYPES.has(image.mimeType) ? image.mimeType : 'application/octet-stream');
     return res.send(imageBuffer);
   } catch (error) {

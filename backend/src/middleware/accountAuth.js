@@ -170,11 +170,30 @@ export function clearSessionCookie(res) {
   res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; ${getCookieAttributes()} Max-Age=0`);
 }
 
+function isPaymentHistoryImageRequest(req) {
+  if (req.method !== 'GET') return false;
+  const pathname = new URL(req.originalUrl || req.url, 'http://localhost').pathname;
+  return /^\/api\/contracts\/[a-f\d]{24}\/history-image\/[^/]+$/i.test(pathname);
+}
+
+function hasAllowedRequestOrigin(req, allowedOrigins) {
+  const origin = req.get('origin');
+  if (origin) return allowedOrigins.has(origin);
+  if (!isPaymentHistoryImageRequest(req) || req.get('sec-fetch-dest') !== 'image') return false;
+
+  const referer = req.get('referer');
+  if (!referer) return false;
+  try {
+    return allowedOrigins.has(new URL(referer).origin);
+  } catch {
+    return false;
+  }
+}
+
 export async function requireAccountAuth(req, res, next) {
   try {
-    const requestOrigin = req.get('origin');
     const allowedOrigins = getAllowedFrontendOrigins();
-    if (!allowedOrigins.has(requestOrigin)) {
+    if (!hasAllowedRequestOrigin(req, allowedOrigins)) {
       return res.status(403).json({
         message: 'Request Origin is not allowed. Configure FRONTEND_ORIGIN or STAFF_SYSTEM_ORIGIN to match the app URL.',
       });

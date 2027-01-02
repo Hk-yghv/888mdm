@@ -8,7 +8,7 @@ const ZOOM_STEP = 25;
 
 const clampZoom = (value) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
 
-const OrganizationPhotoViewer = ({ preview, onClose }) => {
+const OrganizationPhotoViewer = ({ preview, onClose, onImageError, referrerPolicy }) => {
     const [zoom, setZoom] = useState(100);
     const [baseSize, setBaseSize] = useState(null);
     const [isPanning, setIsPanning] = useState(false);
@@ -204,6 +204,8 @@ const OrganizationPhotoViewer = ({ preview, onClose }) => {
                         src={preview.imageData}
                         alt={preview.name || 'Employee photo'}
                         onLoad={handleImageLoad}
+                        onError={onImageError}
+                        referrerPolicy={referrerPolicy}
                         onDoubleClick={() => changeZoom(zoom === 100 ? 200 : 100)}
                         draggable={false}
                         style={imageStyle}
